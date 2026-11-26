@@ -1,0 +1,133 @@
+/**
+ * Sidebar — Navigation panel with persisted conversation history.
+ *
+ * Collapsible (56px collapsed / 260px expanded).
+ *
+ * @module renderer/components/layout/Sidebar
+ */
+
+import React, { useState } from 'react';
+import { useChatStore } from '../../stores/chat-store';
+
+interface SidebarProps {
+  currentView: 'chat' | 'settings';
+  onNavigate: (view: 'chat' | 'settings') => void;
+}
+
+function formatRelativeTime(timestamp: number): string {
+  const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
+  if (diffMin < 1) return 'الآن';
+  if (diffMin < 60) return `منذ ${diffMin} د`;
+  const diffHours = Math.floor(diffMin / 60);
+  if (diffHours < 24) return `منذ ${diffHours} س`;
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffDays === 1) return 'أمس';
+  return `منذ ${diffDays} أيام`;
+}
+
+export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const {
+    conversations,
+    currentConversationId,
+    createNewChat,
+    loadConversation,
+    deleteConversation,
+  } = useChatStore();
+
+  const handleNewChat = async () => {
+    await createNewChat();
+    onNavigate('chat');
+  };
+
+  const handleSelectConversation = async (id: string) => {
+    await loadConversation(id);
+    onNavigate('chat');
+  };
+
+  const handleDeleteConversation = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    await deleteConversation(id);
+  };
+
+  return (
+    <aside className={`sidebar ${isCollapsed ? 'sidebar-collapsed' : ''}`}>
+      {/* Toggle button */}
+      <button
+        type="button"
+        className="sidebar-toggle"
+        onClick={() => setIsCollapsed(!isCollapsed)}
+        aria-label={isCollapsed ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي'}
+      >
+        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
+          <rect x="3" y="4" width="14" height="1.5" rx="0.75" />
+          <rect x="3" y="9.25" width="14" height="1.5" rx="0.75" />
+          <rect x="3" y="14.5" width="14" height="1.5" rx="0.75" />
+        </svg>
+      </button>
+
+      {/* New Chat */}
+      <button
+        type="button"
+        className="sidebar-btn sidebar-btn-new"
+        onClick={() => void handleNewChat()}
+      >
+        <span className="sidebar-icon">✨</span>
+        {!isCollapsed && <span className="sidebar-label">محادثة جديدة</span>}
+      </button>
+
+      {/* Persisted conversation list */}
+      <div className="sidebar-chats">
+        {!isCollapsed && conversations.length === 0 && (
+          <p className="sidebar-empty">ابدأ محادثة مع Zack!</p>
+        )}
+
+        {!isCollapsed &&
+          conversations.map((conv) => {
+            const isActive = currentView === 'chat' && conv.id === currentConversationId;
+            return (
+              <div
+                key={conv.id}
+                role="button"
+                tabIndex={0}
+                className={`sidebar-conv-item ${isActive ? 'sidebar-conv-item-active' : ''}`}
+                onClick={() => void handleSelectConversation(conv.id)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    void handleSelectConversation(conv.id);
+                  }
+                }}
+              >
+                <div className="sidebar-conv-meta">
+                  <span className="sidebar-conv-title">{conv.title}</span>
+                  <span className="sidebar-conv-time">{formatRelativeTime(conv.updatedAt)}</span>
+                </div>
+                <button
+                  type="button"
+                  className="sidebar-conv-delete"
+                  onClick={(e) => void handleDeleteConversation(e, conv.id)}
+                  aria-label={`حذف ${conv.title}`}
+                  title="حذف المحادثة"
+                >
+                  ×
+                </button>
+              </div>
+            );
+          })}
+      </div>
+
+      {/* Bottom section */}
+      <div className="sidebar-bottom">
+        <button
+          type="button"
+          className={`sidebar-btn ${currentView === 'settings' ? 'sidebar-btn-active' : ''}`}
+          onClick={() => onNavigate('settings')}
+        >
+          <span className="sidebar-icon">⚙️</span>
+          {!isCollapsed && <span className="sidebar-label">الإعدادات</span>}
+        </button>
+      </div>
+    </aside>
+  );
+}

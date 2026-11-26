@@ -1,0 +1,325 @@
+/**
+ * Chat Store — Zustand state management for conversations, AI streaming,
+ * provider/model selection, and offline awareness.
+ *
+ * Domain persistence lives in Dexie (`../db/database`).
+ *
+ * @module renderer/stores/chat-store
+ */
+
+import { create } from 'zustand';
+import type { ChatMessage, ProviderInfo, TokenUsage } from '../../shared/types';
+import {
+  addMessage,
+  createConversation,
+  deleteConversation as dbDeleteConversation,
+  getAllConversations,
+  getConversation,
+  updateConversationTitle,
+} from '../db/database';
+
+export interface ConversationSummary {
+  id: string;
+  title: string;
+  updatedAt: number;
+}
+
+interface ChatState {
+  currentConversationId: string | null;
+  messages: ChatMessage[];
+  conversations: ConversationSummary[];
+
+  isStreaming: boolean;
+  streamingText: string;
+  currentRequestId: string | null;
+  error: string | null;
+  lastUsage: TokenUsage | null;
+
+  providers: ProviderInfo[];
+  selectedProviderId: string;
+  selectedModelId: string;
+  hasConfiguredProvider: boolean;
+  isOnline: boolean;
+
+  initialized: boolean;
+  initialize: () => Promise<void>;
+  loadConversations: () => Promise<void>;
+  createNewChat: () => Promise<void>;
+  loadConversation: (id: string) => Promise<void>;
+  deleteConversation: (id: string) => Promise<void>;
+  sendMessage: (content: string) => Promise<boolean>;
+  cancelStream: () => void;
+  clearError: () => void;
+  refreshProviders: () => Promise<void>;
+  setSelectedModel: (providerId: string, modelId: string) => void;
+}
+
+let listenersAttached = false;
+
+function deriveConversationTitle(firstMessage: string): string {
+  const clean = firstMessage.replace(/\s+/g, ' ').trim();
+  if (!clean) return 'محادثة جديدة';
+  return clean.length > 32 ? `${clean.slice(0, 32)}...` : clean;
+}
+
+export const useChatStore = create<ChatState>((set, get) => ({
+  currentConversationId: null,
+  messages: [],
+  conversations: [],
+
+  isStreaming: false,
+  streamingText: '',
+  currentRequestId: null,
+  error: null,
+  lastUsage: null,
+
+  providers: [],
+  selectedProviderId: 'gemini',
+  selectedModelId: 'gemini-2.5-flash',
+  hasConfiguredProvider: false,
+  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+
+  initialized: false,
+
+  initialize: async () => {
+    if (!listenersAttached && typeof window !== 'undefined') {
+      listenersAttached = true;
+
+      window.addEventListener('online', () => set({ isOnline: true }));
+      window.addEventListener('offline', () => set({ isOnline: false }));
+
+      window.electronAPI?.ai.onChunk(({ requestId, chunk }) => {
+        const state = get();
+        if (state.currentRequestId !== requestId) return;
+
+        const wasEmpty = state.streamingText.length === 0;
+        set({ streamingText: state.streamingText + chunk });
+
+        if (wasEmpty) {
+          window.electronAPI?.chat.updateState('talking');
+        }
+      });
+
+      window.electronAPI?.ai.onComplete(async ({ requestId, fullText, usage }) => {
+        const state = get();
+        if (state.currentRequestId !== requestId) return;
+
+        const convId = state.currentConversationId;
+        const cleanText = fullText.trim() || state.streamingText.trim();
+
+        set({
+          isStreaming: false,
+          streamingText: '',
+          currentRequestId: null,
+          lastUsage: usage ?? null,
+        });
+
+        if (convId && cleanText) {
+          const botMsg: ChatMessage = {
+            id: crypto.randomUUID(),
+            role: 'assistant',
+            content: cleanText,
+            timestamp: Date.now(),
+          };
+          await addMessage(convId, botMsg);
+          set((s) => ({ messages: [...s.messages, botMsg] }));
+          await get().loadConversations();
+        }
+
+        window.electronAPI?.chat.updateMood('happy');
+        if (cleanText) {
+          const bubbleSnippet = cleanText.length > 48 ? `${cleanText.slice(0, 48)}...` : cleanText;
+          window.electronAPI?.chat.showBubble(bubbleSnippet);
+        }
+      });
+
+      window.electronAPI?.ai.onError(({ requestId, error }) => {
+        const state = get();
+        if (state.currentRequestId !== requestId) return;
+
+        set({
+          isStreaming: false,
+          streamingText: '',
+          currentRequestId: null,
+          error,
+        });
+
+        window.electronAPI?.chat.updateMood('sad');
+      });
+    }
+
+    await Promise.all([get().loadConversations(), get().refreshProviders()]);
+    set({ initialized: true });
+  },
+
+  loadConversations: async () => {
+    const all = await getAllConversations();
+    set({
+      conversations: all.map((c) => ({
+        id: c.id,
+        title: c.title,
+        updatedAt: c.updatedAt,
+      })),
+    });
+  },
+
+  createNewChat: async () => {
+    const { isStreaming, cancelStream } = get();
+    if (isStreaming) {
+      cancelStream();
+    }
+    set({
+      currentConversationId: null,
+      messages: [],
+      streamingText: '',
+      error: null,
+      lastUsage: null,
+    });
+    window.electronAPI?.chat.updateState('idle');
+  },
+
+  loadConversation: async (id: string) => {
+    const { isStreaming, cancelStream } = get();
+    if (isStreaming) {
+      cancelStream();
+    }
+    const conv = await getConversation(id);
+    if (!conv) return;
+
+    set({
+      currentConversationId: conv.id,
+      messages: conv.messages,
+      streamingText: '',
+      error: null,
+      lastUsage: null,
+    });
+  },
+
+  deleteConversation: async (id: string) => {
+    const { currentConversationId } = get();
+    await dbDeleteConversation(id);
+    if (currentConversationId === id) {
+      set({
+        currentConversationId: null,
+        messages: [],
+        streamingText: '',
+        error: null,
+      });
+    }
+    await get().loadConversations();
+  },
+
+  sendMessage: async (content: string) => {
+    const trimmed = content.trim();
+    if (!trimmed) return false;
+
+    const state = get();
+    if (state.isStreaming) return false;
+
+    // Honest offline check (Master Plan §2.2)
+    if (!state.isOnline) {
+      set({
+        error:
+          'أنت غير متصل بالإنترنت حالياً. يمكنك تصفح محادثاتك المحلية والإعدادات، بينما يتطلب التفكير عبر النماذج السحابية اتصالاً بالإنترنت (ولا يوجد نموذج محلي مفعّل).',
+      });
+      return false;
+    }
+
+    if (!state.hasConfiguredProvider) {
+      set({
+        error: 'لم يتم إعداد مفتاح API بعد. افتح الإعدادات لإضافة مفتاح Google Gemini.',
+      });
+      return false;
+    }
+
+    let convId = state.currentConversationId;
+    const isFirstMessage = state.messages.length === 0;
+
+    if (!convId) {
+      const conv = await createConversation(
+        deriveConversationTitle(trimmed),
+        'playful',
+        state.selectedModelId,
+        state.selectedProviderId
+      );
+      convId = conv.id;
+      set({ currentConversationId: convId });
+    } else if (isFirstMessage) {
+      await updateConversationTitle(convId, deriveConversationTitle(trimmed));
+    }
+
+    const userMsg: ChatMessage = {
+      id: crypto.randomUUID(),
+      role: 'user',
+      content: trimmed,
+      timestamp: Date.now(),
+    };
+
+    await addMessage(convId, userMsg);
+    const updatedMessages = [...get().messages, userMsg];
+    const requestId = crypto.randomUUID();
+
+    set({
+      messages: updatedMessages,
+      isStreaming: true,
+      streamingText: '',
+      currentRequestId: requestId,
+      error: null,
+      lastUsage: null,
+    });
+
+    await get().loadConversations();
+    window.electronAPI?.chat.updateState('thinking');
+
+    window.electronAPI?.ai.sendMessage(requestId, updatedMessages, {
+      providerId: state.selectedProviderId,
+      model: state.selectedModelId,
+    });
+
+    return true;
+  },
+
+  cancelStream: () => {
+    const { currentRequestId } = get();
+    if (currentRequestId) {
+      window.electronAPI?.ai.cancelMessage(currentRequestId);
+    }
+    set({
+      isStreaming: false,
+      streamingText: '',
+      currentRequestId: null,
+    });
+    window.electronAPI?.chat.updateState('idle');
+  },
+
+  clearError: () => set({ error: null }),
+
+  refreshProviders: async () => {
+    const providers = (await window.electronAPI?.ai.getProviders()) ?? [];
+    const configured = providers.some((p) => p.isConfigured);
+    const currentProvider =
+      providers.find((p) => p.id === get().selectedProviderId) ?? providers[0];
+
+    let nextModelId = get().selectedModelId;
+    if (currentProvider) {
+      const hasModel = currentProvider.models.some((m) => m.id === nextModelId);
+      if (!hasModel) {
+        nextModelId =
+          currentProvider.models.find((m) => m.isDefault)?.id ??
+          currentProvider.models[0]?.id ??
+          'gemini-2.5-flash';
+      }
+    }
+
+    set({
+      providers,
+      hasConfiguredProvider: configured,
+      selectedProviderId: currentProvider?.id ?? 'gemini',
+      selectedModelId: nextModelId,
+    });
+  },
+
+  setSelectedModel: (providerId: string, modelId: string) => {
+    set({ selectedProviderId: providerId, selectedModelId: modelId });
+  },
+}));
