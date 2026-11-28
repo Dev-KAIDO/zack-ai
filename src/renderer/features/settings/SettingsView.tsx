@@ -8,9 +8,10 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ApiKeySettings from './ApiKeySettings';
 import CompanionSettings from './CompanionSettings';
+import RoutingAndLocalSettings from './RoutingAndLocalSettings';
 import VoiceSettings from './VoiceSettings';
 
-type SettingsTab = 'api' | 'companion' | 'voice' | 'privacy';
+type SettingsTab = 'api' | 'routing' | 'companion' | 'voice' | 'privacy';
 
 export default function SettingsView() {
   const { t } = useTranslation();
@@ -30,6 +31,13 @@ export default function SettingsView() {
           onClick={() => setActiveTab('api')}
         >
           {t('settings.tabs.api')}
+        </button>
+        <button
+          type="button"
+          className={`settings-tab ${activeTab === 'routing' ? 'settings-tab-active' : ''}`}
+          onClick={() => setActiveTab('routing')}
+        >
+          {t('settings.tabs.routing')}
         </button>
         <button
           type="button"
@@ -56,6 +64,7 @@ export default function SettingsView() {
 
       <div className="settings-content">
         {activeTab === 'api' && <ApiKeySettings />}
+        {activeTab === 'routing' && <RoutingAndLocalSettings />}
         {activeTab === 'companion' && <CompanionSettings />}
         {activeTab === 'voice' && <VoiceSettings />}
         {activeTab === 'privacy' && (

@@ -41,7 +41,13 @@ export default function TasksView() {
     clearFeedback,
   } = useAgentStore();
 
-  const { hasConfiguredProvider, isOnline, selectedProviderId, selectedModelId } = useChatStore();
+  const {
+    hasConfiguredProvider,
+    hasLocalProvider,
+    isOnline,
+    selectedProviderId,
+    selectedModelId,
+  } = useChatStore();
   const skills = useMemorySkillsStore((s) => s.skills);
   const refreshSkills = useMemorySkillsStore((s) => s.refreshSkills);
 
@@ -113,7 +119,7 @@ export default function TasksView() {
         <button
           type="submit"
           className="btn-primary"
-          disabled={!goal.trim() || isLaunching || !hasConfiguredProvider || !isOnline}
+          disabled={!goal.trim() || isLaunching || !hasConfiguredProvider || (!isOnline && !hasLocalProvider)}
         >
           {isLaunching ? t('tasks.starting') : t('tasks.startBtn')}
         </button>

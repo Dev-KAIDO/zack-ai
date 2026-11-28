@@ -25,8 +25,12 @@ import { setupVoiceIPC } from './ipc/voice-handlers';
 import { setupWindowIPC } from './ipc/window-handlers';
 import { KnowledgeIndexService } from './knowledge/service';
 import { MemoryService } from './memory/service';
+import { AnthropicAdapter } from './providers/adapters/anthropic-adapter';
 import { GeminiAdapter } from './providers/adapters/gemini-adapter';
+import { OllamaAdapter } from './providers/adapters/ollama-adapter';
+import { OpenAIAdapter } from './providers/adapters/openai-adapter';
 import { ProviderRegistry } from './providers/registry';
+import { ModelRouter } from './providers/router';
 import { SecureStorage } from './providers/secure-storage';
 import { PermissionPolicyService } from './security/permission-policy';
 import { SkillsService } from './skills/service';
@@ -71,14 +75,19 @@ if (!gotSingleInstanceLock) {
     setupPetIPC(petWindow, mainWindow, preferences);
     setupChatBridgeIPC(petWindow, preferences);
 
-    // Initialize AI providers (keys remain strictly in Main Process)
+    // Initialize AI providers & capability router (keys remain strictly in Main Process)
+    const permissions = new PermissionPolicyService();
     const secretStorage = new SecureStorage();
     const providerRegistry = new ProviderRegistry();
+    const ollamaAdapter = new OllamaAdapter();
     providerRegistry.register(new GeminiAdapter(secretStorage));
-    setupAIHandlers(providerRegistry);
+    providerRegistry.register(new OpenAIAdapter(secretStorage));
+    providerRegistry.register(new AnthropicAdapter(secretStorage));
+    providerRegistry.register(ollamaAdapter);
+    const modelRouter = new ModelRouter({ registry: providerRegistry, permissions });
+    setupAIHandlers(providerRegistry, { router: modelRouter, ollama: ollamaAdapter });
 
     // Initialize Agent Runtime, Safe Tools, Permissions, Memory, Skills & Knowledge Base
-    const permissions = new PermissionPolicyService();
     const rollback = new RollbackJournal();
     const taskStore = new TaskStore();
     taskStore.recoverInterruptedTasks();
@@ -95,7 +104,7 @@ if (!gotSingleInstanceLock) {
       tools: toolRegistry,
       permissions,
       rollback,
-      planner: new ProviderAgentPlanner(providerRegistry),
+      planner: new ProviderAgentPlanner(providerRegistry, modelRouter),
       skills: skillsService,
       memory: memoryService,
       onTaskUpdated: (task) => {
@@ -128,6 +137,7 @@ if (!gotSingleInstanceLock) {
     const computerService = new ComputerInteractionService({
       permissions,
       providers: providerRegistry,
+      router: modelRouter,
       onSessionChanged: (session) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC.COMPUTER_SESSION_CHANGED, session);

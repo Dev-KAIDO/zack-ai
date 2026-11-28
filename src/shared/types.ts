@@ -59,6 +59,7 @@ export interface AIAPI {
     requestId: string;
     fullText: string;
     usage?: TokenUsage;
+    route?: RoutingDecision;
   }) => void) => () => void;
   onError: (callback: (data: { requestId: string; error: string }) => void) => () => void;
   configureProvider: (providerId: string, apiKey: string) => Promise<boolean>;
@@ -66,6 +67,20 @@ export interface AIAPI {
   getModels: (providerId: string) => Promise<AIModelInfo[]>;
   getKeyStatus: (providerId: string) => Promise<boolean>;
   removeKey: (providerId: string) => Promise<void>;
+  getRoutingPolicy: () => Promise<RoutingPolicy>;
+  updateRoutingPolicy: (patch: Partial<RoutingPolicy>) => Promise<RoutingPolicy>;
+  getUsage: () => Promise<UsageDailyLedger>;
+  resetUsage: () => Promise<UsageDailyLedger>;
+  previewRoute: (input: {
+    taskType?: RoutingTaskType;
+    prompt?: string;
+    sensitivity?: DataSensitivity;
+    requireVision?: boolean;
+    requireTools?: boolean;
+  }) => Promise<RoutingDecision>;
+  getOllamaStatus: () => Promise<OllamaStatus>;
+  setOllamaEndpoint: (endpoint: string) => Promise<OllamaStatus>;
+  refreshOllamaModels: () => Promise<OllamaStatus>;
 }
 
 // ══════════════════════════════════════════════════
@@ -669,12 +684,91 @@ export interface Conversation {
 // ── AI Provider Types ──
 // ══════════════════════════════════════════════════
 
+export type RoutingTaskType =
+  | 'chat'
+  | 'reasoning'
+  | 'coding'
+  | 'document_analysis'
+  | 'vision'
+  | 'transcription'
+  | 'tool_planning';
+
+export type DataSensitivity = 'standard' | 'sensitive';
+export type RoutingMode = 'auto' | 'manual';
+
+export interface RoutingModelPreference {
+  providerId: string;
+  modelId: string;
+}
+
+export interface RoutingPolicy {
+  mode: RoutingMode;
+  manualProviderId?: string;
+  manualModelId?: string;
+  preferredProviderOrder: string[];
+  allowFallback: boolean;
+  localOnly: boolean;
+  routeSensitiveToLocalOnly: boolean;
+  allowCloudFallbackOnSensitive: boolean;
+  perTaskPreferences: Partial<Record<RoutingTaskType, RoutingModelPreference>>;
+  maxEstimatedCostUsdPerDay: number;
+  maxTokensPerDay: number;
+}
+
+export interface RoutingDecision {
+  providerId: string;
+  modelId: string;
+  isLocal: boolean;
+  mode: RoutingMode;
+  taskType: RoutingTaskType;
+  sensitivity: DataSensitivity;
+  reason: string;
+  usedFallback: boolean;
+  fallbackFrom?: string;
+  estimatedCostUsd: number;
+  blockedReason?: string;
+}
+
+export interface ProviderUsageBucket {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+}
+
+export interface UsageDailyLedger {
+  date: string;
+  totalTokens: number;
+  inputTokens: number;
+  outputTokens: number;
+  estimatedCostUsd: number;
+  requestCount: number;
+  byProvider: Record<string, ProviderUsageBucket>;
+}
+
+export interface OllamaStatus {
+  endpoint: string;
+  available: boolean;
+  models: AIModelInfo[];
+  totalMemoryGb: number;
+  freeMemoryGb: number;
+  hardwareCaveat: string;
+  error?: string;
+}
+
 export interface ChatRequestOptions {
   model?: string;
   providerId?: string;
   systemPrompt?: string;
   temperature?: number;
   maxTokens?: number;
+  taskType?: RoutingTaskType;
+  routingMode?: RoutingMode;
+  sensitivity?: DataSensitivity;
+  requireTools?: boolean;
+  requireVision?: boolean;
+  isOffline?: boolean;
 }
 
 export interface TokenUsage {
@@ -691,6 +785,8 @@ export interface ProviderInfo {
   isConfigured: boolean;
   website: string;
   models: AIModelInfo[];
+  isLocal?: boolean;
+  requiresApiKey?: boolean;
 }
 
 export interface AIModelInfo {
@@ -709,4 +805,9 @@ export interface ModelCapabilities {
   functionCalling: boolean;
   streaming: boolean;
   codeExecution: boolean;
+  reasoningTier?: 'standard' | 'high';
+  latencyTier?: 'fast' | 'medium' | 'slow';
+  costTier?: 'free_local' | 'economy' | 'balanced' | 'premium';
+  estimatedCostPer1MTokensUsd?: number;
+  isLocal?: boolean;
 }

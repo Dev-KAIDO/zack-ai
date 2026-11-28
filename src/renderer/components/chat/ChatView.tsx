@@ -26,16 +26,20 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     streamingText,
     error,
     hasConfiguredProvider,
+    hasLocalProvider,
     isOnline,
     providers,
+    routingMode,
     selectedProviderId,
     selectedModelId,
     lastUsage,
+    lastRoute,
     petSettings,
     sendMessage,
     cancelStream,
     clearError,
     setSelectedModel,
+    setAutoRoutingMode,
     updatePetSettings,
   } = useChatStore();
 
@@ -60,8 +64,18 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, isStreaming]);
 
-  const activeProvider = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
-  const availableModels = activeProvider?.models ?? [];
+  const selectValue =
+    routingMode === 'auto' ? 'auto' : `${selectedProviderId}::${selectedModelId}`;
+  const modelOptions = providers.flatMap((p) =>
+    p.models.map((m) => ({
+      key: `${p.id}::${m.id}`,
+      providerId: p.id,
+      providerName: i18n.language === 'en' ? p.name : p.nameAr,
+      modelId: m.id,
+      modelName: m.name,
+      configured: p.isConfigured,
+    }))
+  );
   const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
   const langHint = i18n.language === 'en' ? 'en' : 'ar';
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
@@ -119,13 +133,23 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             <select
               id="model-select"
               className="chat-model-select"
-              value={selectedModelId}
-              disabled={isStreaming || availableModels.length === 0}
-              onChange={(e) => setSelectedModel(selectedProviderId, e.target.value)}
+              value={selectValue}
+              disabled={isStreaming}
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === 'auto') {
+                  void setAutoRoutingMode();
+                } else {
+                  const [pid, ...rest] = val.split('::');
+                  setSelectedModel(pid, rest.join('::'));
+                }
+              }}
             >
-              {availableModels.map((model) => (
-                <option key={model.id} value={model.id}>
-                  {model.name}
+              <option value="auto">{t('chat.autoRouteOption')}</option>
+              {modelOptions.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {opt.providerName} — {opt.modelName}
+                  {opt.configured ? '' : ' (!)'}
                 </option>
               ))}
             </select>
@@ -185,8 +209,11 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
         </div>
 
         <div className="chat-status-badges">
-          {!isOnline && (
+          {!isOnline && !hasLocalProvider && (
             <span className="status-badge status-badge-offline">{t('chat.offlineBadge')}</span>
+          )}
+          {!isOnline && hasLocalProvider && (
+            <span className="status-badge status-badge-ok">{t('chat.offlineLocalReadyBadge')}</span>
           )}
           {isOnline && !hasConfiguredProvider && (
             <button
@@ -323,13 +350,24 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
-        {lastUsage && !isStreaming && (
+        {(lastUsage || lastRoute) && !isStreaming && (
           <div className="chat-usage-hint">
-            {t('chat.usageHint', {
-              input: lastUsage.inputTokens,
-              output: lastUsage.outputTokens,
-              total: lastUsage.totalTokens,
-            })}
+            {lastRoute && (
+              <span>
+                {t('chat.routeHint', {
+                  provider: lastRoute.providerId,
+                  model: lastRoute.modelId,
+                  reason: lastRoute.reason,
+                })}
+                {lastUsage ? ' · ' : ''}
+              </span>
+            )}
+            {lastUsage &&
+              t('chat.usageHint', {
+                input: lastUsage.inputTokens,
+                output: lastUsage.outputTokens,
+                total: lastUsage.totalTokens,
+              })}
           </div>
         )}
 

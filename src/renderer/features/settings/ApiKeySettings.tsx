@@ -132,52 +132,68 @@ export default function ApiKeySettings() {
               </a>
             </div>
 
-            <div className="api-key-input-row">
-              <input
-                type={isVisible ? 'text' : 'password'}
-                className="api-key-input"
-                value={inputVal}
-                onChange={(e) =>
-                  setKeyInputs((prev) => ({ ...prev, [provider.id]: e.target.value }))
-                }
-                placeholder={
-                  provider.isConfigured ? t('apiKeys.placeholderReplace') : t('apiKeys.placeholderNew')
-                }
-                dir="ltr"
-                disabled={isBusy}
-              />
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() =>
-                  setShowKey((prev) => ({ ...prev, [provider.id]: !prev[provider.id] }))
-                }
-              >
-                {isVisible ? t('apiKeys.hide') : t('apiKeys.show')}
-              </button>
-            </div>
+            {provider.requiresApiKey !== false ? (
+              <>
+                <div className="api-key-input-row">
+                  <input
+                    type={isVisible ? 'text' : 'password'}
+                    className="api-key-input"
+                    value={inputVal}
+                    onChange={(e) =>
+                      setKeyInputs((prev) => ({ ...prev, [provider.id]: e.target.value }))
+                    }
+                    placeholder={
+                      provider.isConfigured
+                        ? t('apiKeys.placeholderReplace')
+                        : t('apiKeys.placeholderNew')
+                    }
+                    dir="ltr"
+                    disabled={isBusy}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() =>
+                      setShowKey((prev) => ({ ...prev, [provider.id]: !prev[provider.id] }))
+                    }
+                  >
+                    {isVisible ? t('apiKeys.hide') : t('apiKeys.show')}
+                  </button>
+                </div>
 
-            <div className="api-key-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => void handleSaveKey(provider.id)}
-                disabled={isBusy || !inputVal.trim()}
-              >
-                {isBusy ? t('apiKeys.verifying') : t('apiKeys.saveAndVerify')}
-              </button>
+                <div className="api-key-actions">
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    onClick={() => void handleSaveKey(provider.id)}
+                    disabled={isBusy || !inputVal.trim()}
+                  >
+                    {isBusy ? t('apiKeys.verifying') : t('apiKeys.saveAndVerify')}
+                  </button>
 
-              {provider.isConfigured && (
+                  {provider.isConfigured && (
+                    <button
+                      type="button"
+                      className="btn-danger"
+                      onClick={() => void handleRemoveKey(provider.id)}
+                      disabled={isBusy}
+                    >
+                      {t('apiKeys.removeKey')}
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <div className="api-key-actions">
                 <button
                   type="button"
-                  className="btn-danger"
-                  onClick={() => void handleRemoveKey(provider.id)}
-                  disabled={isBusy}
+                  className="btn-secondary"
+                  onClick={() => void refreshProviders()}
                 >
-                  {t('apiKeys.removeKey')}
+                  {t('routing.ollamaRefreshBtn')}
                 </button>
-              )}
-            </div>
+              </div>
+            )}
 
             {providerFeedback && (
               <div
@@ -211,6 +227,7 @@ export default function ApiKeySettings() {
                         </span>
                       </div>
                       <div className="model-caps">
+                        {model.capabilities.isLocal && <span className="cap-badge">Local</span>}
                         {model.capabilities.streaming && <span className="cap-badge">Streaming</span>}
                         {model.capabilities.vision && <span className="cap-badge">Vision</span>}
                         {model.capabilities.functionCalling && <span className="cap-badge">Tools</span>}

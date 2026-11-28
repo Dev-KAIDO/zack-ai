@@ -43,6 +43,11 @@ const GEMINI_MODELS: AIModelInfo[] = [
       functionCalling: true,
       streaming: true,
       codeExecution: true,
+      reasoningTier: 'standard',
+      latencyTier: 'fast',
+      costTier: 'economy',
+      estimatedCostPer1MTokensUsd: 0.45,
+      isLocal: false,
     },
     isDefault: true,
   },
@@ -58,6 +63,11 @@ const GEMINI_MODELS: AIModelInfo[] = [
       functionCalling: true,
       streaming: true,
       codeExecution: true,
+      reasoningTier: 'high',
+      latencyTier: 'medium',
+      costTier: 'premium',
+      estimatedCostPer1MTokensUsd: 6.25,
+      isLocal: false,
     },
   },
   {
@@ -72,6 +82,11 @@ const GEMINI_MODELS: AIModelInfo[] = [
       functionCalling: true,
       streaming: true,
       codeExecution: true,
+      reasoningTier: 'standard',
+      latencyTier: 'fast',
+      costTier: 'economy',
+      estimatedCostPer1MTokensUsd: 0.25,
+      isLocal: false,
     },
   },
 ];
@@ -169,6 +184,8 @@ export class GeminiAdapter implements AIProvider {
   readonly nameAr = 'جوجل جيميني';
   readonly description = 'نماذج Google Gemini للمحادثة، التفكير، والوسائط المتعددة';
   readonly website = 'https://aistudio.google.com/apikey';
+  readonly isLocal = false;
+  readonly requiresApiKey = true;
 
   private readonly storage: SecureStorage;
   private client: GoogleGenAI | null = null;

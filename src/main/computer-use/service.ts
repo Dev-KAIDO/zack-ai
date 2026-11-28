@@ -17,6 +17,7 @@ import type {
   ScreenGuidanceResult,
 } from '../../shared/types';
 import type { ProviderRegistry } from '../providers/registry';
+import type { ModelRouter } from '../providers/router';
 import type { PermissionPolicyService } from '../security/permission-policy';
 import { runBoundedDesktopAction, validateComputerAction } from './automation-adapter';
 import { captureSourceSnapshot, listCaptureSources } from './screen-capture';
@@ -137,15 +138,18 @@ export class ComputerInteractionService {
   private readonly sessionManager: ObservationSessionManager;
   private readonly permissions: PermissionPolicyService;
   private readonly providers: ProviderRegistry;
+  private readonly router?: ModelRouter;
   private readonly captures = new Map<string, StoredCapture>();
 
   constructor(deps: {
     permissions: PermissionPolicyService;
     providers: ProviderRegistry;
+    router?: ModelRouter;
     onSessionChanged?: (state: ObservationSessionState) => void;
   }) {
     this.permissions = deps.permissions;
     this.providers = deps.providers;
+    this.router = deps.router;
     this.sessionManager = new ObservationSessionManager((state) => {
       if (!state.active) {
         // Keep only non-session captures or clear stale frame state on stop
@@ -306,14 +310,6 @@ export class ComputerInteractionService {
       throw new Error('انتهت صلاحية اللقطة في الذاكرة. التقط لقطة جديدة أولاً.');
     }
 
-    const provider = params.providerId
-      ? this.providers.get(params.providerId)
-      : await this.providers.getDefault();
-
-    if (!provider || !(await provider.isConfigured())) {
-      throw new Error('يلزم إعداد مفتاح API في الإعدادات لتحليل لقطة الشاشة بالذكاء الاصطناعي.');
-    }
-
     const uiaSummary = stored.context.accessibilityElements?.length
       ? `Visible UI Automation elements (passwords redacted):\n${stored.context.accessibilityElements
           .slice(0, 30)
@@ -352,24 +348,60 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
       },
     ];
 
-    const res = await provider.chat({
-      messages,
-      images: [{ mimeType: 'image/png', dataBase64: stored.imageBase64 }],
-      model: params.model,
-      systemPrompt,
-      temperature: 0.2,
-      maxTokens: 2048,
-    });
+    const useExplicit = Boolean(params.providerId && params.providerId !== 'auto');
+    let resText = '';
+    let usedProviderId = params.providerId ?? 'auto';
+
+    if (this.router) {
+      const routed = await this.router.executeChat(
+        {
+          messages,
+          images: [{ mimeType: 'image/png', dataBase64: stored.imageBase64 }],
+          model: useExplicit ? params.model : undefined,
+          systemPrompt,
+          temperature: 0.2,
+          maxTokens: 2048,
+        },
+        {
+          taskType: 'vision',
+          requireVision: true,
+          preferredProviderId: useExplicit ? params.providerId : undefined,
+          preferredModelId: useExplicit ? params.model : undefined,
+          modeOverride: useExplicit ? 'manual' : undefined,
+        }
+      );
+      resText = routed.response.text;
+      usedProviderId = routed.decision.providerId;
+    } else {
+      const provider = useExplicit
+        ? this.providers.get(params.providerId!)
+        : await this.providers.getDefault();
+
+      if (!provider || !(await provider.isConfigured())) {
+        throw new Error('يلزم إعداد مفتاح API في الإعدادات لتحليل لقطة الشاشة بالذكاء الاصطناعي.');
+      }
+
+      const res = await provider.chat({
+        messages,
+        images: [{ mimeType: 'image/png', dataBase64: stored.imageBase64 }],
+        model: params.model,
+        systemPrompt,
+        temperature: 0.2,
+        maxTokens: 2048,
+      });
+      resText = res.text;
+      usedProviderId = provider.id;
+    }
 
     this.permissions.logAudit({
       category: 'computer_use',
       action: 'analyze_screen',
       riskLevel: 'low',
       outcome: 'success',
-      detail: `Analyzed "${stored.context.sourceName}" via ${provider.id}`,
+      detail: `Analyzed "${stored.context.sourceName}" via ${usedProviderId}`,
     });
 
-    return parseGuidanceJson(res.text, stored.context);
+    return parseGuidanceJson(resText, stored.context);
   }
 
   async executeApprovedAction(action: ProposedComputerAction): Promise<ComputerActionResult> {

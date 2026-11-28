@@ -43,6 +43,14 @@ export const IPC = {
   AI_GET_MODELS: 'ai:getModels',
   AI_GET_KEY_STATUS: 'ai:getKeyStatus',
   AI_REMOVE_KEY: 'ai:removeKey',
+  AI_GET_ROUTING_POLICY: 'ai:getRoutingPolicy',
+  AI_UPDATE_ROUTING_POLICY: 'ai:updateRoutingPolicy',
+  AI_GET_USAGE: 'ai:getUsage',
+  AI_RESET_USAGE: 'ai:resetUsage',
+  AI_PREVIEW_ROUTE: 'ai:previewRoute',
+  OLLAMA_GET_STATUS: 'ollama:getStatus',
+  OLLAMA_SET_ENDPOINT: 'ollama:setEndpoint',
+  OLLAMA_REFRESH_MODELS: 'ollama:refreshModels',
 
   // ── Agent Runtime, Permissions & Rollback ──
   AGENT_START_TASK: 'agent:startTask',

@@ -10,8 +10,16 @@
 import { ipcMain } from 'electron';
 import log from 'electron-log';
 import { IPC } from '../../shared/constants/ipc-channels';
-import type { ChatMessage, ChatRequestOptions } from '../../shared/types';
+import type {
+  ChatMessage,
+  ChatRequestOptions,
+  DataSensitivity,
+  RoutingPolicy,
+  RoutingTaskType,
+} from '../../shared/types';
+import type { OllamaAdapter } from '../providers/adapters/ollama-adapter';
 import type { ProviderRegistry } from '../providers/registry';
+import type { ModelRouter } from '../providers/router';
 import { validateSender } from './validator';
 
 interface ChatRequestPayload {
@@ -37,8 +45,13 @@ function isValidChatMessages(messages: unknown): messages is ChatMessage[] {
 /**
  * Register IPC handlers for AI chat streaming and provider configuration.
  */
-export function setupAIHandlers(registry: ProviderRegistry): void {
+export function setupAIHandlers(
+  registry: ProviderRegistry,
+  deps?: { router?: ModelRouter; ollama?: OllamaAdapter }
+): void {
   const activeControllers = new Map<string, AbortController>();
+  const router = deps?.router;
+  const ollama = deps?.ollama;
 
   ipcMain.on(IPC.AI_CHAT, async (event, payload: unknown) => {
     if (!validateSender(event)) return;
@@ -57,29 +70,7 @@ export function setupAIHandlers(registry: ProviderRegistry): void {
     }
 
     const options = data?.options;
-    const provider = options?.providerId
-      ? registry.get(options.providerId)
-      : await registry.getDefault();
-
-    if (!provider) {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send(IPC.AI_CHAT_ERROR, {
-          requestId,
-          error: 'لا يوجد مزود ذكاء اصطناعي مسجل.',
-        });
-      }
-      return;
-    }
-
-    if (!(await provider.isConfigured())) {
-      if (!event.sender.isDestroyed()) {
-        event.sender.send(IPC.AI_CHAT_ERROR, {
-          requestId,
-          error: 'لم يتم إعداد مفتاح API لهذا المزود بعد. افتح الإعدادات لإضافة المفتاح.',
-        });
-      }
-      return;
-    }
+    const explicitAuto = options?.routingMode === 'auto' || options?.providerId === 'auto';
 
     // Cancel any previous request sharing the same ID
     activeControllers.get(requestId)?.abort();
@@ -90,6 +81,58 @@ export function setupAIHandlers(registry: ProviderRegistry): void {
     event.sender.once('destroyed', onWebContentsDestroyed);
 
     try {
+      const onChunk = (chunk: string) => {
+        if (!controller.signal.aborted && !event.sender.isDestroyed()) {
+          event.sender.send(IPC.AI_CHAT_CHUNK, { requestId, chunk });
+        }
+      };
+
+      if (router) {
+        const { response, decision } = await router.executeChatStream(
+          {
+            messages: data.messages,
+            model: explicitAuto ? undefined : options?.model,
+            systemPrompt: options?.systemPrompt,
+            temperature: options?.temperature,
+            maxTokens: options?.maxTokens,
+          },
+          onChunk,
+          {
+            taskType: options?.taskType,
+            sensitivity: options?.sensitivity,
+            requireTools: options?.requireTools,
+            requireVision: options?.requireVision,
+            preferredProviderId: explicitAuto ? undefined : options?.providerId,
+            preferredModelId: explicitAuto ? undefined : options?.model,
+            modeOverride: explicitAuto ? 'auto' : options?.routingMode,
+            isOffline: options?.isOffline,
+          },
+          controller.signal
+        );
+
+        if (!event.sender.isDestroyed()) {
+          event.sender.send(IPC.AI_CHAT_DONE, {
+            requestId,
+            fullText: response.text,
+            usage: response.usage,
+            route: decision,
+          });
+        }
+        return;
+      }
+
+      const provider =
+        !explicitAuto && options?.providerId
+          ? registry.get(options.providerId)
+          : await registry.getDefault();
+
+      if (!provider) {
+        throw new Error('لا يوجد مزود ذكاء اصطناعي مسجل.');
+      }
+      if (!(await provider.isConfigured())) {
+        throw new Error('لم يتم إعداد مفتاح API لهذا المزود بعد. افتح الإعدادات لإضافة المفتاح.');
+      }
+
       const response = await provider.chatStream(
         {
           messages: data.messages,
@@ -98,11 +141,7 @@ export function setupAIHandlers(registry: ProviderRegistry): void {
           temperature: options?.temperature,
           maxTokens: options?.maxTokens,
         },
-        (chunk) => {
-          if (!controller.signal.aborted && !event.sender.isDestroyed()) {
-            event.sender.send(IPC.AI_CHAT_CHUNK, { requestId, chunk });
-          }
-        },
+        onChunk,
         controller.signal
       );
 
@@ -114,7 +153,8 @@ export function setupAIHandlers(registry: ProviderRegistry): void {
         });
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء الاتصال بالذكاء الاصطناعي.';
+      const message =
+        err instanceof Error ? err.message : 'حدث خطأ غير متوقع أثناء الاتصال بالذكاء الاصطناعي.';
       log.error(`[AI IPC] Stream failed for ${requestId}: ${message}`);
       if (!controller.signal.aborted && !event.sender.isDestroyed()) {
         event.sender.send(IPC.AI_CHAT_ERROR, { requestId, error: message });
@@ -172,6 +212,66 @@ export function setupAIHandlers(registry: ProviderRegistry): void {
     if (provider) {
       await provider.removeCredentials();
     }
+  });
+
+  ipcMain.handle(IPC.AI_GET_ROUTING_POLICY, (event) => {
+    if (!validateSender(event) || !router) return null;
+    return router.getPolicy();
+  });
+
+  ipcMain.handle(IPC.AI_UPDATE_ROUTING_POLICY, (event, patch: unknown) => {
+    if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+    if (!router) throw new Error('Model router unavailable');
+    if (!patch || typeof patch !== 'object') {
+      throw new Error('Invalid routing policy payload');
+    }
+    return router.updatePolicy(patch as Partial<RoutingPolicy>);
+  });
+
+  ipcMain.handle(IPC.AI_GET_USAGE, (event) => {
+    if (!validateSender(event) || !router) return null;
+    return router.getUsage();
+  });
+
+  ipcMain.handle(IPC.AI_RESET_USAGE, (event) => {
+    if (!validateSender(event) || !router) return null;
+    return router.resetUsage();
+  });
+
+  ipcMain.handle(
+    IPC.AI_PREVIEW_ROUTE,
+    async (
+      event,
+      input: {
+        taskType?: RoutingTaskType;
+        prompt?: string;
+        sensitivity?: DataSensitivity;
+        requireVision?: boolean;
+        requireTools?: boolean;
+      }
+    ) => {
+      if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+      if (!router) throw new Error('Model router unavailable');
+      return router.previewRoute(input ?? {});
+    }
+  );
+
+  ipcMain.handle(IPC.OLLAMA_GET_STATUS, async (event) => {
+    if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+    if (!ollama) return null;
+    return ollama.refreshStatus();
+  });
+
+  ipcMain.handle(IPC.OLLAMA_SET_ENDPOINT, async (event, endpoint: unknown) => {
+    if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+    if (!ollama || typeof endpoint !== 'string') throw new Error('Invalid Ollama endpoint');
+    return ollama.setEndpoint(endpoint);
+  });
+
+  ipcMain.handle(IPC.OLLAMA_REFRESH_MODELS, async (event) => {
+    if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+    if (!ollama) return null;
+    return ollama.refreshStatus();
   });
 
   log.info('AI IPC handlers registered');

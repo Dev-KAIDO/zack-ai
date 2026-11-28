@@ -8,7 +8,15 @@
 import { create } from 'zustand';
 import { buildCharacterSystemPrompt } from '../../shared/characters/catalog';
 import i18n from '../i18n';
-import type { ChatMessage, PetSettings, ProviderInfo, TokenUsage } from '../../shared/types';
+import type {
+  ChatMessage,
+  PetSettings,
+  ProviderInfo,
+  RoutingDecision,
+  RoutingMode,
+  RoutingPolicy,
+  TokenUsage,
+} from '../../shared/types';
 import {
   addMessage,
   createConversation,
@@ -48,11 +56,15 @@ interface ChatState {
   currentRequestId: string | null;
   error: string | null;
   lastUsage: TokenUsage | null;
+  lastRoute: RoutingDecision | null;
 
   providers: ProviderInfo[];
+  routingMode: RoutingMode;
+  routingPolicy: RoutingPolicy | null;
   selectedProviderId: string;
   selectedModelId: string;
   hasConfiguredProvider: boolean;
+  hasLocalProvider: boolean;
   isOnline: boolean;
 
   petSettings: PetSettings;
@@ -67,7 +79,9 @@ interface ChatState {
   cancelStream: () => void;
   clearError: () => void;
   refreshProviders: () => Promise<void>;
+  refreshRoutingPolicy: () => Promise<void>;
   setSelectedModel: (providerId: string, modelId: string) => void;
+  setAutoRoutingMode: () => Promise<void>;
   loadPetSettings: () => Promise<void>;
   updatePetSettings: (patch: Partial<PetSettings>) => Promise<void>;
   resetPetPosition: () => Promise<void>;
@@ -91,11 +105,15 @@ export const useChatStore = create<ChatState>((set, get) => ({
   currentRequestId: null,
   error: null,
   lastUsage: null,
+  lastRoute: null,
 
   providers: [],
-  selectedProviderId: 'gemini',
+  routingMode: 'auto',
+  routingPolicy: null,
+  selectedProviderId: 'auto',
   selectedModelId: 'gemini-2.5-flash',
   hasConfiguredProvider: false,
+  hasLocalProvider: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
 
   petSettings: DEFAULT_PET_SETTINGS,
@@ -125,7 +143,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         }
       });
 
-      window.electronAPI?.ai.onComplete(async ({ requestId, fullText, usage }) => {
+      window.electronAPI?.ai.onComplete(async ({ requestId, fullText, usage, route }) => {
         const state = get();
         if (state.currentRequestId !== requestId) return;
 
@@ -137,6 +155,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           streamingText: '',
           currentRequestId: null,
           lastUsage: usage ?? null,
+          lastRoute: route ?? null,
         });
 
         if (convId && cleanText) {
@@ -187,6 +206,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await Promise.all([
       get().loadConversations(),
       get().refreshProviders(),
+      get().refreshRoutingPolicy(),
       get().loadPetSettings(),
     ]);
     set({ initialized: true });
@@ -256,7 +276,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const state = get();
     if (state.isStreaming) return false;
 
-    if (!state.isOnline) {
+    const canSendOfflineLocal =
+      state.hasLocalProvider &&
+      (state.routingMode === 'auto' ||
+        state.routingPolicy?.localOnly ||
+        state.selectedProviderId === 'ollama');
+
+    if (!state.isOnline && !canSendOfflineLocal) {
       set({ error: i18n.t('chat.errorOffline') });
       return false;
     }
@@ -332,8 +358,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
     }
 
     window.electronAPI?.ai.sendMessage(requestId, updatedMessages, {
-      providerId: state.selectedProviderId,
-      model: state.selectedModelId,
+      providerId: state.routingMode === 'auto' ? 'auto' : state.selectedProviderId,
+      model: state.routingMode === 'auto' ? undefined : state.selectedModelId,
+      routingMode: state.routingMode,
+      isOffline: !state.isOnline,
       systemPrompt,
     });
 
@@ -358,8 +386,12 @@ export const useChatStore = create<ChatState>((set, get) => ({
   refreshProviders: async () => {
     const providers = (await window.electronAPI?.ai.getProviders()) ?? [];
     const configured = providers.some((p) => p.isConfigured);
+    const hasLocal = providers.some((p) => Boolean(p.isLocal) && p.isConfigured);
+    const currentId = get().selectedProviderId;
     const currentProvider =
-      providers.find((p) => p.id === get().selectedProviderId) ?? providers[0];
+      currentId === 'auto'
+        ? undefined
+        : providers.find((p) => p.id === currentId) ?? providers[0];
 
     let nextModelId = get().selectedModelId;
     if (currentProvider) {
@@ -375,13 +407,48 @@ export const useChatStore = create<ChatState>((set, get) => ({
     set({
       providers,
       hasConfiguredProvider: configured,
-      selectedProviderId: currentProvider?.id ?? 'gemini',
+      hasLocalProvider: hasLocal,
+      selectedProviderId: get().routingMode === 'auto' ? 'auto' : (currentProvider?.id ?? 'gemini'),
       selectedModelId: nextModelId,
     });
   },
 
+  refreshRoutingPolicy: async () => {
+    const policy = await window.electronAPI?.ai.getRoutingPolicy?.();
+    if (!policy) return;
+    set((s) => ({
+      routingPolicy: policy,
+      routingMode: policy.mode,
+      selectedProviderId:
+        policy.mode === 'auto'
+          ? 'auto'
+          : policy.manualProviderId || (s.selectedProviderId === 'auto' ? 'gemini' : s.selectedProviderId),
+      selectedModelId: policy.mode === 'manual' && policy.manualModelId ? policy.manualModelId : s.selectedModelId,
+    }));
+  },
+
   setSelectedModel: (providerId: string, modelId: string) => {
-    set({ selectedProviderId: providerId, selectedModelId: modelId });
+    set({
+      routingMode: 'manual',
+      selectedProviderId: providerId,
+      selectedModelId: modelId,
+    });
+    void window.electronAPI?.ai.updateRoutingPolicy?.({
+      mode: 'manual',
+      manualProviderId: providerId,
+      manualModelId: modelId,
+    });
+  },
+
+  setAutoRoutingMode: async () => {
+    set({
+      routingMode: 'auto',
+      selectedProviderId: 'auto',
+    });
+    const policy = await window.electronAPI?.ai.updateRoutingPolicy?.({ mode: 'auto' });
+    if (policy) {
+      set({ routingPolicy: policy });
+    }
   },
 
   loadPetSettings: async () => {

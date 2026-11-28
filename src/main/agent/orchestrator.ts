@@ -20,6 +20,7 @@ import type {
 } from '../../shared/types';
 import type { MemoryService } from '../memory/service';
 import type { ProviderRegistry } from '../providers/registry';
+import type { ModelRouter } from '../providers/router';
 import { PathSecurityError } from '../security/path-guard';
 import { PermissionPolicyService, requiresUserApproval } from '../security/permission-policy';
 import { wrapUntrustedSkillInstructions, type SkillsService } from '../skills/service';
@@ -75,9 +76,11 @@ function extractJsonArrayOrObject(raw: string): unknown {
  */
 export class ProviderAgentPlanner implements AgentPlanner {
   private readonly registry: ProviderRegistry;
+  private readonly router?: ModelRouter;
 
-  constructor(registry: ProviderRegistry) {
+  constructor(registry: ProviderRegistry, router?: ModelRouter) {
     this.registry = registry;
+    this.router = router;
   }
 
   async planSteps(params: {
@@ -90,12 +93,16 @@ export class ProviderAgentPlanner implements AgentPlanner {
     skillGuidance?: string;
     relevantMemoriesText?: string;
   }): Promise<PlannedStepInput[]> {
-    const provider = params.providerId
-      ? this.registry.get(params.providerId)
-      : await this.registry.getDefault();
+    const useExplicit = Boolean(params.providerId && params.providerId !== 'auto');
+    let fallbackProvider: Awaited<ReturnType<ProviderRegistry['getDefault']>> | undefined;
+    if (!this.router) {
+      fallbackProvider = useExplicit
+        ? this.registry.get(params.providerId!)
+        : await this.registry.getDefault();
 
-    if (!provider || !(await provider.isConfigured())) {
-      throw new Error('لم يتم إعداد مزود ذكاء اصطناعي صالح لتخطيط المهمة.');
+      if (!fallbackProvider || !(await fallbackProvider.isConfigured())) {
+        throw new Error('لم يتم إعداد مزود ذكاء اصطناعي صالح لتخطيط المهمة.');
+      }
     }
 
     const rootsText =
@@ -130,13 +137,32 @@ Rules:
       },
     ];
 
-    const res = await provider.chat({
-      messages,
-      model: params.model,
-      systemPrompt,
-      temperature: 0.2,
-      maxTokens: 2048,
-    });
+    const res = this.router
+      ? (
+          await this.router.executeChat(
+            {
+              messages,
+              model: useExplicit ? params.model : undefined,
+              systemPrompt,
+              temperature: 0.2,
+              maxTokens: 2048,
+            },
+            {
+              taskType: 'tool_planning',
+              requireTools: true,
+              preferredProviderId: useExplicit ? params.providerId : undefined,
+              preferredModelId: useExplicit ? params.model : undefined,
+              modeOverride: useExplicit ? 'manual' : undefined,
+            }
+          )
+        ).response
+      : await fallbackProvider!.chat({
+          messages,
+          model: params.model,
+          systemPrompt,
+          temperature: 0.2,
+          maxTokens: 2048,
+        });
 
     const parsed = extractJsonArrayOrObject(res.text) as { steps?: unknown };
     if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length === 0) {

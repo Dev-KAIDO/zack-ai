@@ -38,6 +38,8 @@ export interface AIProvider {
   readonly nameAr: string;
   readonly description: string;
   readonly website: string;
+  readonly isLocal?: boolean;
+  readonly requiresApiKey?: boolean;
 
   /** Whether valid credentials are currently stored for this provider. */
   isConfigured(): Promise<boolean>;

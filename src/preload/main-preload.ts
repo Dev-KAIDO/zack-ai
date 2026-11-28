@@ -22,6 +22,7 @@ import type {
   MemoryAPI,
   ObservationSessionState,
   PetSettings,
+  RoutingDecision,
   SkillsAPI,
   TokenUsage,
   VoiceAPI,
@@ -69,10 +70,22 @@ const aiAPI: AIAPI = {
     ipcRenderer.on(IPC.AI_CHAT_CHUNK, handler);
     return () => ipcRenderer.removeListener(IPC.AI_CHAT_CHUNK, handler);
   },
-  onComplete: (callback: (data: { requestId: string; fullText: string; usage?: TokenUsage }) => void) => {
+  onComplete: (
+    callback: (data: {
+      requestId: string;
+      fullText: string;
+      usage?: TokenUsage;
+      route?: RoutingDecision;
+    }) => void
+  ) => {
     const handler = (
       _event: Electron.IpcRendererEvent,
-      data: { requestId: string; fullText: string; usage?: TokenUsage }
+      data: {
+        requestId: string;
+        fullText: string;
+        usage?: TokenUsage;
+        route?: RoutingDecision;
+      }
     ) => callback(data);
     ipcRenderer.on(IPC.AI_CHAT_DONE, handler);
     return () => ipcRenderer.removeListener(IPC.AI_CHAT_DONE, handler);
@@ -98,6 +111,14 @@ const aiAPI: AIAPI = {
   removeKey: (providerId: string): Promise<void> => {
     return ipcRenderer.invoke(IPC.AI_REMOVE_KEY, providerId);
   },
+  getRoutingPolicy: () => ipcRenderer.invoke(IPC.AI_GET_ROUTING_POLICY),
+  updateRoutingPolicy: (patch) => ipcRenderer.invoke(IPC.AI_UPDATE_ROUTING_POLICY, patch),
+  getUsage: () => ipcRenderer.invoke(IPC.AI_GET_USAGE),
+  resetUsage: () => ipcRenderer.invoke(IPC.AI_RESET_USAGE),
+  previewRoute: (input) => ipcRenderer.invoke(IPC.AI_PREVIEW_ROUTE, input),
+  getOllamaStatus: () => ipcRenderer.invoke(IPC.OLLAMA_GET_STATUS),
+  setOllamaEndpoint: (endpoint) => ipcRenderer.invoke(IPC.OLLAMA_SET_ENDPOINT, endpoint),
+  refreshOllamaModels: () => ipcRenderer.invoke(IPC.OLLAMA_REFRESH_MODELS),
 };
 
 const agentAPI: AgentAPI = {

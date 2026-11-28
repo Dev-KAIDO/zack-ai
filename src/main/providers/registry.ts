@@ -82,6 +82,8 @@ export class ProviderRegistry {
         isConfigured: await provider.isConfigured(),
         website: provider.website,
         models: provider.getModels(),
+        isLocal: Boolean(provider.isLocal),
+        requiresApiKey: provider.requiresApiKey !== false,
       });
     }
     return infos;

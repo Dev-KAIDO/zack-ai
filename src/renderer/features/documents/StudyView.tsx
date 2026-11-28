@@ -80,6 +80,8 @@ export default function StudyView() {
   const { t, i18n } = useTranslation();
   const {
     hasConfiguredProvider,
+    hasLocalProvider,
+    routingMode,
     isOnline,
     selectedProviderId,
     selectedModelId,
@@ -303,7 +305,7 @@ export default function StudyView() {
     mode: 'explain' | 'summarize' | 'quiz' | 'ask'
   ): Promise<string> => {
     return new Promise((resolve, reject) => {
-      if (!isOnline || !hasConfiguredProvider) {
+      if ((!isOnline && !hasLocalProvider) || !hasConfiguredProvider) {
         reject(new Error(t('study.needOnlineAndKey')));
         return;
       }
@@ -367,8 +369,11 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
 
       window.electronAPI.chat.updateState('thinking');
       window.electronAPI.ai.sendMessage(requestId, messages, {
-        providerId: selectedProviderId,
-        model: selectedModelId,
+        providerId: routingMode === 'auto' ? 'auto' : selectedProviderId,
+        model: routingMode === 'auto' ? undefined : selectedModelId,
+        routingMode,
+        taskType: 'document_analysis',
+        isOffline: !isOnline,
         systemPrompt,
       });
     });
