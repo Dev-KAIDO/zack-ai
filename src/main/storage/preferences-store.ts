@@ -1,5 +1,5 @@
 /**
- * Preferences Store — Non-secret application, companion, and voice preferences.
+ * Preferences Store — Non-secret application, companion, character, and voice preferences.
  *
  * Kept strictly separate from `SecureStorage` (`zack-secrets`) per
  * Master Plan v3.0 (§15).
@@ -8,6 +8,7 @@
  */
 
 import Store from 'electron-store';
+import type { CharacterId } from '../../shared/characters/catalog';
 import type { InteractionMode, PetSettings, VoiceSettings } from '../../shared/types';
 
 export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionMode>([
@@ -18,11 +19,27 @@ export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionM
   'hidden',
 ]);
 
+export const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
+  'zack',
+  'sun',
+  'moon',
+  'earth',
+  'mars',
+]);
+
+const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
 export const DEFAULT_PET_SETTINGS: PetSettings = {
   visible: true,
   mode: 'normal',
   muted: false,
   reducedMotion: false,
+  activeCharacterId: 'zack',
+  proactiveEnabled: true,
+  humorEnabled: true,
+  quietHoursEnabled: false,
+  quietHoursStart: '23:00',
+  quietHoursEnd: '07:00',
 };
 
 export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
@@ -56,6 +73,37 @@ function createDefaultPreferencesBackend(): PreferencesBackend {
 }
 
 /**
+ * Determine whether proactive reactions/humor are allowed right now based on
+ * interaction mode, mute state, and quiet hours (Master Plan §4.1–4.2, §6).
+ */
+export function isProactiveBehaviorAllowed(
+  settings: PetSettings,
+  nowDate = new Date()
+): boolean {
+  if (!settings.visible || settings.muted || settings.proactiveEnabled === false) {
+    return false;
+  }
+  if (settings.mode === 'focus' || settings.mode === 'quiet' || settings.mode === 'hidden') {
+    return false;
+  }
+  if (settings.quietHoursEnabled && settings.quietHoursStart && settings.quietHoursEnd) {
+    const curMin = nowDate.getHours() * 60 + nowDate.getMinutes();
+    const [sh, sm] = settings.quietHoursStart.split(':').map(Number);
+    const [eh, em] = settings.quietHoursEnd.split(':').map(Number);
+    const startMin = sh * 60 + sm;
+    const endMin = eh * 60 + em;
+
+    if (startMin <= endMin) {
+      if (curMin >= startMin && curMin < endMin) return false;
+    } else {
+      // Overnight quiet window (e.g. 23:00 -> 07:00)
+      if (curMin >= startMin || curMin < endMin) return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Normalize and apply a partial `PetSettings` patch cleanly.
  */
 export function mergePetSettings(current: PetSettings, patch: Partial<PetSettings>): PetSettings {
@@ -67,6 +115,25 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
   if (typeof patch.reducedMotion === 'boolean') {
     next.reducedMotion = patch.reducedMotion;
   }
+  if (typeof patch.activeCharacterId === 'string' && VALID_CHARACTER_IDS.has(patch.activeCharacterId)) {
+    next.activeCharacterId = patch.activeCharacterId as CharacterId;
+  }
+  if (typeof patch.proactiveEnabled === 'boolean') {
+    next.proactiveEnabled = patch.proactiveEnabled;
+  }
+  if (typeof patch.humorEnabled === 'boolean') {
+    next.humorEnabled = patch.humorEnabled;
+  }
+  if (typeof patch.quietHoursEnabled === 'boolean') {
+    next.quietHoursEnabled = patch.quietHoursEnabled;
+  }
+  if (typeof patch.quietHoursStart === 'string' && HHMM_RE.test(patch.quietHoursStart)) {
+    next.quietHoursStart = patch.quietHoursStart;
+  }
+  if (typeof patch.quietHoursEnd === 'string' && HHMM_RE.test(patch.quietHoursEnd)) {
+    next.quietHoursEnd = patch.quietHoursEnd;
+  }
+
   if (
     patch.position &&
     typeof patch.position.x === 'number' &&
@@ -142,7 +209,7 @@ export function mergeVoiceSettings(
 }
 
 /**
- * Persists companion and voice preferences separately from secrets.
+ * Persists companion, character, and voice preferences separately from secrets.
  */
 export class PreferencesStore {
   private readonly backend: PreferencesBackend;

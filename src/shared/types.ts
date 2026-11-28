@@ -3,6 +3,8 @@
  * Used across Main Process, Preload, and Renderer.
  */
 
+import type { CharacterId } from './characters/catalog';
+
 // ══════════════════════════════════════════════════
 // ── Window API (Renderer → Main) ──
 // ══════════════════════════════════════════════════
@@ -26,6 +28,12 @@ export interface PetSettings {
   mode: InteractionMode;
   muted: boolean;
   reducedMotion: boolean;
+  activeCharacterId?: CharacterId;
+  proactiveEnabled?: boolean;
+  humorEnabled?: boolean;
+  quietHoursEnabled?: boolean;
+  quietHoursStart?: string;
+  quietHoursEnd?: string;
   position?: { x: number; y: number };
 }
 
@@ -370,6 +378,47 @@ export interface VoiceAPI {
 }
 
 // ══════════════════════════════════════════════════
+// ── Documents & Study Types ──
+// ══════════════════════════════════════════════════
+
+export interface PickedPdfFile {
+  fileName: string;
+  filePath: string;
+  byteLength: number;
+  dataBase64: string;
+}
+
+export interface DocsAPI {
+  pickPdf: () => Promise<PickedPdfFile | null>;
+}
+
+export interface StudyBookmark {
+  id: string;
+  docKey: string;
+  pageNumber: number;
+  label: string;
+  createdAt: number;
+}
+
+export interface StudyNote {
+  id: string;
+  docKey: string;
+  pageNumber: number;
+  quote?: string;
+  note: string;
+  createdAt: number;
+}
+
+export interface StudyQuizQuestion {
+  id: string;
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+  pageReference?: string;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -389,6 +438,7 @@ export interface ElectronAPI {
   agent: AgentAPI;
   computer: ComputerUseAPI;
   voice: VoiceAPI;
+  docs: DocsAPI;
   app: AppAPI;
 }
 

@@ -17,6 +17,7 @@ import { setupAgentIPC } from './ipc/agent-handlers';
 import { setupAIHandlers } from './ipc/ai-handlers';
 import { setupChatBridgeIPC } from './ipc/chat-handlers';
 import { setupComputerUseIPC } from './ipc/computer-handlers';
+import { setupDocsIPC } from './ipc/docs-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
 import { validateSender } from './ipc/validator';
 import { setupVoiceIPC } from './ipc/voice-handlers';
@@ -141,6 +142,7 @@ if (!gotSingleInstanceLock) {
       voiceService,
       preferences,
     });
+    setupDocsIPC(mainWindow, permissions);
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';

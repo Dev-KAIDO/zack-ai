@@ -7,6 +7,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getCharacterProfile } from '../../../shared/characters/catalog';
 import type { InteractionMode } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
 import { useVoiceStore } from '../../stores/voice-store';
@@ -63,6 +64,8 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
   const availableModels = activeProvider?.models ?? [];
   const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
   const langHint = i18n.language === 'en' ? 'en' : 'ar';
+  const activeChar = getCharacterProfile(petSettings.activeCharacterId);
+  const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
 
   const handleSend = async () => {
     const text = input.trim();
@@ -204,9 +207,9 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
       <div className="chat-messages">
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
-            <div className="chat-welcome-emoji">🪐</div>
-            <h2>{t('chat.welcomeTitle')}</h2>
-            <p>{t('chat.welcomeSubtitle')}</p>
+            <div className="chat-welcome-emoji">{activeChar.emoji}</div>
+            <h2>{activeCharName}</h2>
+            <p>{i18n.language === 'en' ? activeChar.taglineEn : activeChar.taglineAr}</p>
 
             {!isOnline && (
               <div className="welcome-notice welcome-notice-offline">
@@ -230,7 +233,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             key={msg.id}
             className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}
           >
-            {msg.role === 'assistant' && <span className="chat-avatar">🪐</span>}
+            {msg.role === 'assistant' && <span className="chat-avatar">{activeChar.emoji}</span>}
             <div className="chat-bubble-content">
               <p>{msg.content}</p>
               <div className="chat-bubble-footer">
@@ -258,7 +261,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
 
         {isStreaming && (
           <div className="chat-bubble chat-bubble-assistant">
-            <span className="chat-avatar">🪐</span>
+            <span className="chat-avatar">{activeChar.emoji}</span>
             <div className="chat-bubble-content">
               {streamingText ? (
                 <p className="chat-streaming-text">

@@ -6,6 +6,7 @@
  */
 
 import { create } from 'zustand';
+import { buildCharacterSystemPrompt } from '../../shared/characters/catalog';
 import i18n from '../i18n';
 import type { ChatMessage, PetSettings, ProviderInfo, TokenUsage } from '../../shared/types';
 import {
@@ -29,6 +30,12 @@ const DEFAULT_PET_SETTINGS: PetSettings = {
   mode: 'normal',
   muted: false,
   reducedMotion: false,
+  activeCharacterId: 'zack',
+  proactiveEnabled: true,
+  humorEnabled: true,
+  quietHoursEnabled: false,
+  quietHoursStart: '23:00',
+  quietHoursEnd: '07:00',
 };
 
 interface ChatState {
@@ -298,9 +305,16 @@ export const useChatStore = create<ChatState>((set, get) => ({
     await get().loadConversations();
     window.electronAPI?.chat.updateState('thinking');
 
+    const activeChar = state.petSettings.activeCharacterId ?? 'zack';
+    const allowHumor =
+      state.petSettings.humorEnabled !== false &&
+      state.petSettings.mode !== 'focus' &&
+      state.petSettings.mode !== 'quiet';
+
     window.electronAPI?.ai.sendMessage(requestId, updatedMessages, {
       providerId: state.selectedProviderId,
       model: state.selectedModelId,
+      systemPrompt: buildCharacterSystemPrompt(activeChar, { allowHumor }),
     });
 
     return true;

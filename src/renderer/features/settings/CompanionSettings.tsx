@@ -1,6 +1,6 @@
 /**
  * Companion & Language Settings — Controls for Zack's desktop overlay,
- * interaction modes, quiet/mute controls, reduced motion, and AR/EN UI.
+ * interaction modes, quiet hours, proactive humor, reduced motion, and AR/EN UI.
  *
  * @module renderer/features/settings/CompanionSettings
  */
@@ -50,7 +50,7 @@ export default function CompanionSettings() {
         </div>
       </div>
 
-      {/* Zack Overlay & Interaction Mode Controls */}
+      {/* Companion Overlay, Proactive Behavior & Quiet Hours */}
       <div className="settings-info-card">
         <h3>{t('companion.sectionTitle')}</h3>
         <p className="api-key-desc">{t('companion.sectionDesc')}</p>
@@ -82,7 +82,52 @@ export default function CompanionSettings() {
               onChange={(e) => void updatePetSettings({ reducedMotion: e.target.checked })}
             />
           </label>
+
+          <label className="toggle-row">
+            <span>{t('characters.proactiveLabel')}</span>
+            <input
+              type="checkbox"
+              checked={petSettings.proactiveEnabled !== false}
+              onChange={(e) => void updatePetSettings({ proactiveEnabled: e.target.checked })}
+            />
+          </label>
+
+          <label className="toggle-row">
+            <span>{t('characters.humorLabel')}</span>
+            <input
+              type="checkbox"
+              checked={petSettings.humorEnabled !== false}
+              onChange={(e) => void updatePetSettings({ humorEnabled: e.target.checked })}
+            />
+          </label>
+
+          <label className="toggle-row">
+            <span>{t('characters.quietHoursLabel')}</span>
+            <input
+              type="checkbox"
+              checked={Boolean(petSettings.quietHoursEnabled)}
+              onChange={(e) => void updatePetSettings({ quietHoursEnabled: e.target.checked })}
+            />
+          </label>
         </div>
+
+        {petSettings.quietHoursEnabled && (
+          <div className="quiet-hours-row" dir="ltr">
+            <input
+              type="time"
+              className="chat-model-select"
+              value={petSettings.quietHoursStart ?? '23:00'}
+              onChange={(e) => void updatePetSettings({ quietHoursStart: e.target.value })}
+            />
+            <span>→</span>
+            <input
+              type="time"
+              className="chat-model-select"
+              value={petSettings.quietHoursEnd ?? '07:00'}
+              onChange={(e) => void updatePetSettings({ quietHoursEnd: e.target.value })}
+            />
+          </div>
+        )}
 
         <div className="mode-grid">
           {INTERACTION_MODES.map((mode) => {

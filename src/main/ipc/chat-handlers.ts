@@ -11,7 +11,10 @@ import { BrowserWindow, ipcMain } from 'electron';
 import log from 'electron-log';
 import { IPC } from '../../shared/constants/ipc-channels';
 import type { CharacterState } from '../../shared/types';
-import type { PreferencesStore } from '../storage/preferences-store';
+import {
+  isProactiveBehaviorAllowed,
+  type PreferencesStore,
+} from '../storage/preferences-store';
 import { validateSender } from './validator';
 
 const VALID_CHARACTER_STATES: ReadonlySet<string> = new Set<CharacterState>([
@@ -53,8 +56,8 @@ export function setupChatBridgeIPC(petWindow: BrowserWindow, preferences: Prefer
     if (!validateSender(event) || petWindow.isDestroyed()) return;
     if (typeof text !== 'string') return;
     const settings = preferences.getPetSettings();
-    // Suppress proactive bubbles in Quiet, Focus, Hidden, or Muted state (Master Plan §4.2)
-    if (!settings.visible || settings.muted || settings.mode === 'quiet' || settings.mode === 'focus' || settings.mode === 'hidden') {
+    // Suppress proactive bubbles in Quiet, Focus, Hidden, Muted, or Quiet Hours (Master Plan §4.1–4.2)
+    if (!isProactiveBehaviorAllowed(settings)) {
       return;
     }
     const trimmed = text.trim().slice(0, MAX_BUBBLE_TEXT_LENGTH);

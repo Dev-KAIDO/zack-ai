@@ -60,6 +60,7 @@ describe('PreferencesStore & mergePetSettings', () => {
     });
 
     expect(updated).toEqual({
+      ...DEFAULT_PET_SETTINGS,
       visible: true,
       mode: 'focus',
       muted: true,

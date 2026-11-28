@@ -26,6 +26,7 @@
     "electron-store": "^10.0.0",
     "electron-updater": "^6.3.0",
     "i18next": "^24.0.0",
+    "pdfjs-dist": "^6.5.438",
     "pixi.js": "^8.6.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

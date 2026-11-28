@@ -10,7 +10,9 @@ import { useTranslation } from 'react-i18next';
 import ChatView from './components/chat/ChatView';
 import Sidebar, { type AppView } from './components/layout/Sidebar';
 import TitleBar from './components/layout/TitleBar';
+import CharactersView from './features/characters/CharactersView';
 import ComputerAssistView from './features/computer-use/ComputerAssistView';
+import StudyView from './features/documents/StudyView';
 import SettingsView from './features/settings/SettingsView';
 import TasksView from './features/tasks/TasksView';
 import { useAgentStore } from './stores/agent-store';
@@ -127,6 +129,8 @@ export default function App() {
           )}
           {currentView === 'tasks' && <TasksView />}
           {currentView === 'computer' && <ComputerAssistView />}
+          {currentView === 'study' && <StudyView />}
+          {currentView === 'characters' && <CharactersView />}
           {currentView === 'settings' && <SettingsView />}
         </main>
       </div>

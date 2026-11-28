@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   ChatRequestOptions,
   ComputerUseAPI,
+  DocsAPI,
   ElectronAPI,
   ObservationSessionState,
   PetSettings,
@@ -152,6 +153,10 @@ const voiceAPI: VoiceAPI = {
   sendLipSync: (amplitude: number) => ipcRenderer.send(IPC.VOICE_LIP_SYNC, amplitude),
 };
 
+const docsAPI: DocsAPI = {
+  pickPdf: () => ipcRenderer.invoke(IPC.DOCS_PICK_PDF),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -164,6 +169,7 @@ const electronAPI: ElectronAPI = {
   agent: agentAPI,
   computer: computerAPI,
   voice: voiceAPI,
+  docs: docsAPI,
   app: appAPI,
 };
 

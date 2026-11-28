@@ -1,14 +1,14 @@
 /**
  * Zack Pet — PixiJS Runtime Entry Point
  *
- * Drives the layered 2.5D Zack character rig on a transparent overlay window,
- * handling click-vs-drag interaction, companion settings, reduced-motion,
- * and ticker pausing when hidden for zero idle overhead.
+ * Supports hot-swapping between Solar System characters (Zack, Sun, Moon,
+ * Earth, Mars), click-vs-drag, companion settings, reduced motion, and lip sync.
  */
 
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
+import type { CharacterId } from '../shared/characters/catalog';
 import type { CharacterState, PetSettings } from '../shared/types';
-import { createZackRig, updateZackRig } from './characters/zack-rig';
+import { createCharacterRig, updateZackRig, type ZackRig } from './characters/zack-rig';
 
 const DRAG_THRESHOLD_PX = 5;
 
@@ -18,6 +18,7 @@ let petSettings: PetSettings = {
   mode: 'normal',
   muted: false,
   reducedMotion: false,
+  activeCharacterId: 'zack',
 };
 
 let isPointerDown = false;
@@ -51,19 +52,15 @@ async function init(): Promise<void> {
     osReducedMotion = e.matches;
   });
 
-  const rig = createZackRig();
-  app.stage.addChild(rig.root);
-
   const getBaseCenter = () => ({
     x: app.screen.width / 2,
     y: app.screen.height / 2 + 18,
   });
 
-  // ── Speech Bubble ──
+  // ── Speech Bubble (kept in separate wrapper so rig swaps cleanly) ──
   const bubbleContainer = new Container();
   bubbleContainer.visible = false;
   bubbleContainer.y = -70;
-  rig.root.addChild(bubbleContainer);
 
   const bubbleBg = new Graphics();
   bubbleContainer.addChild(bubbleBg);
@@ -82,6 +79,54 @@ async function init(): Promise<void> {
   bubbleText.anchor.set(0.5, 0.5);
   bubbleContainer.addChild(bubbleText);
 
+  let rig: ZackRig;
+
+  const attachInteractionToRig = (targetRig: ZackRig) => {
+    targetRig.root.eventMode = 'static';
+    targetRig.root.cursor = 'grab';
+    targetRig.root.hitArea = {
+      contains: (x: number, y: number) => Math.sqrt(x * x + y * y) < 58,
+    };
+
+    targetRig.root.on('pointerover', () => {
+      window.petAPI?.setIgnoreMouseEvents(false);
+    });
+
+    targetRig.root.on('pointerout', () => {
+      if (!isPointerDown) {
+        window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+      }
+    });
+
+    targetRig.root.on('pointerdown', async (e) => {
+      isPointerDown = true;
+      isDragging = false;
+
+      const nativeEvent = e.nativeEvent as PointerEvent | undefined;
+      dragStartScreen = {
+        x: nativeEvent?.screenX ?? e.screen.x,
+        y: nativeEvent?.screenY ?? e.screen.y,
+      };
+
+      const pos = await window.petAPI?.getPosition();
+      if (pos) {
+        dragStartWin = { x: pos[0], y: pos[1] };
+      }
+    });
+  };
+
+  const mountRig = (characterId: CharacterId) => {
+    if (rig) {
+      rig.root.removeChild(bubbleContainer);
+      app.stage.removeChild(rig.root);
+      rig.root.destroy({ children: true });
+    }
+    rig = createCharacterRig(characterId);
+    rig.root.addChild(bubbleContainer);
+    app.stage.addChild(rig.root);
+    attachInteractionToRig(rig);
+  };
+
   const syncTickerState = () => {
     const shouldRun = petSettings.visible && petSettings.mode !== 'hidden';
     if (shouldRun) {
@@ -92,49 +137,17 @@ async function init(): Promise<void> {
     }
   };
 
-  // Load initial companion settings
   try {
     const initial = await window.petAPI?.getSettings();
     if (initial) {
       petSettings = initial;
-      syncTickerState();
     }
   } catch {
-    // Keep defaults if settings fetch fails
+    // Keep defaults
   }
 
-  // ── Mouse Interaction (Click to focus chat, Drag >= 5px to reposition) ──
-  rig.root.eventMode = 'static';
-  rig.root.cursor = 'grab';
-  rig.root.hitArea = {
-    contains: (x: number, y: number) => Math.sqrt(x * x + y * y) < 58,
-  };
-
-  rig.root.on('pointerover', () => {
-    window.petAPI?.setIgnoreMouseEvents(false);
-  });
-
-  rig.root.on('pointerout', () => {
-    if (!isPointerDown) {
-      window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
-    }
-  });
-
-  rig.root.on('pointerdown', async (e) => {
-    isPointerDown = true;
-    isDragging = false;
-
-    const nativeEvent = e.nativeEvent as PointerEvent | undefined;
-    dragStartScreen = {
-      x: nativeEvent?.screenX ?? e.screen.x,
-      y: nativeEvent?.screenY ?? e.screen.y,
-    };
-
-    const pos = await window.petAPI?.getPosition();
-    if (pos) {
-      dragStartWin = { x: pos[0], y: pos[1] };
-    }
-  });
+  mountRig((petSettings.activeCharacterId as CharacterId) ?? 'zack');
+  syncTickerState();
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
     if (!isPointerDown) return;
@@ -171,9 +184,12 @@ async function init(): Promise<void> {
   window.addEventListener('pointerup', endPointer);
   window.addEventListener('pointercancel', endPointer);
 
-  // ── IPC Listeners ──
   const unsubSettings = window.petAPI?.onSettingsChanged((next) => {
+    const prevChar = petSettings.activeCharacterId;
     petSettings = next;
+    if (next.activeCharacterId && next.activeCharacterId !== prevChar) {
+      mountRig(next.activeCharacterId as CharacterId);
+    }
     syncTickerState();
   });
 
@@ -208,7 +224,7 @@ async function init(): Promise<void> {
     bubbleBg
       .roundRect(-w / 2, -h / 2, w, h, 10)
       .fill({ color: 0x1a1a3e, alpha: 0.92 })
-      .stroke({ color: 0x4f8cff, width: 1.2, alpha: 0.6 });
+      .stroke({ color: rig.profile.visual.auraColor, width: 1.2, alpha: 0.65 });
     bubbleContainer.y = -Math.max(66, 48 + h / 2);
     bubbleContainer.visible = true;
 
@@ -240,7 +256,6 @@ async function init(): Promise<void> {
     unsubLipSync?.();
   });
 
-  // ── Animation Ticker ──
   app.ticker.add((ticker) => {
     time += ticker.deltaTime * 0.02;
     const base = getBaseCenter();

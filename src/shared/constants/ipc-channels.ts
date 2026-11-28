@@ -81,6 +81,9 @@ export const IPC = {
   VOICE_LIP_SYNC: 'voice:lipSync',
   LIP_SYNC_CHANGED: 'pet:lipSyncChanged',
 
+  // ── Documents & Study PDF ──
+  DOCS_PICK_PDF: 'docs:pickPdf',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

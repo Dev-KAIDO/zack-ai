@@ -1,14 +1,20 @@
 /**
  * Local Database — Dexie.js / IndexedDB persistence layer.
  *
- * Stores conversations and messages locally in the renderer process (ADR-003).
- * Uses versioned schemas so future migrations remain predictable.
+ * Version 1: conversations, messages
+ * Version 2: studyBookmarks, studyNotes (for built-in PDF viewer & study sessions)
  *
  * @module renderer/db/database
  */
 
 import Dexie, { type Table } from 'dexie';
-import type { ChatMessage, Conversation, PersonalityMode } from '../../shared/types';
+import type {
+  ChatMessage,
+  Conversation,
+  PersonalityMode,
+  StudyBookmark,
+  StudyNote,
+} from '../../shared/types';
 
 export interface ConversationRecord {
   id: string;
@@ -27,6 +33,8 @@ export interface MessageRecord extends ChatMessage {
 class ZackDatabase extends Dexie {
   conversations!: Table<ConversationRecord, string>;
   messages!: Table<MessageRecord, string>;
+  studyBookmarks!: Table<StudyBookmark, string>;
+  studyNotes!: Table<StudyNote, string>;
 
   constructor() {
     super('zack-ai-db');
@@ -34,14 +42,17 @@ class ZackDatabase extends Dexie {
       conversations: 'id, updatedAt',
       messages: 'id, conversationId, timestamp',
     });
+    this.version(2).stores({
+      conversations: 'id, updatedAt',
+      messages: 'id, conversationId, timestamp',
+      studyBookmarks: 'id, docKey, pageNumber',
+      studyNotes: 'id, docKey, pageNumber',
+    });
   }
 }
 
 export const db = new ZackDatabase();
 
-/**
- * Create and persist a new conversation record.
- */
 export async function createConversation(
   title = 'محادثة جديدة',
   personality: PersonalityMode = 'playful',
@@ -63,9 +74,6 @@ export async function createConversation(
   return { ...record, messages: [] };
 }
 
-/**
- * Retrieve a single conversation along with all of its messages sorted chronologically.
- */
 export async function getConversation(id: string): Promise<Conversation | undefined> {
   const conv = await db.conversations.get(id);
   if (!conv) return undefined;
@@ -79,17 +87,11 @@ export async function getConversation(id: string): Promise<Conversation | undefi
   };
 }
 
-/**
- * Retrieve all conversation summaries ordered by most recently updated.
- */
 export async function getAllConversations(): Promise<Conversation[]> {
   const records = await db.conversations.orderBy('updatedAt').reverse().toArray();
   return records.map((rec) => ({ ...rec, messages: [] }));
 }
 
-/**
- * Update a conversation's title and timestamp.
- */
 export async function updateConversationTitle(id: string, title: string): Promise<void> {
   await db.conversations.update(id, {
     title,
@@ -97,9 +99,6 @@ export async function updateConversationTitle(id: string, title: string): Promis
   });
 }
 
-/**
- * Append a message to a conversation and bump `updatedAt`.
- */
 export async function addMessage(conversationId: string, message: ChatMessage): Promise<string> {
   const record: MessageRecord = {
     ...message,
@@ -114,12 +113,33 @@ export async function addMessage(conversationId: string, message: ChatMessage): 
   return message.id;
 }
 
-/**
- * Delete a conversation and all of its messages atomically.
- */
 export async function deleteConversation(id: string): Promise<void> {
   await db.transaction('rw', db.messages, db.conversations, async () => {
     await db.messages.where('conversationId').equals(id).delete();
     await db.conversations.delete(id);
   });
+}
+
+export async function getBookmarksForDoc(docKey: string): Promise<StudyBookmark[]> {
+  return db.studyBookmarks.where('docKey').equals(docKey).sortBy('pageNumber');
+}
+
+export async function addStudyBookmark(bookmark: StudyBookmark): Promise<void> {
+  await db.studyBookmarks.put(bookmark);
+}
+
+export async function removeStudyBookmark(id: string): Promise<void> {
+  await db.studyBookmarks.delete(id);
+}
+
+export async function getNotesForDoc(docKey: string): Promise<StudyNote[]> {
+  return db.studyNotes.where('docKey').equals(docKey).sortBy('pageNumber');
+}
+
+export async function addStudyNote(note: StudyNote): Promise<void> {
+  await db.studyNotes.put(note);
+}
+
+export async function removeStudyNote(id: string): Promise<void> {
+  await db.studyNotes.delete(id);
 }

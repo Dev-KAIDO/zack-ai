@@ -1,16 +1,18 @@
 /**
- * Sidebar — Navigation panel with Chat history, Tasks, Screen Assist, and Settings.
+ * Sidebar — Navigation panel with Chat history, Tasks, Screen Assist, Study/PDF,
+ * Solar Cast Gallery, and Settings.
  *
  * @module renderer/components/layout/Sidebar
  */
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { getCharacterProfile } from '../../../shared/characters/catalog';
 import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
 import { useComputerStore } from '../../stores/computer-store';
 
-export type AppView = 'chat' | 'tasks' | 'computer' | 'settings';
+export type AppView = 'chat' | 'tasks' | 'computer' | 'study' | 'characters' | 'settings';
 
 interface SidebarProps {
   currentView: AppView;
@@ -23,6 +25,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
   const {
     conversations,
     currentConversationId,
+    petSettings,
     createNewChat,
     loadConversation,
     deleteConversation,
@@ -32,6 +35,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
     (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
   );
   const isScreenActive = useComputerStore((s) => s.session.active);
+  const activeChar = getCharacterProfile(petSettings.activeCharacterId);
 
   const formatRelativeTime = (timestamp: number): string => {
     const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
@@ -104,6 +108,24 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
       >
         <span className="sidebar-icon">{isScreenActive ? '🔴' : '🖥️'}</span>
         {!isCollapsed && <span className="sidebar-label">{t('sidebar.computerTab')}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'study' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('study')}
+      >
+        <span className="sidebar-icon">📚</span>
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.studyTab')}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'characters' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('characters')}
+      >
+        <span className="sidebar-icon">{activeChar.emoji}</span>
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.charactersTab')}</span>}
       </button>
 
       <div className="sidebar-chats">
