@@ -84,6 +84,29 @@ export const IPC = {
   // ── Documents & Study PDF ──
   DOCS_PICK_PDF: 'docs:pickPdf',
 
+  // ── Memory System ──
+  MEMORY_LIST: 'memory:list',
+  MEMORY_CREATE: 'memory:create',
+  MEMORY_UPDATE: 'memory:update',
+  MEMORY_DELETE: 'memory:delete',
+  MEMORY_CLEAR_CATEGORY: 'memory:clearCategory',
+  MEMORY_GET_SETTINGS: 'memory:getSettings',
+  MEMORY_UPDATE_SETTINGS: 'memory:updateSettings',
+  MEMORY_SEARCH_RELEVANT: 'memory:searchRelevant',
+
+  // ── Skills Architecture ──
+  SKILLS_LIST: 'skills:list',
+  SKILLS_TOGGLE: 'skills:toggle',
+  SKILLS_INSTALL: 'skills:install',
+  SKILLS_UNINSTALL: 'skills:uninstall',
+
+  // ── Local Knowledge Base (separate from Memory) ──
+  KNOWLEDGE_LIST_SOURCES: 'knowledge:listSources',
+  KNOWLEDGE_PICK_AND_ADD_SOURCE: 'knowledge:pickAndAddSource',
+  KNOWLEDGE_REINDEX_SOURCE: 'knowledge:reindexSource',
+  KNOWLEDGE_REMOVE_SOURCE: 'knowledge:removeSource',
+  KNOWLEDGE_SEARCH: 'knowledge:search',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

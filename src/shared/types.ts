@@ -136,6 +136,7 @@ export interface AgentTask {
   error?: string;
   providerId?: string;
   model?: string;
+  skillId?: string;
 }
 
 export interface RollbackEntry {
@@ -163,7 +164,10 @@ export interface AuditEvent {
 }
 
 export interface AgentAPI {
-  startTask: (goal: string, options?: { model?: string; providerId?: string; maxSteps?: number }) => Promise<AgentTask>;
+  startTask: (
+    goal: string,
+    options?: { model?: string; providerId?: string; maxSteps?: number; skillId?: string }
+  ) => Promise<AgentTask>;
   cancelTask: (taskId: string) => Promise<void>;
   respondApproval: (taskId: string, approvalId: string, approved: boolean) => Promise<void>;
   getTasks: () => Promise<AgentTask[]>;
@@ -419,6 +423,129 @@ export interface StudyQuizQuestion {
 }
 
 // ══════════════════════════════════════════════════
+// ── Memory, Skills & Knowledge Base Types ──
+// ══════════════════════════════════════════════════
+
+export type MemoryCategory = 'preferences' | 'project' | 'episodic';
+export type MemorySyncScope = 'local' | 'cloud_eligible';
+
+export interface MemoryEntry {
+  id: string;
+  category: MemoryCategory;
+  title: string;
+  content: string;
+  source: string;
+  conversationId?: string;
+  folderPath?: string;
+  syncScope: MemorySyncScope;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface MemorySettings {
+  captureEnabled: boolean;
+  retrievalEnabled: boolean;
+  defaultProjectScope: MemorySyncScope;
+  excludedConversationIds: string[];
+  excludedFolders: string[];
+}
+
+export interface MemoryAPI {
+  list: (category?: MemoryCategory) => Promise<MemoryEntry[]>;
+  create: (input: {
+    category: MemoryCategory;
+    title: string;
+    content: string;
+    source?: string;
+    conversationId?: string;
+    folderPath?: string;
+    syncScope?: MemorySyncScope;
+  }) => Promise<MemoryEntry>;
+  update: (id: string, patch: { title?: string; content?: string; syncScope?: MemorySyncScope }) => Promise<MemoryEntry>;
+  remove: (id: string) => Promise<void>;
+  clearCategory: (category: MemoryCategory) => Promise<void>;
+  getSettings: () => Promise<MemorySettings>;
+  updateSettings: (patch: Partial<MemorySettings>) => Promise<MemorySettings>;
+  searchRelevant: (query: string, limit?: number) => Promise<MemoryEntry[]>;
+}
+
+export type SkillSource = 'builtin' | 'local' | 'third_party';
+
+export interface SkillManifest {
+  id: string;
+  version: string;
+  name: string;
+  nameAr: string;
+  description: string;
+  descriptionAr: string;
+  instructions: string;
+  supportedTaskTypes: string[];
+  requiredTools: string[];
+  requiredScopes: string[];
+  inputSchema: string;
+  outputSchema: string;
+  source: SkillSource;
+  integrityHash: string;
+  minAppVersion: string;
+  platform: 'windows' | 'all';
+  validationStatus: 'verified' | 'unverified';
+  enabled: boolean;
+  approvedByUser: boolean;
+  installedAt: number;
+}
+
+export interface SkillInstallInput {
+  id: string;
+  version: string;
+  name: string;
+  nameAr?: string;
+  description: string;
+  descriptionAr?: string;
+  instructions: string;
+  supportedTaskTypes?: string[];
+  requiredTools: string[];
+  requiredScopes?: string[];
+  inputSchema?: string;
+  outputSchema?: string;
+  source?: 'local' | 'third_party';
+  expectedHash?: string;
+}
+
+export interface SkillsAPI {
+  list: () => Promise<SkillManifest[]>;
+  toggle: (skillId: string, enabled: boolean) => Promise<SkillManifest[]>;
+  install: (manifest: SkillInstallInput, userApproved: boolean) => Promise<SkillManifest>;
+  uninstall: (skillId: string) => Promise<SkillManifest[]>;
+}
+
+export interface KnowledgeSource {
+  id: string;
+  path: string;
+  name: string;
+  fileCount: number;
+  chunkCount: number;
+  lastIndexedAt: number;
+  excludedPatterns: string[];
+}
+
+export interface KnowledgeSearchHit {
+  sourceId: string;
+  filePath: string;
+  fileName: string;
+  lineRange: string;
+  snippet: string;
+  score: number;
+}
+
+export interface KnowledgeAPI {
+  listSources: () => Promise<KnowledgeSource[]>;
+  pickAndAddSource: () => Promise<KnowledgeSource | null>;
+  reindexSource: (sourceId: string) => Promise<KnowledgeSource>;
+  removeSource: (sourceId: string) => Promise<KnowledgeSource[]>;
+  search: (query: string, limit?: number) => Promise<KnowledgeSearchHit[]>;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -439,6 +566,9 @@ export interface ElectronAPI {
   computer: ComputerUseAPI;
   voice: VoiceAPI;
   docs: DocsAPI;
+  memory: MemoryAPI;
+  skills: SkillsAPI;
+  knowledge: KnowledgeAPI;
   app: AppAPI;
 }
 

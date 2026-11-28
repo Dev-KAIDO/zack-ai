@@ -18,9 +18,11 @@ import type {
   AgentTask,
   ChatMessage,
 } from '../../shared/types';
+import type { MemoryService } from '../memory/service';
 import type { ProviderRegistry } from '../providers/registry';
 import { PathSecurityError } from '../security/path-guard';
 import { PermissionPolicyService, requiresUserApproval } from '../security/permission-policy';
+import { wrapUntrustedSkillInstructions, type SkillsService } from '../skills/service';
 import type { RollbackJournal } from '../tools/rollback-journal';
 import type { ToolRegistry } from '../tools/registry';
 import type { TaskStore } from './task-store';
@@ -40,6 +42,8 @@ export interface AgentPlanner {
     maxSteps: number;
     providerId?: string;
     model?: string;
+    skillGuidance?: string;
+    relevantMemoriesText?: string;
   }): Promise<PlannedStepInput[]>;
 }
 
@@ -83,6 +87,8 @@ export class ProviderAgentPlanner implements AgentPlanner {
     maxSteps: number;
     providerId?: string;
     model?: string;
+    skillGuidance?: string;
+    relevantMemoriesText?: string;
   }): Promise<PlannedStepInput[]> {
     const provider = params.providerId
       ? this.registry.get(params.providerId)
@@ -111,7 +117,9 @@ Rules:
 - Maximum ${params.maxSteps} steps.
 - Never invent paths outside the approved root directories.
 - Use read-only inspection first when helpful, then create/modify/move/delete only as requested.
-- Write step titles and expectedOutcome in the user's language (Arabic if goal is Arabic, English if English).`;
+- Write step titles and expectedOutcome in the user's language (Arabic if goal is Arabic, English if English).${
+      params.relevantMemoriesText ? `\n\nRelevant User/Project Memory:\n${params.relevantMemoriesText}` : ''
+    }${params.skillGuidance ? `\n\n${params.skillGuidance}` : ''}`;
 
     const messages: ChatMessage[] = [
       {
@@ -159,6 +167,8 @@ export class AgentOrchestrator {
   private readonly permissions: PermissionPolicyService;
   private readonly rollback: RollbackJournal;
   private readonly planner: AgentPlanner;
+  private readonly skills?: SkillsService;
+  private readonly memory?: MemoryService;
   private readonly onTaskUpdated?: (task: AgentTask) => void;
 
   private readonly controllers = new Map<string, AbortController>();
@@ -173,6 +183,8 @@ export class AgentOrchestrator {
     permissions: PermissionPolicyService;
     rollback: RollbackJournal;
     planner: AgentPlanner;
+    skills?: SkillsService;
+    memory?: MemoryService;
     onTaskUpdated?: (task: AgentTask) => void;
   }) {
     this.taskStore = deps.taskStore;
@@ -180,6 +192,8 @@ export class AgentOrchestrator {
     this.permissions = deps.permissions;
     this.rollback = deps.rollback;
     this.planner = deps.planner;
+    this.skills = deps.skills;
+    this.memory = deps.memory;
     this.onTaskUpdated = deps.onTaskUpdated;
   }
 
@@ -195,7 +209,13 @@ export class AgentOrchestrator {
    */
   startTask(
     goal: string,
-    options?: { model?: string; providerId?: string; maxSteps?: number; timeoutMs?: number }
+    options?: {
+      model?: string;
+      providerId?: string;
+      maxSteps?: number;
+      timeoutMs?: number;
+      skillId?: string;
+    }
   ): AgentTask {
     const cleanGoal = goal.trim();
     if (!cleanGoal) {
@@ -216,6 +236,7 @@ export class AgentOrchestrator {
       steps: [],
       providerId: options?.providerId,
       model: options?.model,
+      skillId: options?.skillId,
     });
 
     this.permissions.logAudit({
@@ -299,13 +320,37 @@ export class AgentOrchestrator {
       // ── 1. Planning ──
       task = this.commitTask({ ...task, status: 'planning' });
 
+      const activeSkill =
+        task.skillId && this.skills ? this.skills.getEnabledSkill(task.skillId) : undefined;
+      if (task.skillId && this.skills && !activeSkill) {
+        throw new Error(`المهارة "${task.skillId}" معطلة أو غير مصرح بها.`);
+      }
+
+      const relevantMemories = this.memory ? this.memory.searchRelevant(task.goal, 4) : [];
+      const relevantMemoriesText = relevantMemories.length
+        ? relevantMemories.map((m) => `- [${m.category}] ${m.title}: ${m.content}`).join('\n')
+        : undefined;
+
+      const allowedTools = activeSkill
+        ? this.tools.getAll().filter((t) => activeSkill.requiredTools.includes(t.name))
+        : this.tools.getAll();
+
+      const toolsDescription = allowedTools
+        .map(
+          (t) =>
+            `- ${t.name} (risk: ${t.riskLevel}): ${t.description}\n  args: ${t.parametersDescription}`
+        )
+        .join('\n');
+
       const planned = await this.planner.planSteps({
         goal: task.goal,
         approvedRoots: this.permissions.getApprovedRootPaths(),
-        toolsDescription: this.tools.describeForPlanner(),
+        toolsDescription,
         maxSteps: task.maxSteps,
         providerId: task.providerId,
         model: task.model,
+        skillGuidance: activeSkill ? wrapUntrustedSkillInstructions(activeSkill) : undefined,
+        relevantMemoriesText,
       });
 
       if (controller.signal.aborted) {
@@ -336,12 +381,30 @@ export class AgentOrchestrator {
 
         let step = task.steps[i];
         const tool = step.toolName ? this.tools.get(step.toolName) : undefined;
-        if (!tool) {
+        const skillBlocksTool =
+          Boolean(activeSkill) &&
+          Boolean(step.toolName) &&
+          !activeSkill!.requiredTools.includes(step.toolName!);
+
+        if (!tool || skillBlocksTool) {
+          const reason = skillBlocksTool
+            ? `الأداة "${step.toolName}" غير مصرح بها ضمن نطاق المهارة "${activeSkill!.id}".`
+            : `الأداة "${step.toolName ?? ''}" غير مدرجة في قائمة الأدوات المسموحة.`;
+          if (skillBlocksTool) {
+            this.permissions.logAudit({
+              taskId: task.id,
+              category: 'permission',
+              action: `skill_scope_blocked_${step.toolName}`,
+              riskLevel: 'high',
+              outcome: 'denied',
+              detail: reason,
+            });
+          }
           step = {
             ...step,
             status: 'failed',
             verified: false,
-            error: `الأداة "${step.toolName ?? ''}" غير مدرجة في قائمة الأدوات المسموحة.`,
+            error: reason,
             finishedAt: Date.now(),
           };
           task = this.commitTask({
@@ -509,12 +572,26 @@ export class AgentOrchestrator {
         });
       }
 
-      // ── 3. Final Completion Report ──
+      // ── 3. Final Completion Report & Episodic Summary ──
+      const summaryReport = this.buildTruthfulReport(task.steps);
       task = this.commitTask({
         ...task,
         status: 'completed',
-        summaryReport: this.buildTruthfulReport(task.steps),
+        summaryReport,
       });
+
+      if (this.memory?.getSettings().captureEnabled) {
+        try {
+          this.memory.create({
+            category: 'episodic',
+            title: task.goal.slice(0, 64),
+            content: summaryReport.slice(0, 500),
+            source: `task:${task.id}`,
+          });
+        } catch {
+          // Never fail a completed task if episodic memory blocks a sensitive pattern
+        }
+      }
     } catch (err) {
       const cancelled = controller.signal.aborted && !timedOut;
       const msg = err instanceof Error ? err.message : 'فشلت المهمة بشكل غير متوقع.';

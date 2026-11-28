@@ -17,7 +17,10 @@ interface AgentState {
 
   initialize: () => Promise<void>;
   refreshAll: () => Promise<void>;
-  startTask: (goal: string, options?: { model?: string; providerId?: string }) => Promise<void>;
+  startTask: (
+    goal: string,
+    options?: { model?: string; providerId?: string; skillId?: string }
+  ) => Promise<void>;
   cancelTask: (taskId: string) => Promise<void>;
   respondApproval: (taskId: string, approvalId: string, approved: boolean) => Promise<void>;
   pickAndAddApprovedRoot: () => Promise<void>;

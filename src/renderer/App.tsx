@@ -13,7 +13,9 @@ import TitleBar from './components/layout/TitleBar';
 import CharactersView from './features/characters/CharactersView';
 import ComputerAssistView from './features/computer-use/ComputerAssistView';
 import StudyView from './features/documents/StudyView';
+import MemoryView from './features/memory/MemoryView';
 import SettingsView from './features/settings/SettingsView';
+import SkillsView from './features/skills/SkillsView';
 import TasksView from './features/tasks/TasksView';
 import { useAgentStore } from './stores/agent-store';
 import { useChatStore } from './stores/chat-store';
@@ -131,6 +133,8 @@ export default function App() {
           {currentView === 'computer' && <ComputerAssistView />}
           {currentView === 'study' && <StudyView />}
           {currentView === 'characters' && <CharactersView />}
+          {currentView === 'memory' && <MemoryView />}
+          {currentView === 'skills' && <SkillsView />}
           {currentView === 'settings' && <SettingsView />}
         </main>
       </div>

@@ -18,8 +18,11 @@ import type {
   ComputerUseAPI,
   DocsAPI,
   ElectronAPI,
+  KnowledgeAPI,
+  MemoryAPI,
   ObservationSessionState,
   PetSettings,
+  SkillsAPI,
   TokenUsage,
   VoiceAPI,
   VoiceSettings,
@@ -157,6 +160,33 @@ const docsAPI: DocsAPI = {
   pickPdf: () => ipcRenderer.invoke(IPC.DOCS_PICK_PDF),
 };
 
+const memoryAPI: MemoryAPI = {
+  list: (category) => ipcRenderer.invoke(IPC.MEMORY_LIST, category),
+  create: (input) => ipcRenderer.invoke(IPC.MEMORY_CREATE, input),
+  update: (id, patch) => ipcRenderer.invoke(IPC.MEMORY_UPDATE, id, patch),
+  remove: (id) => ipcRenderer.invoke(IPC.MEMORY_DELETE, id),
+  clearCategory: (category) => ipcRenderer.invoke(IPC.MEMORY_CLEAR_CATEGORY, category),
+  getSettings: () => ipcRenderer.invoke(IPC.MEMORY_GET_SETTINGS),
+  updateSettings: (patch) => ipcRenderer.invoke(IPC.MEMORY_UPDATE_SETTINGS, patch),
+  searchRelevant: (query, limit) => ipcRenderer.invoke(IPC.MEMORY_SEARCH_RELEVANT, query, limit),
+};
+
+const skillsAPI: SkillsAPI = {
+  list: () => ipcRenderer.invoke(IPC.SKILLS_LIST),
+  toggle: (skillId, enabled) => ipcRenderer.invoke(IPC.SKILLS_TOGGLE, skillId, enabled),
+  install: (manifest, userApproved) =>
+    ipcRenderer.invoke(IPC.SKILLS_INSTALL, manifest, userApproved),
+  uninstall: (skillId) => ipcRenderer.invoke(IPC.SKILLS_UNINSTALL, skillId),
+};
+
+const knowledgeAPI: KnowledgeAPI = {
+  listSources: () => ipcRenderer.invoke(IPC.KNOWLEDGE_LIST_SOURCES),
+  pickAndAddSource: () => ipcRenderer.invoke(IPC.KNOWLEDGE_PICK_AND_ADD_SOURCE),
+  reindexSource: (sourceId) => ipcRenderer.invoke(IPC.KNOWLEDGE_REINDEX_SOURCE, sourceId),
+  removeSource: (sourceId) => ipcRenderer.invoke(IPC.KNOWLEDGE_REMOVE_SOURCE, sourceId),
+  search: (query, limit) => ipcRenderer.invoke(IPC.KNOWLEDGE_SEARCH, query, limit),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -170,6 +200,9 @@ const electronAPI: ElectronAPI = {
   computer: computerAPI,
   voice: voiceAPI,
   docs: docsAPI,
+  memory: memoryAPI,
+  skills: skillsAPI,
+  knowledge: knowledgeAPI,
   app: appAPI,
 };
 

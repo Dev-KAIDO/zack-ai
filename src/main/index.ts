@@ -18,14 +18,18 @@ import { setupAIHandlers } from './ipc/ai-handlers';
 import { setupChatBridgeIPC } from './ipc/chat-handlers';
 import { setupComputerUseIPC } from './ipc/computer-handlers';
 import { setupDocsIPC } from './ipc/docs-handlers';
+import { setupMemorySkillsKnowledgeIPC } from './ipc/memory-skills-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
 import { validateSender } from './ipc/validator';
 import { setupVoiceIPC } from './ipc/voice-handlers';
 import { setupWindowIPC } from './ipc/window-handlers';
+import { KnowledgeIndexService } from './knowledge/service';
+import { MemoryService } from './memory/service';
 import { GeminiAdapter } from './providers/adapters/gemini-adapter';
 import { ProviderRegistry } from './providers/registry';
 import { SecureStorage } from './providers/secure-storage';
 import { PermissionPolicyService } from './security/permission-policy';
+import { SkillsService } from './skills/service';
 import { PreferencesStore } from './storage/preferences-store';
 import { createDefaultToolRegistry } from './tools/registry';
 import { RollbackJournal } from './tools/rollback-journal';
@@ -73,18 +77,27 @@ if (!gotSingleInstanceLock) {
     providerRegistry.register(new GeminiAdapter(secretStorage));
     setupAIHandlers(providerRegistry);
 
-    // Initialize Agent Runtime, Safe Tools, Permissions, & Rollback Journal
+    // Initialize Agent Runtime, Safe Tools, Permissions, Memory, Skills & Knowledge Base
     const permissions = new PermissionPolicyService();
     const rollback = new RollbackJournal();
     const taskStore = new TaskStore();
     taskStore.recoverInterruptedTasks();
     const toolRegistry = createDefaultToolRegistry();
+    const memoryService = new MemoryService({ permissions });
+    const skillsService = new SkillsService({
+      allowedToolNames: toolRegistry.getAll().map((t) => t.name),
+      permissions,
+    });
+    const knowledgeService = new KnowledgeIndexService({ permissions });
+
     const orchestrator = new AgentOrchestrator({
       taskStore,
       tools: toolRegistry,
       permissions,
       rollback,
       planner: new ProviderAgentPlanner(providerRegistry),
+      skills: skillsService,
+      memory: memoryService,
       onTaskUpdated: (task) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC.AGENT_TASK_UPDATED, task);
@@ -143,6 +156,12 @@ if (!gotSingleInstanceLock) {
       preferences,
     });
     setupDocsIPC(mainWindow, permissions);
+    setupMemorySkillsKnowledgeIPC({
+      mainWindow,
+      memory: memoryService,
+      skills: skillsService,
+      knowledge: knowledgeService,
+    });
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';

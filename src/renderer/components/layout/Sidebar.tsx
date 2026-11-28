@@ -12,7 +12,15 @@ import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
 import { useComputerStore } from '../../stores/computer-store';
 
-export type AppView = 'chat' | 'tasks' | 'computer' | 'study' | 'characters' | 'settings';
+export type AppView =
+  | 'chat'
+  | 'tasks'
+  | 'computer'
+  | 'study'
+  | 'characters'
+  | 'memory'
+  | 'skills'
+  | 'settings';
 
 interface SidebarProps {
   currentView: AppView;
@@ -126,6 +134,24 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
       >
         <span className="sidebar-icon">{activeChar.emoji}</span>
         {!isCollapsed && <span className="sidebar-label">{t('sidebar.charactersTab')}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'memory' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('memory')}
+      >
+        <span className="sidebar-icon">🧠</span>
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.memoryTab')}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'skills' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('skills')}
+      >
+        <span className="sidebar-icon">🧩</span>
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.skillsTab')}</span>}
       </button>
 
       <div className="sidebar-chats">

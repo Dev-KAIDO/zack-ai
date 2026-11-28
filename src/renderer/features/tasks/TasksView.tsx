@@ -11,6 +11,7 @@ import { useTranslation } from 'react-i18next';
 import type { AgentTaskStatus } from '../../../shared/types';
 import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
+import { useMemorySkillsStore } from '../../stores/memory-skills-store';
 
 type TasksTab = 'runs' | 'roots' | 'rollback' | 'audit';
 
@@ -41,16 +42,21 @@ export default function TasksView() {
   } = useAgentStore();
 
   const { hasConfiguredProvider, isOnline, selectedProviderId, selectedModelId } = useChatStore();
+  const skills = useMemorySkillsStore((s) => s.skills);
+  const refreshSkills = useMemorySkillsStore((s) => s.refreshSkills);
 
   const [activeTab, setActiveTab] = useState<TasksTab>('runs');
   const [goal, setGoal] = useState('');
+  const [selectedSkillId, setSelectedSkillId] = useState('');
   const [isLaunching, setIsLaunching] = useState(false);
 
   useEffect(() => {
     void refreshAll();
-  }, [refreshAll]);
+    void refreshSkills();
+  }, [refreshAll, refreshSkills]);
 
   const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
+  const enabledSkills = skills.filter((s) => s.enabled);
 
   const handleStart = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,6 +68,7 @@ export default function TasksView() {
       await startTask(clean, {
         providerId: selectedProviderId,
         model: selectedModelId,
+        skillId: selectedSkillId || undefined,
       });
       setGoal('');
       setActiveTab('runs');
@@ -89,6 +96,20 @@ export default function TasksView() {
           placeholder={t('tasks.goalPlaceholder')}
           disabled={isLaunching}
         />
+        <select
+          className="memory-select tasks-skill-select"
+          value={selectedSkillId}
+          onChange={(e) => setSelectedSkillId(e.target.value)}
+          disabled={isLaunching}
+          aria-label={t('tasks.skillLabel')}
+        >
+          <option value="">{t('tasks.noSkillOption')}</option>
+          {enabledSkills.map((sk) => (
+            <option key={sk.id} value={sk.id}>
+              {i18n.language === 'en' ? sk.name : sk.nameAr}
+            </option>
+          ))}
+        </select>
         <button
           type="submit"
           className="btn-primary"

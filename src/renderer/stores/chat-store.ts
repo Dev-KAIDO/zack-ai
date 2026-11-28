@@ -311,10 +311,30 @@ export const useChatStore = create<ChatState>((set, get) => ({
       state.petSettings.mode !== 'focus' &&
       state.petSettings.mode !== 'quiet';
 
+    let systemPrompt = buildCharacterSystemPrompt(activeChar, { allowHumor });
+    try {
+      const memApi = window.electronAPI?.memory;
+      if (memApi) {
+        const memSettings = await memApi.getSettings();
+        if (
+          memSettings.retrievalEnabled &&
+          !memSettings.excludedConversationIds.includes(convId)
+        ) {
+          const hits = await memApi.searchRelevant(trimmed, 4);
+          if (hits.length > 0) {
+            const memLines = hits.map((m) => `- [${m.category}] ${m.title}: ${m.content}`);
+            systemPrompt = `${systemPrompt}\n\n[Relevant Long-Term Memory]\n${memLines.join('\n')}`;
+          }
+        }
+      }
+    } catch {
+      // Ignore memory lookup errors so chat delivery continues uninterrupted
+    }
+
     window.electronAPI?.ai.sendMessage(requestId, updatedMessages, {
       providerId: state.selectedProviderId,
       model: state.selectedModelId,
-      systemPrompt: buildCharacterSystemPrompt(activeChar, { allowHumor }),
+      systemPrompt,
     });
 
     return true;

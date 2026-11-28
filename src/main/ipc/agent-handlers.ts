@@ -35,7 +35,7 @@ export function setupAgentIPC(deps: {
     }
     const opts =
       typeof options === 'object' && options !== null
-        ? (options as { model?: string; providerId?: string; maxSteps?: number })
+        ? (options as { model?: string; providerId?: string; maxSteps?: number; skillId?: string })
         : undefined;
     return orchestrator.startTask(goal, opts);
   });
