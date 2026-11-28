@@ -24,6 +24,7 @@ import type {
   PetSettings,
   RoutingDecision,
   SkillsAPI,
+  SyncAPI,
   TokenUsage,
   VoiceAPI,
   VoiceSettings,
@@ -208,6 +209,21 @@ const knowledgeAPI: KnowledgeAPI = {
   search: (query, limit) => ipcRenderer.invoke(IPC.KNOWLEDGE_SEARCH, query, limit),
 };
 
+const syncAPI: SyncAPI = {
+  getStatus: () => ipcRenderer.invoke(IPC.SYNC_GET_STATUS),
+  configure: (input) => ipcRenderer.invoke(IPC.SYNC_CONFIGURE, input),
+  signIn: (email, password) => ipcRenderer.invoke(IPC.SYNC_SIGN_IN, email, password),
+  signUp: (email, password) => ipcRenderer.invoke(IPC.SYNC_SIGN_UP, email, password),
+  signOut: () => ipcRenderer.invoke(IPC.SYNC_SIGN_OUT),
+  enqueue: (item) => ipcRenderer.invoke(IPC.SYNC_ENQUEUE, item),
+  syncNow: (localSnapshots) => ipcRenderer.invoke(IPC.SYNC_RUN_NOW, localSnapshots),
+  listConflicts: () => ipcRenderer.invoke(IPC.SYNC_LIST_CONFLICTS),
+  resolveConflict: (conflictId, strategy) =>
+    ipcRenderer.invoke(IPC.SYNC_RESOLVE_CONFLICT, conflictId, strategy),
+  exportBackup: (clientData) => ipcRenderer.invoke(IPC.SYNC_EXPORT_BACKUP, clientData),
+  pickAndParseBackup: () => ipcRenderer.invoke(IPC.SYNC_IMPORT_BACKUP),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -224,6 +240,7 @@ const electronAPI: ElectronAPI = {
   memory: memoryAPI,
   skills: skillsAPI,
   knowledge: knowledgeAPI,
+  sync: syncAPI,
   app: appAPI,
 };
 

@@ -129,6 +129,7 @@ export class MemoryService {
   }
 
   create(input: {
+    id?: string;
     category: MemoryCategory;
     title: string;
     content: string;
@@ -172,7 +173,7 @@ export class MemoryService {
 
     const now = Date.now();
     const entry: MemoryEntry = {
-      id: crypto.randomUUID(),
+      id: input.id?.trim() || crypto.randomUUID(),
       category: input.category,
       title,
       content,

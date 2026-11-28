@@ -20,6 +20,7 @@ import { setupComputerUseIPC } from './ipc/computer-handlers';
 import { setupDocsIPC } from './ipc/docs-handlers';
 import { setupMemorySkillsKnowledgeIPC } from './ipc/memory-skills-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
+import { setupSyncIPC } from './ipc/sync-handlers';
 import { validateSender } from './ipc/validator';
 import { setupVoiceIPC } from './ipc/voice-handlers';
 import { setupWindowIPC } from './ipc/window-handlers';
@@ -35,6 +36,7 @@ import { SecureStorage } from './providers/secure-storage';
 import { PermissionPolicyService } from './security/permission-policy';
 import { SkillsService } from './skills/service';
 import { PreferencesStore } from './storage/preferences-store';
+import { CloudSyncService } from './sync/sync-engine';
 import { createDefaultToolRegistry } from './tools/registry';
 import { RollbackJournal } from './tools/rollback-journal';
 import { createTray } from './tray/tray';
@@ -166,11 +168,24 @@ if (!gotSingleInstanceLock) {
       preferences,
     });
     setupDocsIPC(mainWindow, permissions);
+    const syncService = new CloudSyncService({
+      secrets: secretStorage,
+      permissions,
+    });
     setupMemorySkillsKnowledgeIPC({
       mainWindow,
       memory: memoryService,
       skills: skillsService,
       knowledge: knowledgeService,
+      sync: syncService,
+    });
+    setupSyncIPC({
+      mainWindow,
+      sync: syncService,
+      memory: memoryService,
+      preferences,
+      router: modelRouter,
+      permissions,
     });
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {

@@ -561,6 +561,111 @@ export interface KnowledgeAPI {
 }
 
 // ══════════════════════════════════════════════════
+// ── Cloud Sync, Account & Backup Types ──
+// ══════════════════════════════════════════════════
+
+export type SyncEntityType = 'conversation' | 'message' | 'memory';
+export type ConflictResolutionStrategy = 'keep_local' | 'keep_remote' | 'preserve_both';
+
+export interface SyncQueueItem {
+  id: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  operation: 'upsert' | 'delete';
+  idempotencyKey: string;
+  version: number;
+  checksum: string;
+  payload: Record<string, unknown>;
+  enqueuedAt: number;
+  attempts: number;
+  lastError?: string;
+}
+
+export interface SyncRecordSnapshot {
+  id: string;
+  entityType: SyncEntityType;
+  version: number;
+  checksum: string;
+  updatedAt: number;
+  deletedAt?: number | null;
+  payload: Record<string, unknown>;
+}
+
+export interface SyncConflict {
+  id: string;
+  entityType: SyncEntityType;
+  entityId: string;
+  reason: 'concurrent_edit' | 'delete_vs_edit';
+  local: SyncRecordSnapshot;
+  remote: SyncRecordSnapshot;
+  detectedAt: number;
+}
+
+export interface SyncStatus {
+  configured: boolean;
+  supabaseUrl: string;
+  enabled: boolean;
+  signedIn: boolean;
+  userId?: string;
+  userEmail?: string;
+  pendingCount: number;
+  conflictCount: number;
+  tombstoneCount: number;
+  lastSyncedAt?: number;
+  lastError?: string;
+  safeStorageAvailable: boolean;
+}
+
+export interface SyncRunResult {
+  pushed: number;
+  pulled: number;
+  conflicts: SyncConflict[];
+  appliedRemote: SyncRecordSnapshot[];
+  error?: string;
+}
+
+export interface ZackBackupBundle {
+  schemaVersion: number;
+  exportedAt: number;
+  appVersion: string;
+  containsSecrets: false;
+  conversations: Conversation[];
+  studyBookmarks: StudyBookmark[];
+  studyNotes: StudyNote[];
+  memories: MemoryEntry[];
+  memorySettings: MemorySettings;
+  petSettings: PetSettings;
+  voiceSettings: VoiceSettings;
+  routingPolicy: RoutingPolicy;
+}
+
+export interface SyncAPI {
+  getStatus: () => Promise<SyncStatus>;
+  configure: (input: { supabaseUrl: string; anonKey?: string; enabled: boolean }) => Promise<SyncStatus>;
+  signIn: (email: string, password: string) => Promise<SyncStatus>;
+  signUp: (email: string, password: string) => Promise<{ status: SyncStatus; message: string }>;
+  signOut: () => Promise<SyncStatus>;
+  enqueue: (item: {
+    entityType: SyncEntityType;
+    entityId: string;
+    operation: 'upsert' | 'delete';
+    payload: Record<string, unknown>;
+  }) => Promise<SyncStatus>;
+  syncNow: (localSnapshots?: SyncRecordSnapshot[]) => Promise<SyncRunResult>;
+  listConflicts: () => Promise<SyncConflict[]>;
+  resolveConflict: (
+    conflictId: string,
+    strategy: ConflictResolutionStrategy
+  ) => Promise<{ conflicts: SyncConflict[]; resolvedRecord?: SyncRecordSnapshot }>;
+  exportBackup: (clientData: {
+    conversations: Conversation[];
+    studyBookmarks: StudyBookmark[];
+    studyNotes: StudyNote[];
+  }) => Promise<{ savedPath: string | null }>;
+  pickAndParseBackup: () => Promise<ZackBackupBundle | null>;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -584,6 +689,7 @@ export interface ElectronAPI {
   memory: MemoryAPI;
   skills: SkillsAPI;
   knowledge: KnowledgeAPI;
+  sync: SyncAPI;
   app: AppAPI;
 }
 

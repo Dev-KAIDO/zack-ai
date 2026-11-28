@@ -8,6 +8,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ApiKeySettings from './ApiKeySettings';
 import CompanionSettings from './CompanionSettings';
+import PrivacyAndSyncSettings from './PrivacyAndSyncSettings';
 import RoutingAndLocalSettings from './RoutingAndLocalSettings';
 import VoiceSettings from './VoiceSettings';
 
@@ -16,7 +17,6 @@ type SettingsTab = 'api' | 'routing' | 'companion' | 'voice' | 'privacy';
 export default function SettingsView() {
   const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>('api');
-  const privacyPoints = t('settings.privacyPoints', { returnObjects: true }) as string[];
 
   return (
     <div className="settings-view">
@@ -67,15 +67,7 @@ export default function SettingsView() {
         {activeTab === 'routing' && <RoutingAndLocalSettings />}
         {activeTab === 'companion' && <CompanionSettings />}
         {activeTab === 'voice' && <VoiceSettings />}
-        {activeTab === 'privacy' && (
-          <div className="settings-info-card">
-            <h3>{t('settings.privacyTitle')}</h3>
-            <ul>
-              {Array.isArray(privacyPoints) &&
-                privacyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
-            </ul>
-          </div>
-        )}
+        {activeTab === 'privacy' && <PrivacyAndSyncSettings />}
       </div>
     </div>
   );

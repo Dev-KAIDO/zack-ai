@@ -115,6 +115,19 @@ export const IPC = {
   KNOWLEDGE_REMOVE_SOURCE: 'knowledge:removeSource',
   KNOWLEDGE_SEARCH: 'knowledge:search',
 
+  // ── Cloud Sync, Account & Backup/Privacy Center ──
+  SYNC_GET_STATUS: 'sync:getStatus',
+  SYNC_CONFIGURE: 'sync:configure',
+  SYNC_SIGN_IN: 'sync:signIn',
+  SYNC_SIGN_UP: 'sync:signUp',
+  SYNC_SIGN_OUT: 'sync:signOut',
+  SYNC_ENQUEUE: 'sync:enqueue',
+  SYNC_RUN_NOW: 'sync:runNow',
+  SYNC_LIST_CONFLICTS: 'sync:listConflicts',
+  SYNC_RESOLVE_CONFLICT: 'sync:resolveConflict',
+  SYNC_EXPORT_BACKUP: 'sync:exportBackup',
+  SYNC_IMPORT_BACKUP: 'sync:importBackup',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

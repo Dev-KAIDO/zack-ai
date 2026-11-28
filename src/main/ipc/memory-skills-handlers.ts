@@ -11,6 +11,7 @@ import type { MemoryCategory, MemorySettings, MemorySyncScope, SkillInstallInput
 import type { KnowledgeIndexService } from '../knowledge/service';
 import type { MemoryService } from '../memory/service';
 import type { SkillsService } from '../skills/service';
+import type { CloudSyncService } from '../sync/sync-engine';
 import { validateSender } from './validator';
 
 export function setupMemorySkillsKnowledgeIPC(deps: {
@@ -18,8 +19,9 @@ export function setupMemorySkillsKnowledgeIPC(deps: {
   memory: MemoryService;
   skills: SkillsService;
   knowledge: KnowledgeIndexService;
+  sync?: CloudSyncService;
 }): void {
-  const { mainWindow, memory, skills, knowledge } = deps;
+  const { mainWindow, memory, skills, knowledge, sync } = deps;
 
   // ── Memory ──
   ipcMain.handle(IPC.MEMORY_LIST, (event, category?: unknown) => {
@@ -47,7 +49,7 @@ export function setupMemorySkillsKnowledgeIPC(deps: {
         ? data.category
         : 'project';
 
-    return memory.create({
+    const created = memory.create({
       category,
       title: typeof data.title === 'string' ? data.title : '',
       content: typeof data.content === 'string' ? data.content : '',
@@ -59,13 +61,23 @@ export function setupMemorySkillsKnowledgeIPC(deps: {
           ? (data.syncScope as MemorySyncScope)
           : undefined,
     });
+    if (created.syncScope === 'cloud_eligible') {
+      sync?.enqueueMutation({
+        entityType: 'memory',
+        entityId: created.id,
+        operation: 'upsert',
+        payload: { ...created },
+      });
+    }
+    return created;
   });
 
   ipcMain.handle(IPC.MEMORY_UPDATE, (event, id: unknown, patch: unknown) => {
     if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
     if (typeof id !== 'string') throw new Error('Invalid memory ID');
     const p = (patch ?? {}) as { title?: unknown; content?: unknown; syncScope?: unknown };
-    return memory.update(id, {
+    const prev = memory.list().find((m) => m.id === id);
+    const updated = memory.update(id, {
       title: typeof p.title === 'string' ? p.title : undefined,
       content: typeof p.content === 'string' ? p.content : undefined,
       syncScope:
@@ -73,18 +85,52 @@ export function setupMemorySkillsKnowledgeIPC(deps: {
           ? (p.syncScope as MemorySyncScope)
           : undefined,
     });
+    if (updated.syncScope === 'cloud_eligible') {
+      sync?.enqueueMutation({
+        entityType: 'memory',
+        entityId: updated.id,
+        operation: 'upsert',
+        payload: { ...updated },
+      });
+    } else if (prev?.syncScope === 'cloud_eligible') {
+      sync?.enqueueMutation({
+        entityType: 'memory',
+        entityId: updated.id,
+        operation: 'delete',
+        payload: { id: updated.id },
+      });
+    }
+    return updated;
   });
 
   ipcMain.handle(IPC.MEMORY_DELETE, (event, id: unknown) => {
     if (!validateSender(event)) return;
     if (typeof id !== 'string') return;
+    const prev = memory.list().find((m) => m.id === id);
     memory.remove(id);
+    if (prev?.syncScope === 'cloud_eligible') {
+      sync?.enqueueMutation({
+        entityType: 'memory',
+        entityId: id,
+        operation: 'delete',
+        payload: { id },
+      });
+    }
   });
 
   ipcMain.handle(IPC.MEMORY_CLEAR_CATEGORY, (event, category: unknown) => {
     if (!validateSender(event)) return;
     if (category === 'preferences' || category === 'project' || category === 'episodic') {
+      const toDelete = memory.list(category).filter((m) => m.syncScope === 'cloud_eligible');
       memory.clearCategory(category);
+      for (const m of toDelete) {
+        sync?.enqueueMutation({
+          entityType: 'memory',
+          entityId: m.id,
+          operation: 'delete',
+          payload: { id: m.id },
+        });
+      }
     }
   });
 
