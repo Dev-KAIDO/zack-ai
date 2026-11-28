@@ -1,5 +1,5 @@
 /**
- * Sidebar — Navigation panel with persisted conversation history, Tasks link, and i18n.
+ * Sidebar — Navigation panel with Chat history, Tasks, Screen Assist, and Settings.
  *
  * @module renderer/components/layout/Sidebar
  */
@@ -8,8 +8,9 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
+import { useComputerStore } from '../../stores/computer-store';
 
-export type AppView = 'chat' | 'tasks' | 'settings';
+export type AppView = 'chat' | 'tasks' | 'computer' | 'settings';
 
 interface SidebarProps {
   currentView: AppView;
@@ -30,6 +31,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
   const pendingApprovalCount = useAgentStore(
     (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
   );
+  const isScreenActive = useComputerStore((s) => s.session.active);
 
   const formatRelativeTime = (timestamp: number): string => {
     const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
@@ -93,6 +95,15 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
             {pendingApprovalCount > 0 ? ` (${pendingApprovalCount})` : ''}
           </span>
         )}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'computer' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('computer')}
+      >
+        <span className="sidebar-icon">{isScreenActive ? '🔴' : '🖥️'}</span>
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.computerTab')}</span>}
       </button>
 
       <div className="sidebar-chats">

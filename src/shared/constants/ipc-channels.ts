@@ -57,6 +57,19 @@ export const IPC = {
   AGENT_UNDO_ROLLBACK: 'agent:undoRollback',
   AGENT_GET_AUDIT_LOG: 'agent:getAuditLog',
 
+  // ── Computer Assistance & Screen Understanding ──
+  COMPUTER_LIST_SOURCES: 'computer:listSources',
+  COMPUTER_GET_SESSION: 'computer:getSession',
+  COMPUTER_SESSION_CHANGED: 'computer:sessionChanged',
+  COMPUTER_CAPTURE_ONCE: 'computer:captureOnce',
+  COMPUTER_START_SESSION: 'computer:startSession',
+  COMPUTER_PAUSE_SESSION: 'computer:pauseSession',
+  COMPUTER_RESUME_SESSION: 'computer:resumeSession',
+  COMPUTER_STOP_SESSION: 'computer:stopSession',
+  COMPUTER_CAPTURE_SESSION_FRAME: 'computer:captureSessionFrame',
+  COMPUTER_ANALYZE_SCREEN: 'computer:analyzeScreen',
+  COMPUTER_EXECUTE_ACTION: 'computer:executeAction',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

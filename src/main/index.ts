@@ -12,9 +12,11 @@ import log from 'electron-log';
 import { IPC } from '../shared/constants/ipc-channels';
 import { AgentOrchestrator, ProviderAgentPlanner } from './agent/orchestrator';
 import { TaskStore } from './agent/task-store';
+import { ComputerInteractionService } from './computer-use/service';
 import { setupAgentIPC } from './ipc/agent-handlers';
 import { setupAIHandlers } from './ipc/ai-handlers';
 import { setupChatBridgeIPC } from './ipc/chat-handlers';
+import { setupComputerUseIPC } from './ipc/computer-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
 import { validateSender } from './ipc/validator';
 import { setupWindowIPC } from './ipc/window-handlers';
@@ -106,6 +108,25 @@ if (!gotSingleInstanceLock) {
       rollback,
     });
 
+    // Initialize Permission-Based Computer Assistance Service
+    const computerService = new ComputerInteractionService({
+      permissions,
+      providers: providerRegistry,
+      onSessionChanged: (session) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC.COMPUTER_SESSION_CHANGED, session);
+        }
+        const petCfg = preferences.getPetSettings();
+        if (petWindow && !petWindow.isDestroyed() && petCfg.visible && petCfg.mode !== 'hidden') {
+          petWindow.webContents.send(
+            IPC.STATE_CHANGED,
+            session.active && !session.paused ? 'listening' : 'idle'
+          );
+        }
+      },
+    });
+    setupComputerUseIPC(computerService);
+
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';
       return app.getVersion();
@@ -116,6 +137,8 @@ if (!gotSingleInstanceLock) {
     });
 
     mainWindow.on('closed', () => {
+      computerService.stopSession();
+      computerService.dispose();
       mainWindow = null;
     });
     petWindow.on('closed', () => {

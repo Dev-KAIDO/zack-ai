@@ -15,7 +15,9 @@ import type {
   ChatBridgeAPI,
   ChatMessage,
   ChatRequestOptions,
+  ComputerUseAPI,
   ElectronAPI,
+  ObservationSessionState,
   PetSettings,
   TokenUsage,
   WindowAPI,
@@ -111,6 +113,26 @@ const agentAPI: AgentAPI = {
   getAuditLog: () => ipcRenderer.invoke(IPC.AGENT_GET_AUDIT_LOG),
 };
 
+const computerAPI: ComputerUseAPI = {
+  listSources: () => ipcRenderer.invoke(IPC.COMPUTER_LIST_SOURCES),
+  getSessionState: () => ipcRenderer.invoke(IPC.COMPUTER_GET_SESSION),
+  onSessionChanged: (callback: (session: ObservationSessionState) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, session: ObservationSessionState) =>
+      callback(session);
+    ipcRenderer.on(IPC.COMPUTER_SESSION_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.COMPUTER_SESSION_CHANGED, handler);
+  },
+  captureOnce: (sourceId, includeAccessibility) =>
+    ipcRenderer.invoke(IPC.COMPUTER_CAPTURE_ONCE, sourceId, includeAccessibility),
+  startSession: (params) => ipcRenderer.invoke(IPC.COMPUTER_START_SESSION, params),
+  pauseSession: () => ipcRenderer.invoke(IPC.COMPUTER_PAUSE_SESSION),
+  resumeSession: () => ipcRenderer.invoke(IPC.COMPUTER_RESUME_SESSION),
+  stopSession: () => ipcRenderer.invoke(IPC.COMPUTER_STOP_SESSION),
+  captureSessionFrame: () => ipcRenderer.invoke(IPC.COMPUTER_CAPTURE_SESSION_FRAME),
+  analyzeScreen: (params) => ipcRenderer.invoke(IPC.COMPUTER_ANALYZE_SCREEN, params),
+  executeApprovedAction: (action) => ipcRenderer.invoke(IPC.COMPUTER_EXECUTE_ACTION, action),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -121,6 +143,7 @@ const electronAPI: ElectronAPI = {
   chat: chatAPI,
   ai: aiAPI,
   agent: agentAPI,
+  computer: computerAPI,
   app: appAPI,
 };
 

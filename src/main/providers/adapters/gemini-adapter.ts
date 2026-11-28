@@ -8,11 +8,16 @@
  * @module main/providers/adapters/gemini-adapter
  */
 
-import { GoogleGenAI, type Content } from '@google/genai';
+import { GoogleGenAI, type Content, type Part } from '@google/genai';
 import log from 'electron-log';
 import type { AIModelInfo, ChatMessage, TokenUsage } from '../../../shared/types';
 import type { SecureStorage } from '../secure-storage';
-import type { AIProvider, ProviderChatRequest, ProviderChatResponse } from '../types';
+import type {
+  AIProvider,
+  ProviderChatRequest,
+  ProviderChatResponse,
+  ProviderImageAttachment,
+} from '../types';
 
 const SECRET_KEY_NAME = 'provider.gemini.apiKey';
 
@@ -72,11 +77,12 @@ const GEMINI_MODELS: AIModelInfo[] = [
 ];
 
 /**
- * Map internal `ChatMessage[]` to Gemini `Content[]` plus extracted system text.
+ * Map internal `ChatMessage[]` and optional image attachments to Gemini `Content[]`.
  */
 export function mapMessagesToGemini(
   messages: ChatMessage[],
-  overrideSystemPrompt?: string
+  overrideSystemPrompt?: string,
+  images?: ProviderImageAttachment[]
 ): { contents: Content[]; systemInstruction: string } {
   const systemParts: string[] = [];
   if (overrideSystemPrompt?.trim()) {
@@ -101,6 +107,28 @@ export function mapMessagesToGemini(
       role: msg.role === 'assistant' ? 'model' : 'user',
       parts: [{ text }],
     });
+  }
+
+  if (images && images.length > 0) {
+    const imageParts: Part[] = images.map((img) => ({
+      inlineData: {
+        mimeType: img.mimeType,
+        data: img.dataBase64,
+      },
+    }));
+
+    // Attach images to the last user turn (or create one if none exists)
+    let attached = false;
+    for (let i = contents.length - 1; i >= 0; i--) {
+      if (contents[i].role === 'user') {
+        contents[i].parts = [...(contents[i].parts ?? []), ...imageParts];
+        attached = true;
+        break;
+      }
+    }
+    if (!attached) {
+      contents.push({ role: 'user', parts: imageParts });
+    }
   }
 
   return {
@@ -209,7 +237,11 @@ export class GeminiAdapter implements AIProvider {
   async chat(request: ProviderChatRequest): Promise<ProviderChatResponse> {
     const ai = this.getClient();
     const model = this.resolveModel(request.model);
-    const { contents, systemInstruction } = mapMessagesToGemini(request.messages, request.systemPrompt);
+    const { contents, systemInstruction } = mapMessagesToGemini(
+      request.messages,
+      request.systemPrompt,
+      request.images
+    );
 
     try {
       const response = await ai.models.generateContent({
@@ -244,7 +276,11 @@ export class GeminiAdapter implements AIProvider {
   ): Promise<ProviderChatResponse> {
     const ai = this.getClient();
     const model = this.resolveModel(request.model);
-    const { contents, systemInstruction } = mapMessagesToGemini(request.messages, request.systemPrompt);
+    const { contents, systemInstruction } = mapMessagesToGemini(
+      request.messages,
+      request.systemPrompt,
+      request.images
+    );
 
     let fullText = '';
     let usage: TokenUsage | undefined;

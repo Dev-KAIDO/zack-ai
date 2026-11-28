@@ -147,7 +147,7 @@ export interface AuditEvent {
   id: string;
   timestamp: number;
   taskId?: string;
-  category: 'permission' | 'tool' | 'approval' | 'rollback' | 'task';
+  category: 'permission' | 'tool' | 'approval' | 'rollback' | 'task' | 'computer_use';
   action: string;
   riskLevel: RiskLevel;
   outcome: 'allowed' | 'denied' | 'success' | 'error' | 'cancelled';
@@ -169,6 +169,118 @@ export interface AgentAPI {
 }
 
 // ══════════════════════════════════════════════════
+// ── Computer Assistance & Screen Understanding ──
+// ══════════════════════════════════════════════════
+
+export type ObservationMode = 'off' | 'one_time' | 'window_session' | 'screen_session';
+
+export interface CaptureSourceInfo {
+  id: string;
+  name: string;
+  type: 'window' | 'screen';
+  thumbnailDataUrl: string;
+}
+
+export interface UIElementBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface UIElementInfo {
+  id: string;
+  name: string;
+  controlType: string;
+  automationId?: string;
+  bounds: UIElementBounds;
+  isEnabled: boolean;
+  isPassword: boolean;
+}
+
+export interface ObservationSessionState {
+  active: boolean;
+  paused: boolean;
+  mode: ObservationMode;
+  sourceId?: string;
+  sourceName?: string;
+  includeAccessibility: boolean;
+  startedAt?: number;
+  expiresAt?: number;
+  lastCaptureAt?: number;
+}
+
+export interface CapturedScreenContext {
+  captureId: string;
+  sourceId: string;
+  sourceName: string;
+  capturedAt: number;
+  imageDataUrl: string;
+  width: number;
+  height: number;
+  accessibilityElements?: UIElementInfo[];
+  redactedPasswordFieldsCount?: number;
+}
+
+export type ComputerActionKind = 'focus_window' | 'click_element' | 'type_text' | 'scroll_window';
+
+export interface ProposedComputerAction {
+  id: string;
+  kind: ComputerActionKind;
+  riskLevel: RiskLevel;
+  targetSourceId: string;
+  targetWindowName: string;
+  elementName?: string;
+  elementBounds?: UIElementBounds;
+  isPasswordTarget?: boolean;
+  text?: string;
+  scrollDelta?: number;
+  reason: string;
+  preview: string;
+}
+
+export interface ScreenGuidanceResult {
+  captureId: string;
+  summary: string;
+  steps: string[];
+  warnings: string[];
+  proposedAction?: ProposedComputerAction;
+}
+
+export interface ComputerActionResult {
+  actionId: string;
+  ok: boolean;
+  verified: boolean;
+  message: string;
+  postActionCapture?: CapturedScreenContext;
+}
+
+export interface ComputerUseAPI {
+  listSources: () => Promise<CaptureSourceInfo[]>;
+  getSessionState: () => Promise<ObservationSessionState>;
+  onSessionChanged: (callback: (session: ObservationSessionState) => void) => () => void;
+  captureOnce: (sourceId: string, includeAccessibility: boolean) => Promise<CapturedScreenContext>;
+  startSession: (params: {
+    sourceId: string;
+    sourceName: string;
+    mode: 'window_session' | 'screen_session';
+    durationMinutes: number;
+    includeAccessibility: boolean;
+  }) => Promise<ObservationSessionState>;
+  pauseSession: () => Promise<ObservationSessionState>;
+  resumeSession: () => Promise<ObservationSessionState>;
+  stopSession: () => Promise<ObservationSessionState>;
+  captureSessionFrame: () => Promise<CapturedScreenContext>;
+  analyzeScreen: (params: {
+    captureId: string;
+    question: string;
+    providerId?: string;
+    model?: string;
+  }) => Promise<ScreenGuidanceResult>;
+  executeApprovedAction: (action: ProposedComputerAction) => Promise<ComputerActionResult>;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -186,6 +298,7 @@ export interface ElectronAPI {
   chat: ChatBridgeAPI;
   ai: AIAPI;
   agent: AgentAPI;
+  computer: ComputerUseAPI;
   app: AppAPI;
 }
 

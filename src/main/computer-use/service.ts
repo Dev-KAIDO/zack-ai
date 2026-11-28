@@ -1,0 +1,449 @@
+/**
+ * Computer Interaction Service — Coordinates permission-gated screen capture,
+ * UI Automation inspection, multimodal AI guidance, and verified desktop actions.
+ *
+ * @module main/computer-use/service
+ */
+
+import crypto from 'crypto';
+import log from 'electron-log';
+import type {
+  CapturedScreenContext,
+  CaptureSourceInfo,
+  ChatMessage,
+  ComputerActionResult,
+  ObservationSessionState,
+  ProposedComputerAction,
+  ScreenGuidanceResult,
+} from '../../shared/types';
+import type { ProviderRegistry } from '../providers/registry';
+import type { PermissionPolicyService } from '../security/permission-policy';
+import { runBoundedDesktopAction, validateComputerAction } from './automation-adapter';
+import { captureSourceSnapshot, listCaptureSources } from './screen-capture';
+import { ObservationSessionManager } from './session-manager';
+import { inspectWindowAccessibility } from './ui-automation';
+
+interface StoredCapture {
+  context: CapturedScreenContext;
+  imageBase64: string;
+}
+
+const MAX_IN_MEMORY_CAPTURES = 3;
+
+function parseGuidanceJson(
+  raw: string,
+  capture: CapturedScreenContext
+): ScreenGuidanceResult {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    const jsonStr = start !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+    const obj = JSON.parse(jsonStr) as {
+      summary?: unknown;
+      steps?: unknown;
+      warnings?: unknown;
+      proposedAction?: {
+        kind?: unknown;
+        elementName?: unknown;
+        elementId?: unknown;
+        text?: unknown;
+        scrollDelta?: unknown;
+        reason?: unknown;
+      } | null;
+    };
+
+    const summary = typeof obj.summary === 'string' && obj.summary.trim()
+      ? obj.summary.trim()
+      : cleaned;
+    const steps = Array.isArray(obj.steps)
+      ? obj.steps.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+      : [];
+    const warnings = Array.isArray(obj.warnings)
+      ? obj.warnings.filter((w): w is string => typeof w === 'string' && w.trim().length > 0)
+      : [];
+
+    let proposedAction: ProposedComputerAction | undefined;
+    if (obj.proposedAction && typeof obj.proposedAction === 'object') {
+      const p = obj.proposedAction;
+      const kind = p.kind;
+      if (
+        kind === 'focus_window' ||
+        kind === 'click_element' ||
+        kind === 'type_text' ||
+        kind === 'scroll_window'
+      ) {
+        const matchedElement =
+          typeof p.elementId === 'string'
+            ? capture.accessibilityElements?.find((el) => el.id === p.elementId)
+            : typeof p.elementName === 'string'
+              ? capture.accessibilityElements?.find(
+                  (el) => el.name.toLowerCase() === p.elementName?.toString().toLowerCase()
+                )
+              : undefined;
+
+        const candidate: ProposedComputerAction = {
+          id: crypto.randomUUID(),
+          kind,
+          riskLevel: kind === 'focus_window' || kind === 'scroll_window' ? 'low' : 'medium',
+          targetSourceId: capture.sourceId,
+          targetWindowName: capture.sourceName,
+          elementName:
+            matchedElement?.name ??
+            (typeof p.elementName === 'string' ? p.elementName : undefined),
+          elementBounds: matchedElement?.bounds,
+          isPasswordTarget: matchedElement?.isPassword ?? false,
+          text: typeof p.text === 'string' ? p.text : undefined,
+          scrollDelta: typeof p.scrollDelta === 'number' ? p.scrollDelta : undefined,
+          reason: typeof p.reason === 'string' ? p.reason : 'إجراء مقترح لمساعدتك في الخطوة التالية.',
+          preview: `${kind.toUpperCase()} on "${capture.sourceName}"${
+            matchedElement?.name ? ` → [${matchedElement.name}]` : ''
+          }`,
+        };
+
+        try {
+          validateComputerAction(candidate);
+          proposedAction = candidate;
+        } catch {
+          // Drop any proposed action that fails safety rules (e.g. missing bounds or password target)
+          proposedAction = undefined;
+        }
+      }
+    }
+
+    return {
+      captureId: capture.captureId,
+      summary,
+      steps,
+      warnings,
+      proposedAction,
+    };
+  } catch {
+    return {
+      captureId: capture.captureId,
+      summary: raw.trim(),
+      steps: [],
+      warnings: [],
+    };
+  }
+}
+
+export class ComputerInteractionService {
+  private readonly sessionManager: ObservationSessionManager;
+  private readonly permissions: PermissionPolicyService;
+  private readonly providers: ProviderRegistry;
+  private readonly captures = new Map<string, StoredCapture>();
+
+  constructor(deps: {
+    permissions: PermissionPolicyService;
+    providers: ProviderRegistry;
+    onSessionChanged?: (state: ObservationSessionState) => void;
+  }) {
+    this.permissions = deps.permissions;
+    this.providers = deps.providers;
+    this.sessionManager = new ObservationSessionManager((state) => {
+      if (!state.active) {
+        // Keep only non-session captures or clear stale frame state on stop
+      }
+      deps.onSessionChanged?.(state);
+    });
+  }
+
+  private rememberCapture(context: CapturedScreenContext, imageBase64: string): void {
+    this.captures.set(context.captureId, { context, imageBase64 });
+    if (this.captures.size > MAX_IN_MEMORY_CAPTURES) {
+      const oldestKey = this.captures.keys().next().value;
+      if (oldestKey) this.captures.delete(oldestKey);
+    }
+  }
+
+  listSources(): Promise<CaptureSourceInfo[]> {
+    return listCaptureSources();
+  }
+
+  getSessionState(): ObservationSessionState {
+    return this.sessionManager.getState();
+  }
+
+  async captureOnce(sourceId: string, includeAccessibility: boolean): Promise<CapturedScreenContext> {
+    const snap = await captureSourceSnapshot(sourceId);
+    const uia = includeAccessibility
+      ? await inspectWindowAccessibility(snap.sourceName)
+      : undefined;
+
+    const context: CapturedScreenContext = {
+      captureId: crypto.randomUUID(),
+      sourceId: snap.sourceId,
+      sourceName: snap.sourceName,
+      capturedAt: Date.now(),
+      imageDataUrl: snap.imageDataUrl,
+      width: snap.width,
+      height: snap.height,
+      accessibilityElements: uia?.elements,
+      redactedPasswordFieldsCount: uia?.redactedPasswordFieldsCount,
+    };
+
+    this.rememberCapture(context, snap.imageBase64);
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'capture_once',
+      riskLevel: 'low',
+      outcome: 'allowed',
+      detail: `One-time capture of "${snap.sourceName}" (UIA: ${includeAccessibility ? 'on' : 'off'})`,
+    });
+
+    return context;
+  }
+
+  startSession(params: {
+    sourceId: string;
+    sourceName: string;
+    mode: 'window_session' | 'screen_session';
+    durationMinutes: number;
+    includeAccessibility: boolean;
+  }): ObservationSessionState {
+    const state = this.sessionManager.startSession(params);
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'session_started',
+      riskLevel: 'medium',
+      outcome: 'allowed',
+      detail: `${params.mode} on "${params.sourceName}" for ${params.durationMinutes}m`,
+    });
+    return state;
+  }
+
+  pauseSession(): ObservationSessionState {
+    const state = this.sessionManager.pauseSession();
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'session_paused',
+      riskLevel: 'low',
+      outcome: 'success',
+      detail: state.sourceName ?? 'session',
+    });
+    return state;
+  }
+
+  resumeSession(): ObservationSessionState {
+    const state = this.sessionManager.resumeSession();
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'session_resumed',
+      riskLevel: 'low',
+      outcome: 'success',
+      detail: state.sourceName ?? 'session',
+    });
+    return state;
+  }
+
+  stopSession(): ObservationSessionState {
+    const prev = this.sessionManager.getState();
+    const state = this.sessionManager.stopSession();
+    this.captures.clear();
+    if (prev.active) {
+      this.permissions.logAudit({
+        category: 'computer_use',
+        action: 'session_stopped',
+        riskLevel: 'low',
+        outcome: 'success',
+        detail: prev.sourceName ?? 'session',
+      });
+    }
+    return state;
+  }
+
+  async captureSessionFrame(): Promise<CapturedScreenContext> {
+    const session = this.sessionManager.assertActiveCaptureAllowed();
+    if (!session.sourceId) {
+      throw new Error('لا يوجد مصدر محدد للجلسة.');
+    }
+
+    const snap = await captureSourceSnapshot(session.sourceId);
+    const uia = session.includeAccessibility
+      ? await inspectWindowAccessibility(snap.sourceName)
+      : undefined;
+
+    this.sessionManager.recordFrameCaptured();
+
+    const context: CapturedScreenContext = {
+      captureId: crypto.randomUUID(),
+      sourceId: snap.sourceId,
+      sourceName: snap.sourceName,
+      capturedAt: Date.now(),
+      imageDataUrl: snap.imageDataUrl,
+      width: snap.width,
+      height: snap.height,
+      accessibilityElements: uia?.elements,
+      redactedPasswordFieldsCount: uia?.redactedPasswordFieldsCount,
+    };
+
+    this.rememberCapture(context, snap.imageBase64);
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'capture_session_frame',
+      riskLevel: 'low',
+      outcome: 'allowed',
+      detail: `Session capture of "${snap.sourceName}"`,
+    });
+
+    return context;
+  }
+
+  async analyzeScreen(params: {
+    captureId: string;
+    question: string;
+    providerId?: string;
+    model?: string;
+  }): Promise<ScreenGuidanceResult> {
+    const stored = this.captures.get(params.captureId);
+    if (!stored) {
+      throw new Error('انتهت صلاحية اللقطة في الذاكرة. التقط لقطة جديدة أولاً.');
+    }
+
+    const provider = params.providerId
+      ? this.providers.get(params.providerId)
+      : await this.providers.getDefault();
+
+    if (!provider || !(await provider.isConfigured())) {
+      throw new Error('يلزم إعداد مفتاح API في الإعدادات لتحليل لقطة الشاشة بالذكاء الاصطناعي.');
+    }
+
+    const uiaSummary = stored.context.accessibilityElements?.length
+      ? `Visible UI Automation elements (passwords redacted):\n${stored.context.accessibilityElements
+          .slice(0, 30)
+          .map((e) => `- [${e.id}] (${e.controlType}) "${e.name}" enabled=${e.isEnabled}`)
+          .join('\n')}`
+      : 'No UI Automation element tree attached.';
+
+    const systemPrompt = `You are Zack AI's Guided Computer Assistant.
+Analyze ONLY the user-provided screenshot of window "${stored.context.sourceName}".
+
+CRITICAL RULES (Master Plan §5.2 - §5.4):
+- Identify the current screen/dialog and explain step by step what the user should do.
+- NEVER blindly instruct clicking "Next" during installations — carefully inspect and warn about bundled adware/optional offers, UAC/admin permissions, license agreements, payment prompts, or destructive actions.
+- If credentials/passwords are needed, clearly tell the user to enter them themselves.
+- Respond in the user's language (Arabic if question is Arabic, English if English).
+- Return ONLY a JSON object with this exact shape:
+{
+  "summary": "Clear explanation of what is visible right now",
+  "steps": ["Step 1...", "Step 2..."],
+  "warnings": ["Any security/consent/bundled-software warning if present, otherwise empty array"],
+  "proposedAction": null | {
+    "kind": "focus_window" | "click_element" | "scroll_window",
+    "elementId": "uia-X from list if clicking a visible button",
+    "elementName": "human label",
+    "scrollDelta": -3,
+    "reason": "why this single step helps"
+  }
+}`;
+
+    const messages: ChatMessage[] = [
+      {
+        id: crypto.randomUUID(),
+        role: 'user',
+        content: `User request: ${params.question.trim() || 'اشرح هذه النافذة وأرشدني للخطوة التالية.'}\n\n${uiaSummary}`,
+        timestamp: Date.now(),
+      },
+    ];
+
+    const res = await provider.chat({
+      messages,
+      images: [{ mimeType: 'image/png', dataBase64: stored.imageBase64 }],
+      model: params.model,
+      systemPrompt,
+      temperature: 0.2,
+      maxTokens: 2048,
+    });
+
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: 'analyze_screen',
+      riskLevel: 'low',
+      outcome: 'success',
+      detail: `Analyzed "${stored.context.sourceName}" via ${provider.id}`,
+    });
+
+    return parseGuidanceJson(res.text, stored.context);
+  }
+
+  async executeApprovedAction(action: ProposedComputerAction): Promise<ComputerActionResult> {
+    // Verify authorization: either active unpaused session OR matching captured source in memory
+    const session = this.sessionManager.getState();
+    const hasRecentMatchingCapture = Array.from(this.captures.values()).some(
+      (c) => c.context.sourceId === action.targetSourceId
+    );
+
+    if (session.active) {
+      this.sessionManager.assertActiveCaptureAllowed(action.targetSourceId);
+    } else if (!hasRecentMatchingCapture) {
+      this.permissions.logAudit({
+        category: 'computer_use',
+        action: `blocked_${action.kind}`,
+        riskLevel: action.riskLevel,
+        outcome: 'denied',
+        detail: `No active session or approved capture for ${action.targetWindowName}`,
+      });
+      return {
+        actionId: action.id,
+        ok: false,
+        verified: false,
+        message: 'لا توجد جلسة مشاركة نشطة أو لقطة معتمدة لهذه النافذة.',
+      };
+    }
+
+    let execResult: { ok: boolean; message: string };
+    try {
+      execResult = await runBoundedDesktopAction(action);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'تم رفض الإجراء أمنياً.';
+      this.permissions.logAudit({
+        category: 'computer_use',
+        action: `blocked_${action.kind}`,
+        riskLevel: action.riskLevel,
+        outcome: 'denied',
+        detail: msg,
+      });
+      return { actionId: action.id, ok: false, verified: false, message: msg };
+    }
+
+    this.permissions.logAudit({
+      category: 'computer_use',
+      action: `execute_${action.kind}`,
+      riskLevel: action.riskLevel,
+      outcome: execResult.ok ? 'success' : 'error',
+      detail: `${action.targetWindowName}${action.elementName ? ` -> ${action.elementName}` : ''}`,
+    });
+
+    // Post-action verification snapshot
+    let postActionCapture: CapturedScreenContext | undefined;
+    if (execResult.ok) {
+      try {
+        postActionCapture = await this.captureOnce(
+          action.targetSourceId,
+          session.includeAccessibility
+        );
+      } catch (err) {
+        log.warn('[ComputerUse] Post-action verification capture failed', err);
+      }
+    }
+
+    return {
+      actionId: action.id,
+      ok: execResult.ok,
+      verified: execResult.ok && Boolean(postActionCapture),
+      message: execResult.message,
+      postActionCapture,
+    };
+  }
+
+  dispose(): void {
+    this.sessionManager.dispose();
+    this.captures.clear();
+  }
+}
