@@ -281,6 +281,95 @@ export interface ComputerUseAPI {
 }
 
 // ══════════════════════════════════════════════════
+// ── Voice & Audio System Types ──
+// ══════════════════════════════════════════════════
+
+export interface VoiceSettings {
+  sttProviderId: string;
+  ttsProviderId: string;
+  voiceId: string;
+  speed: number;
+  volume: number;
+  autoSpeak: boolean;
+  pushToTalk: boolean;
+  bargeIn: boolean;
+  noiseSuppression: boolean;
+  inputDeviceId: string;
+  outputDeviceId: string;
+}
+
+export interface STTProviderInfo {
+  id: string;
+  name: string;
+  isCloud: boolean;
+  isAvailable: boolean;
+  requiresKey: boolean;
+  description: string;
+}
+
+export interface TTSProviderInfo {
+  id: string;
+  name: string;
+  isCloud: boolean;
+  isAvailable: boolean;
+  description: string;
+}
+
+export interface VoiceProfileInfo {
+  id: string;
+  name: string;
+  locale: string;
+  gender?: string;
+  providerId: string;
+}
+
+export interface LipSyncFrame {
+  timeMs: number;
+  amplitude: number;
+  viseme?: string;
+}
+
+export interface VoiceTranscriptionRequest {
+  audioBase64: string;
+  mimeType: string;
+  languageHint?: 'ar' | 'en' | 'auto';
+  providerId?: string;
+}
+
+export interface VoiceTranscriptionResult {
+  text: string;
+  providerId: string;
+  isCloud: boolean;
+}
+
+export interface VoiceSynthesisRequest {
+  text: string;
+  language?: 'ar' | 'en';
+  voiceId?: string;
+  speed?: number;
+  providerId?: string;
+}
+
+export interface VoiceSynthesisResult {
+  providerId: string;
+  mimeType: string;
+  audioBase64?: string;
+  useBrowserSpeechFallback?: boolean;
+  frames: LipSyncFrame[];
+}
+
+export interface VoiceAPI {
+  getSettings: () => Promise<VoiceSettings>;
+  updateSettings: (patch: Partial<VoiceSettings>) => Promise<VoiceSettings>;
+  onSettingsChanged: (callback: (settings: VoiceSettings) => void) => () => void;
+  listProviders: () => Promise<{ stt: STTProviderInfo[]; tts: TTSProviderInfo[] }>;
+  listVoices: () => Promise<VoiceProfileInfo[]>;
+  transcribe: (req: VoiceTranscriptionRequest) => Promise<VoiceTranscriptionResult>;
+  synthesize: (req: VoiceSynthesisRequest) => Promise<VoiceSynthesisResult>;
+  sendLipSync: (amplitude: number) => void;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -299,6 +388,7 @@ export interface ElectronAPI {
   ai: AIAPI;
   agent: AgentAPI;
   computer: ComputerUseAPI;
+  voice: VoiceAPI;
   app: AppAPI;
 }
 
@@ -317,6 +407,7 @@ export interface PetAPI {
   onMoodChanged: (callback: (mood: string) => void) => () => void;
   onStateChanged: (callback: (state: string) => void) => () => void;
   onBubbleText: (callback: (text: string) => void) => () => void;
+  onLipSync: (callback: (amplitude: number) => void) => () => void;
 }
 
 // ── Augment Window ──

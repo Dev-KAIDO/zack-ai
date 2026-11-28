@@ -20,6 +20,8 @@ import type {
   ObservationSessionState,
   PetSettings,
   TokenUsage,
+  VoiceAPI,
+  VoiceSettings,
   WindowAPI,
 } from '../shared/types';
 
@@ -133,6 +135,23 @@ const computerAPI: ComputerUseAPI = {
   executeApprovedAction: (action) => ipcRenderer.invoke(IPC.COMPUTER_EXECUTE_ACTION, action),
 };
 
+const voiceAPI: VoiceAPI = {
+  getSettings: () => ipcRenderer.invoke(IPC.VOICE_GET_SETTINGS),
+  updateSettings: (patch: Partial<VoiceSettings>) =>
+    ipcRenderer.invoke(IPC.VOICE_UPDATE_SETTINGS, patch),
+  onSettingsChanged: (callback: (settings: VoiceSettings) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, settings: VoiceSettings) =>
+      callback(settings);
+    ipcRenderer.on(IPC.VOICE_SETTINGS_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.VOICE_SETTINGS_CHANGED, handler);
+  },
+  listProviders: () => ipcRenderer.invoke(IPC.VOICE_LIST_PROVIDERS),
+  listVoices: () => ipcRenderer.invoke(IPC.VOICE_LIST_VOICES),
+  transcribe: (req) => ipcRenderer.invoke(IPC.VOICE_TRANSCRIBE, req),
+  synthesize: (req) => ipcRenderer.invoke(IPC.VOICE_SYNTHESIZE, req),
+  sendLipSync: (amplitude: number) => ipcRenderer.send(IPC.VOICE_LIP_SYNC, amplitude),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -144,6 +163,7 @@ const electronAPI: ElectronAPI = {
   ai: aiAPI,
   agent: agentAPI,
   computer: computerAPI,
+  voice: voiceAPI,
   app: appAPI,
 };
 

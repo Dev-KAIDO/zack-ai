@@ -9,14 +9,17 @@
 
 import type { AIModelInfo, ChatMessage, TokenUsage } from '../../shared/types';
 
-export interface ProviderImageAttachment {
+export interface ProviderMediaAttachment {
   mimeType: string;
   dataBase64: string;
 }
 
+export type ProviderImageAttachment = ProviderMediaAttachment;
+
 export interface ProviderChatRequest {
   messages: ChatMessage[];
-  images?: ProviderImageAttachment[];
+  images?: ProviderMediaAttachment[];
+  audio?: ProviderMediaAttachment[];
   model?: string;
   systemPrompt?: string;
   temperature?: number;

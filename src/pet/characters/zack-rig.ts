@@ -52,14 +52,22 @@ function drawEyeArc(g: Graphics, flipUp: boolean): void {
   }
 }
 
-function drawMouthShape(g: Graphics, expr: MouthExpression, talkPhase: number): void {
+function drawMouthShape(
+  g: Graphics,
+  expr: MouthExpression,
+  talkPhase: number,
+  amplitude?: number
+): void {
   g.clear();
   switch (expr) {
     case 'smile':
       g.arc(0, 0, 9, 0.15, Math.PI - 0.15).stroke({ color: 0x1e2246, width: 2.3, cap: 'round' });
       break;
     case 'talk': {
-      const openness = 3 + Math.abs(Math.sin(talkPhase)) * 5.5;
+      const openness =
+        typeof amplitude === 'number'
+          ? 2 + Math.min(Math.max(amplitude, 0), 1) * 7.5
+          : 3 + Math.abs(Math.sin(talkPhase)) * 5.5;
       g.ellipse(0, 2, 7, openness)
         .fill({ color: 0x1e2246 })
         .stroke({ color: 0x141736, width: 1.5 });
@@ -247,9 +255,10 @@ export function updateZackRig(
     mode: InteractionMode;
     time: number;
     reducedMotion: boolean;
+    lipSyncAmplitude?: number;
   }
 ): void {
-  const { baseX, baseY, state, mode, time, reducedMotion } = params;
+  const { baseX, baseY, state, mode, time, reducedMotion, lipSyncAmplitude } = params;
   const isCalmMode = mode === 'focus' || mode === 'quiet';
   const motionFactor = reducedMotion ? 0.15 : isCalmMode ? 0.45 : 1;
 
@@ -395,12 +404,20 @@ export function updateZackRig(
     rig.rightEye.scale.y = eyeScaleY;
   }
 
-  // Mouth shape redraw only when needed (or animating talk phase)
-  const talkBucket = mouthExpr === 'talk' ? Math.floor(time * 24) : 0;
-  const mouthKey = `${mouthExpr}:${talkBucket}`;
+  // Drive mouth shape from live audio amplitude when speaking, or phase fallback
+  if (typeof lipSyncAmplitude === 'number' && lipSyncAmplitude > 0.01) {
+    mouthExpr = 'talk';
+  }
+  const ampBucket =
+    mouthExpr === 'talk'
+      ? typeof lipSyncAmplitude === 'number'
+        ? Math.round(lipSyncAmplitude * 20)
+        : Math.floor(time * 24)
+      : 0;
+  const mouthKey = `${mouthExpr}:${ampBucket}`;
   if (rig.lastMouthKey !== mouthKey) {
     rig.lastMouthKey = mouthKey;
-    drawMouthShape(rig.mouth, mouthExpr, time * 14);
+    drawMouthShape(rig.mouth, mouthExpr, time * 14, lipSyncAmplitude);
   }
 
   // Sparkles

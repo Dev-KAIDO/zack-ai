@@ -19,6 +19,7 @@ import { setupChatBridgeIPC } from './ipc/chat-handlers';
 import { setupComputerUseIPC } from './ipc/computer-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
 import { validateSender } from './ipc/validator';
+import { setupVoiceIPC } from './ipc/voice-handlers';
 import { setupWindowIPC } from './ipc/window-handlers';
 import { GeminiAdapter } from './providers/adapters/gemini-adapter';
 import { ProviderRegistry } from './providers/registry';
@@ -28,6 +29,7 @@ import { PreferencesStore } from './storage/preferences-store';
 import { createDefaultToolRegistry } from './tools/registry';
 import { RollbackJournal } from './tools/rollback-journal';
 import { createTray } from './tray/tray';
+import { VoiceService } from './voice/service';
 import { createMainWindow, setQuitting } from './windows/main-window';
 import { createPetWindow } from './windows/pet-window';
 
@@ -126,6 +128,19 @@ if (!gotSingleInstanceLock) {
       },
     });
     setupComputerUseIPC(computerService);
+
+    // Initialize Voice & Audio Service (STT/TTS + Lip Sync)
+    const voiceService = new VoiceService({
+      providerRegistry,
+      preferences,
+      permissions,
+    });
+    setupVoiceIPC({
+      mainWindow,
+      petWindow,
+      voiceService,
+      preferences,
+    });
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';

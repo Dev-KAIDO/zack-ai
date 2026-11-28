@@ -16,6 +16,7 @@ import {
   getConversation,
   updateConversationTitle,
 } from '../db/database';
+import { useVoiceStore } from './voice-store';
 
 export interface ConversationSummary {
   id: string;
@@ -147,6 +148,17 @@ export const useChatStore = create<ChatState>((set, get) => ({
         if (cleanText) {
           const bubbleSnippet = cleanText.length > 48 ? `${cleanText.slice(0, 48)}...` : cleanText;
           window.electronAPI?.chat.showBubble(bubbleSnippet);
+
+          const voiceState = useVoiceStore.getState();
+          const petCfg = state.petSettings;
+          if (
+            voiceState.settings.autoSpeak &&
+            !petCfg.muted &&
+            petCfg.mode !== 'quiet' &&
+            petCfg.mode !== 'hidden'
+          ) {
+            void voiceState.speakText(cleanText);
+          }
         }
       });
 

@@ -57,6 +57,12 @@ const petAPI: PetAPI = {
     ipcRenderer.on(IPC.BUBBLE_SHOW, handler);
     return () => ipcRenderer.removeListener(IPC.BUBBLE_SHOW, handler);
   },
+
+  onLipSync: (callback: (amplitude: number) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, amplitude: number) => callback(amplitude);
+    ipcRenderer.on(IPC.LIP_SYNC_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.LIP_SYNC_CHANGED, handler);
+  },
 };
 
 contextBridge.exposeInMainWorld('petAPI', petAPI);

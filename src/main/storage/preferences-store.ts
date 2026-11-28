@@ -1,5 +1,5 @@
 /**
- * Preferences Store — Non-secret application & companion preferences.
+ * Preferences Store — Non-secret application, companion, and voice preferences.
  *
  * Kept strictly separate from `SecureStorage` (`zack-secrets`) per
  * Master Plan v3.0 (§15).
@@ -8,7 +8,7 @@
  */
 
 import Store from 'electron-store';
-import type { InteractionMode, PetSettings } from '../../shared/types';
+import type { InteractionMode, PetSettings, VoiceSettings } from '../../shared/types';
 
 export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionMode>([
   'normal',
@@ -25,15 +25,29 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   reducedMotion: false,
 };
 
+export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
+  sttProviderId: 'gemini-stt',
+  ttsProviderId: 'windows-sapi',
+  voiceId: '',
+  speed: 1.0,
+  volume: 0.9,
+  autoSpeak: false,
+  pushToTalk: false,
+  bargeIn: true,
+  noiseSuppression: true,
+  inputDeviceId: 'default',
+  outputDeviceId: 'default',
+};
+
 export interface PreferencesBackend {
   get(key: string): unknown;
   set(key: string, value: unknown): void;
 }
 
 function createDefaultPreferencesBackend(): PreferencesBackend {
-  const store = new Store<{ pet: PetSettings }>({
+  const store = new Store<{ pet: PetSettings; voice: VoiceSettings }>({
     name: 'zack-preferences',
-    defaults: { pet: DEFAULT_PET_SETTINGS },
+    defaults: { pet: DEFAULT_PET_SETTINGS, voice: DEFAULT_VOICE_SETTINGS },
   });
   return {
     get: (key: string) => store.get(key),
@@ -90,7 +104,45 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
 }
 
 /**
- * Persists companion preferences (mode, visibility, mute, reduced motion, position).
+ * Normalize and apply a partial `VoiceSettings` patch cleanly.
+ */
+export function mergeVoiceSettings(
+  current: VoiceSettings,
+  patch: Partial<VoiceSettings>
+): VoiceSettings {
+  const next: VoiceSettings = { ...current };
+
+  if (typeof patch.sttProviderId === 'string' && patch.sttProviderId.trim()) {
+    next.sttProviderId = patch.sttProviderId.trim();
+  }
+  if (typeof patch.ttsProviderId === 'string' && patch.ttsProviderId.trim()) {
+    next.ttsProviderId = patch.ttsProviderId.trim();
+  }
+  if (typeof patch.voiceId === 'string') {
+    next.voiceId = patch.voiceId;
+  }
+  if (typeof patch.speed === 'number' && Number.isFinite(patch.speed)) {
+    next.speed = Math.min(Math.max(Number(patch.speed.toFixed(2)), 0.7), 1.5);
+  }
+  if (typeof patch.volume === 'number' && Number.isFinite(patch.volume)) {
+    next.volume = Math.min(Math.max(Number(patch.volume.toFixed(2)), 0), 1);
+  }
+  if (typeof patch.autoSpeak === 'boolean') next.autoSpeak = patch.autoSpeak;
+  if (typeof patch.pushToTalk === 'boolean') next.pushToTalk = patch.pushToTalk;
+  if (typeof patch.bargeIn === 'boolean') next.bargeIn = patch.bargeIn;
+  if (typeof patch.noiseSuppression === 'boolean') next.noiseSuppression = patch.noiseSuppression;
+  if (typeof patch.inputDeviceId === 'string' && patch.inputDeviceId.trim()) {
+    next.inputDeviceId = patch.inputDeviceId.trim();
+  }
+  if (typeof patch.outputDeviceId === 'string' && patch.outputDeviceId.trim()) {
+    next.outputDeviceId = patch.outputDeviceId.trim();
+  }
+
+  return next;
+}
+
+/**
+ * Persists companion and voice preferences separately from secrets.
  */
 export class PreferencesStore {
   private readonly backend: PreferencesBackend;
@@ -108,6 +160,18 @@ export class PreferencesStore {
     const current = this.getPetSettings();
     const updated = mergePetSettings(current, patch);
     this.backend.set('pet', updated);
+    return updated;
+  }
+
+  getVoiceSettings(): VoiceSettings {
+    const raw = this.backend.get('voice') as Partial<VoiceSettings> | undefined;
+    return mergeVoiceSettings(DEFAULT_VOICE_SETTINGS, raw ?? {});
+  }
+
+  updateVoiceSettings(patch: Partial<VoiceSettings>): VoiceSettings {
+    const current = this.getVoiceSettings();
+    const updated = mergeVoiceSettings(current, patch);
+    this.backend.set('voice', updated);
     return updated;
   }
 }

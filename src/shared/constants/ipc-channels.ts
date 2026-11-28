@@ -70,6 +70,17 @@ export const IPC = {
   COMPUTER_ANALYZE_SCREEN: 'computer:analyzeScreen',
   COMPUTER_EXECUTE_ACTION: 'computer:executeAction',
 
+  // ── Voice & Audio System ──
+  VOICE_GET_SETTINGS: 'voice:getSettings',
+  VOICE_UPDATE_SETTINGS: 'voice:updateSettings',
+  VOICE_SETTINGS_CHANGED: 'voice:settingsChanged',
+  VOICE_LIST_PROVIDERS: 'voice:listProviders',
+  VOICE_LIST_VOICES: 'voice:listVoices',
+  VOICE_TRANSCRIBE: 'voice:transcribe',
+  VOICE_SYNTHESIZE: 'voice:synthesize',
+  VOICE_LIP_SYNC: 'voice:lipSync',
+  LIP_SYNC_CHANGED: 'pet:lipSyncChanged',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

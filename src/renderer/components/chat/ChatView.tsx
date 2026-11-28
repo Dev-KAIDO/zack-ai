@@ -1,6 +1,6 @@
 /**
  * Chat View — Real AI streaming chat interface connected to Zustand + Dexie,
- * with quick companion controls and AR/EN i18n support.
+ * with quick companion controls, Voice STT/TTS + Barge-in, and AR/EN i18n.
  *
  * @module renderer/components/chat/ChatView
  */
@@ -9,6 +9,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { InteractionMode } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
+import { useVoiceStore } from '../../stores/voice-store';
 
 interface ChatViewProps {
   onOpenSettings: () => void;
@@ -37,6 +38,20 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     updatePetSettings,
   } = useChatStore();
 
+  const {
+    settings: voiceSettings,
+    isRecording,
+    isTranscribing,
+    isSpeaking,
+    micLevel,
+    error: voiceError,
+    startRecording,
+    stopRecordingAndTranscribe,
+    speakText,
+    stopSpeaking,
+    clearError: clearVoiceError,
+  } = useVoiceStore();
+
   const [input, setInput] = useState('');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
@@ -47,10 +62,14 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
   const activeProvider = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
   const availableModels = activeProvider?.models ?? [];
   const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
+  const langHint = i18n.language === 'en' ? 'en' : 'ar';
 
   const handleSend = async () => {
     const text = input.trim();
     if (!text || isStreaming) return;
+    if (isSpeaking && voiceSettings.bargeIn) {
+      stopSpeaking();
+    }
     const started = await sendMessage(text);
     if (started) {
       setInput('');
@@ -61,6 +80,27 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSend();
+    }
+  };
+
+  const finishVoiceAndSend = async () => {
+    const transcript = await stopRecordingAndTranscribe(langHint);
+    if (!transcript) return;
+    if (!input.trim()) {
+      const started = await sendMessage(transcript);
+      if (!started) {
+        setInput(transcript);
+      }
+    } else {
+      setInput((prev) => `${prev.trim()} ${transcript}`.trim());
+    }
+  };
+
+  const handleMicToggle = () => {
+    if (isRecording) {
+      void finishVoiceAndSend();
+    } else {
+      void startRecording();
     }
   };
 
@@ -127,6 +167,17 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             >
               {petSettings.visible ? '🪐' : '👁️'}
             </button>
+
+            {isSpeaking && (
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={stopSpeaking}
+                title={t('voice.stopSpeakingBtn')}
+              >
+                {t('voice.stopSpeakingBtn')}
+              </button>
+            )}
           </div>
         </div>
 
@@ -182,12 +233,25 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             {msg.role === 'assistant' && <span className="chat-avatar">🪐</span>}
             <div className="chat-bubble-content">
               <p>{msg.content}</p>
-              <span className="chat-timestamp">
-                {new Date(msg.timestamp).toLocaleTimeString(locale, {
-                  hour: '2-digit',
-                  minute: '2-digit',
-                })}
-              </span>
+              <div className="chat-bubble-footer">
+                <span className="chat-timestamp">
+                  {new Date(msg.timestamp).toLocaleTimeString(locale, {
+                    hour: '2-digit',
+                    minute: '2-digit',
+                  })}
+                </span>
+                {msg.role === 'assistant' && (
+                  <button
+                    type="button"
+                    className="speak-msg-btn"
+                    onClick={() => (isSpeaking ? stopSpeaking() : void speakText(msg.content))}
+                    title={isSpeaking ? t('voice.stopSpeakingBtn') : t('voice.readAloud')}
+                    aria-label={t('voice.readAloud')}
+                  >
+                    {isSpeaking ? '⏹️' : '🔊'}
+                  </button>
+                )}
+              </div>
             </div>
           </div>
         ))}
@@ -212,10 +276,17 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
-        {error && (
+        {(error || voiceError) && (
           <div className="chat-error" role="alert">
-            <span>⚠️ {error}</span>
-            <button type="button" className="chat-error-dismiss" onClick={clearError}>
+            <span>⚠️ {error || voiceError}</span>
+            <button
+              type="button"
+              className="chat-error-dismiss"
+              onClick={() => {
+                clearError();
+                clearVoiceError();
+              }}
+            >
               {t('chat.dismissError')}
             </button>
           </div>
@@ -226,6 +297,29 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
 
       {/* Input bar */}
       <div className="chat-input-bar">
+        {(isRecording || isTranscribing) && (
+          <div className="voice-recording-bar">
+            <span>{isTranscribing ? t('voice.transcribing') : t('voice.micRecording')}</span>
+            {isRecording && (
+              <div className="mic-meter" aria-hidden="true">
+                <div
+                  className="mic-meter-fill"
+                  style={{ width: `${Math.round(Math.min(1, micLevel) * 100)}%` }}
+                />
+              </div>
+            )}
+            {isRecording && (
+              <button
+                type="button"
+                className="btn-danger"
+                onClick={() => void finishVoiceAndSend()}
+              >
+                {t('voice.stopMicBtn')}
+              </button>
+            )}
+          </div>
+        )}
+
         {lastUsage && !isStreaming && (
           <div className="chat-usage-hint">
             {t('chat.usageHint', {
@@ -235,7 +329,34 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             })}
           </div>
         )}
+
         <div className="chat-input-wrapper">
+          {voiceSettings.pushToTalk ? (
+            <button
+              type="button"
+              className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
+              disabled={isStreaming || isTranscribing}
+              onPointerDown={() => void startRecording()}
+              onPointerUp={() => void finishVoiceAndSend()}
+              onPointerCancel={() => void finishVoiceAndSend()}
+              title={t('voice.micHoldPtt')}
+              aria-label={t('voice.micHoldPtt')}
+            >
+              🎙️
+            </button>
+          ) : (
+            <button
+              type="button"
+              className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
+              disabled={isStreaming || isTranscribing}
+              onClick={handleMicToggle}
+              title={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
+              aria-label={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
+            >
+              {isRecording ? '⏹️' : '🎙️'}
+            </button>
+          )}
+
           <textarea
             className="chat-input"
             value={input}

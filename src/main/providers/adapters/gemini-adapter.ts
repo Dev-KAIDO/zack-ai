@@ -16,7 +16,7 @@ import type {
   AIProvider,
   ProviderChatRequest,
   ProviderChatResponse,
-  ProviderImageAttachment,
+  ProviderMediaAttachment,
 } from '../types';
 
 const SECRET_KEY_NAME = 'provider.gemini.apiKey';
@@ -77,12 +77,13 @@ const GEMINI_MODELS: AIModelInfo[] = [
 ];
 
 /**
- * Map internal `ChatMessage[]` and optional image attachments to Gemini `Content[]`.
+ * Map internal `ChatMessage[]` and optional image/audio attachments to Gemini `Content[]`.
  */
 export function mapMessagesToGemini(
   messages: ChatMessage[],
   overrideSystemPrompt?: string,
-  images?: ProviderImageAttachment[]
+  images?: ProviderMediaAttachment[],
+  audio?: ProviderMediaAttachment[]
 ): { contents: Content[]; systemInstruction: string } {
   const systemParts: string[] = [];
   if (overrideSystemPrompt?.trim()) {
@@ -109,25 +110,25 @@ export function mapMessagesToGemini(
     });
   }
 
-  if (images && images.length > 0) {
-    const imageParts: Part[] = images.map((img) => ({
+  const mediaAttachments = [...(images ?? []), ...(audio ?? [])];
+  if (mediaAttachments.length > 0) {
+    const mediaParts: Part[] = mediaAttachments.map((media) => ({
       inlineData: {
-        mimeType: img.mimeType,
-        data: img.dataBase64,
+        mimeType: media.mimeType,
+        data: media.dataBase64,
       },
     }));
 
-    // Attach images to the last user turn (or create one if none exists)
     let attached = false;
     for (let i = contents.length - 1; i >= 0; i--) {
       if (contents[i].role === 'user') {
-        contents[i].parts = [...(contents[i].parts ?? []), ...imageParts];
+        contents[i].parts = [...(contents[i].parts ?? []), ...mediaParts];
         attached = true;
         break;
       }
     }
     if (!attached) {
-      contents.push({ role: 'user', parts: imageParts });
+      contents.push({ role: 'user', parts: mediaParts });
     }
   }
 
@@ -240,7 +241,8 @@ export class GeminiAdapter implements AIProvider {
     const { contents, systemInstruction } = mapMessagesToGemini(
       request.messages,
       request.systemPrompt,
-      request.images
+      request.images,
+      request.audio
     );
 
     try {
@@ -279,7 +281,8 @@ export class GeminiAdapter implements AIProvider {
     const { contents, systemInstruction } = mapMessagesToGemini(
       request.messages,
       request.systemPrompt,
-      request.images
+      request.images,
+      request.audio
     );
 
     let fullText = '';

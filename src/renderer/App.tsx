@@ -1,8 +1,8 @@
 /**
  * Zack AI — Root App Component
  *
- * Includes persistent visible screen-sharing indicator banner with immediate
- * Pause/Resume and Stop controls whenever an observation session is active.
+ * Includes persistent visible indicators & immediate stop controls whenever
+ * screen sharing or microphone capture is active.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -16,6 +16,7 @@ import TasksView from './features/tasks/TasksView';
 import { useAgentStore } from './stores/agent-store';
 import { useChatStore } from './stores/chat-store';
 import { useComputerStore } from './stores/computer-store';
+import { useVoiceStore } from './stores/voice-store';
 
 function formatCountdown(expiresAt?: number, now = Date.now()): string {
   if (!expiresAt) return '';
@@ -26,29 +27,44 @@ function formatCountdown(expiresAt?: number, now = Date.now()): string {
 }
 
 export default function App() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [currentView, setCurrentView] = useState<AppView>('chat');
   const [now, setNow] = useState(() => Date.now());
 
   const initializeChat = useChatStore((state) => state.initialize);
   const initializeAgent = useAgentStore((state) => state.initialize);
   const initializeComputer = useComputerStore((state) => state.initialize);
+  const initializeVoice = useVoiceStore((state) => state.initialize);
+
   const session = useComputerStore((state) => state.session);
   const pauseSession = useComputerStore((state) => state.pauseSession);
   const resumeSession = useComputerStore((state) => state.resumeSession);
   const stopSession = useComputerStore((state) => state.stopSession);
 
+  const isMicRecording = useVoiceStore((state) => state.isRecording);
+  const stopMicAndTranscribe = useVoiceStore((state) => state.stopRecordingAndTranscribe);
+  const sendChatMessage = useChatStore((state) => state.sendMessage);
+
   useEffect(() => {
     void initializeChat();
     void initializeAgent();
     void initializeComputer();
-  }, [initializeChat, initializeAgent, initializeComputer]);
+    void initializeVoice();
+  }, [initializeChat, initializeAgent, initializeComputer, initializeVoice]);
 
   useEffect(() => {
     if (!session.active) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, [session.active]);
+
+  const handleGlobalStopMic = async () => {
+    const langHint = i18n.language === 'en' ? 'en' : 'ar';
+    const text = await stopMicAndTranscribe(langHint);
+    if (text) {
+      await sendChatMessage(text);
+    }
+  };
 
   return (
     <div className="app-container">
@@ -80,6 +96,23 @@ export default function App() {
             )}
             <button type="button" className="btn-danger" onClick={() => void stopSession()}>
               {t('computer.stopBtn')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isMicRecording && (
+        <div className="capture-banner" role="status">
+          <div className="capture-banner-info">
+            <strong>{t('voice.micBanner')}</strong>
+          </div>
+          <div className="capture-banner-actions">
+            <button
+              type="button"
+              className="btn-danger"
+              onClick={() => void handleGlobalStopMic()}
+            >
+              {t('voice.stopMicBtn')}
             </button>
           </div>
         </div>

@@ -25,6 +25,8 @@ let isDragging = false;
 let dragStartWin = { x: 0, y: 0 };
 let dragStartScreen = { x: 0, y: 0 };
 let time = 0;
+let lipSyncAmplitude: number | undefined;
+let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let moodTimeout: ReturnType<typeof setTimeout> | null = null;
 let bubbleTimeout: ReturnType<typeof setTimeout> | null = null;
 
@@ -217,11 +219,25 @@ async function init(): Promise<void> {
     }, 4000);
   });
 
+  const unsubLipSync = window.petAPI?.onLipSync?.((amplitude: number) => {
+    if (lipSyncTimeout) clearTimeout(lipSyncTimeout);
+    if (amplitude <= 0.01) {
+      lipSyncAmplitude = undefined;
+      return;
+    }
+    lipSyncAmplitude = amplitude;
+    lipSyncTimeout = setTimeout(() => {
+      lipSyncAmplitude = undefined;
+      lipSyncTimeout = null;
+    }, 250);
+  });
+
   window.addEventListener('beforeunload', () => {
     unsubSettings?.();
     unsubState?.();
     unsubMood?.();
     unsubBubble?.();
+    unsubLipSync?.();
   });
 
   // ── Animation Ticker ──
@@ -238,6 +254,7 @@ async function init(): Promise<void> {
       mode: petSettings.mode,
       time,
       reducedMotion: osReducedMotion || petSettings.reducedMotion,
+      lipSyncAmplitude,
     });
   });
 }
