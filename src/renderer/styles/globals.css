@@ -1217,3 +1217,222 @@ html[dir="ltr"] body,
   color: var(--text-secondary);
   line-height: 1.5;
 }
+
+
+/* ══════════════════════════════════════════════════
+ * Phase 3 Additions: Tasks Manager, Approvals, Roots, Rollback
+ * ══════════════════════════════════════════════════ */
+
+.tasks-view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 24px;
+  gap: 16px;
+}
+
+.tasks-header h2 {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.tasks-launcher {
+  display: flex;
+  gap: 10px;
+}
+
+.tasks-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-card {
+  background: var(--bg-glass);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.task-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.task-title-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.task-title-row h4 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.task-status-badge {
+  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: var(--radius-xl);
+  background: rgba(79, 140, 255, 0.16);
+  color: var(--primary);
+}
+
+.task-status-awaiting_approval {
+  background: rgba(255, 215, 0, 0.2);
+  color: var(--accent);
+}
+
+.task-status-completed {
+  background: rgba(46, 213, 115, 0.16);
+  color: #7bed9f;
+}
+
+.task-status-failed,
+.task-status-cancelled,
+.task-status-interrupted {
+  background: rgba(255, 71, 87, 0.16);
+  color: var(--danger);
+}
+
+.approval-card {
+  background: rgba(255, 215, 0, 0.08);
+  border: 1px solid rgba(255, 215, 0, 0.4);
+  border-radius: var(--radius-md);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.approval-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.approval-summary {
+  font-size: 13px;
+}
+
+.approval-preview,
+.step-output {
+  background: rgba(5, 5, 20, 0.7);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  font-family: Consolas, monospace;
+  font-size: 12px;
+  color: var(--text-primary);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  max-height: 200px;
+  overflow-y: auto;
+}
+
+.task-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.task-step-row {
+  background: rgba(10, 10, 30, 0.55);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-step-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.task-step-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.risk-badge {
+  font-size: 10px;
+  padding: 2px 7px;
+  border-radius: 4px;
+}
+
+.risk-low {
+  background: rgba(79, 140, 255, 0.14);
+  color: var(--primary);
+}
+
+.risk-medium {
+  background: rgba(255, 215, 0, 0.18);
+  color: var(--accent);
+}
+
+.risk-high,
+.risk-critical {
+  background: rgba(255, 71, 87, 0.18);
+  color: var(--danger);
+}
+
+.step-error {
+  font-size: 12px;
+  color: var(--danger);
+}
+
+.task-report {
+  background: rgba(10, 10, 30, 0.65);
+  border-top: 1px solid var(--border);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-report pre {
+  font-family: inherit;
+  font-size: 13px;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
+.roots-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.root-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: rgba(10, 10, 30, 0.55);
+}
+
+.rollback-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}

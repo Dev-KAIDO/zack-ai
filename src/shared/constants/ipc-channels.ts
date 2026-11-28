@@ -44,6 +44,19 @@ export const IPC = {
   AI_GET_KEY_STATUS: 'ai:getKeyStatus',
   AI_REMOVE_KEY: 'ai:removeKey',
 
+  // ── Agent Runtime, Permissions & Rollback ──
+  AGENT_START_TASK: 'agent:startTask',
+  AGENT_CANCEL_TASK: 'agent:cancelTask',
+  AGENT_RESPOND_APPROVAL: 'agent:respondApproval',
+  AGENT_GET_TASKS: 'agent:getTasks',
+  AGENT_TASK_UPDATED: 'agent:taskUpdated',
+  AGENT_GET_ROOTS: 'agent:getRoots',
+  AGENT_PICK_AND_ADD_ROOT: 'agent:pickAndAddRoot',
+  AGENT_REMOVE_ROOT: 'agent:removeRoot',
+  AGENT_GET_ROLLBACKS: 'agent:getRollbacks',
+  AGENT_UNDO_ROLLBACK: 'agent:undoRollback',
+  AGENT_GET_AUDIT_LOG: 'agent:getAuditLog',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

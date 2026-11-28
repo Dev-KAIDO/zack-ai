@@ -2,7 +2,7 @@
  * Zack AI — Main Process Entry Point
  *
  * Coordinates windows, system tray, IPC handlers, AI provider registry,
- * companion preferences, global hotkeys, and Electron application lifecycle.
+ * Agent Orchestrator, companion preferences, global hotkeys, and lifecycle.
  *
  * @module main/index
  */
@@ -10,6 +10,9 @@
 import { app, BrowserWindow, globalShortcut, ipcMain } from 'electron';
 import log from 'electron-log';
 import { IPC } from '../shared/constants/ipc-channels';
+import { AgentOrchestrator, ProviderAgentPlanner } from './agent/orchestrator';
+import { TaskStore } from './agent/task-store';
+import { setupAgentIPC } from './ipc/agent-handlers';
 import { setupAIHandlers } from './ipc/ai-handlers';
 import { setupChatBridgeIPC } from './ipc/chat-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
@@ -18,7 +21,10 @@ import { setupWindowIPC } from './ipc/window-handlers';
 import { GeminiAdapter } from './providers/adapters/gemini-adapter';
 import { ProviderRegistry } from './providers/registry';
 import { SecureStorage } from './providers/secure-storage';
+import { PermissionPolicyService } from './security/permission-policy';
 import { PreferencesStore } from './storage/preferences-store';
+import { createDefaultToolRegistry } from './tools/registry';
+import { RollbackJournal } from './tools/rollback-journal';
 import { createTray } from './tray/tray';
 import { createMainWindow, setQuitting } from './windows/main-window';
 import { createPetWindow } from './windows/pet-window';
@@ -61,6 +67,44 @@ if (!gotSingleInstanceLock) {
     const providerRegistry = new ProviderRegistry();
     providerRegistry.register(new GeminiAdapter(secretStorage));
     setupAIHandlers(providerRegistry);
+
+    // Initialize Agent Runtime, Safe Tools, Permissions, & Rollback Journal
+    const permissions = new PermissionPolicyService();
+    const rollback = new RollbackJournal();
+    const taskStore = new TaskStore();
+    taskStore.recoverInterruptedTasks();
+    const toolRegistry = createDefaultToolRegistry();
+    const orchestrator = new AgentOrchestrator({
+      taskStore,
+      tools: toolRegistry,
+      permissions,
+      rollback,
+      planner: new ProviderAgentPlanner(providerRegistry),
+      onTaskUpdated: (task) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC.AGENT_TASK_UPDATED, task);
+        }
+        const petCfg = preferences.getPetSettings();
+        if (petWindow && !petWindow.isDestroyed() && petCfg.visible && petCfg.mode !== 'hidden') {
+          if (task.status === 'planning' || task.status === 'running') {
+            petWindow.webContents.send(IPC.STATE_CHANGED, 'thinking');
+          } else if (task.status === 'awaiting_approval') {
+            petWindow.webContents.send(IPC.STATE_CHANGED, 'curious');
+          } else if (task.status === 'completed') {
+            petWindow.webContents.send(IPC.MOOD_CHANGED, 'happy');
+          } else if (task.status === 'failed') {
+            petWindow.webContents.send(IPC.MOOD_CHANGED, 'sad');
+          }
+        }
+      },
+    });
+    setupAgentIPC({
+      mainWindow,
+      orchestrator,
+      taskStore,
+      permissions,
+      rollback,
+    });
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';

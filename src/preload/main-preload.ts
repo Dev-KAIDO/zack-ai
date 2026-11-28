@@ -8,6 +8,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants/ipc-channels';
 import type {
+  AgentAPI,
+  AgentTask,
   AIAPI,
   AppAPI,
   ChatBridgeAPI,
@@ -90,6 +92,25 @@ const aiAPI: AIAPI = {
   },
 };
 
+const agentAPI: AgentAPI = {
+  startTask: (goal, options) => ipcRenderer.invoke(IPC.AGENT_START_TASK, goal, options),
+  cancelTask: (taskId) => ipcRenderer.invoke(IPC.AGENT_CANCEL_TASK, taskId),
+  respondApproval: (taskId, approvalId, approved) =>
+    ipcRenderer.invoke(IPC.AGENT_RESPOND_APPROVAL, taskId, approvalId, approved),
+  getTasks: () => ipcRenderer.invoke(IPC.AGENT_GET_TASKS),
+  onTaskUpdated: (callback: (task: AgentTask) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, task: AgentTask) => callback(task);
+    ipcRenderer.on(IPC.AGENT_TASK_UPDATED, handler);
+    return () => ipcRenderer.removeListener(IPC.AGENT_TASK_UPDATED, handler);
+  },
+  getApprovedRoots: () => ipcRenderer.invoke(IPC.AGENT_GET_ROOTS),
+  pickAndAddApprovedRoot: () => ipcRenderer.invoke(IPC.AGENT_PICK_AND_ADD_ROOT),
+  removeApprovedRoot: (rootId) => ipcRenderer.invoke(IPC.AGENT_REMOVE_ROOT, rootId),
+  getRollbacks: () => ipcRenderer.invoke(IPC.AGENT_GET_ROLLBACKS),
+  undoRollback: (rollbackId) => ipcRenderer.invoke(IPC.AGENT_UNDO_ROLLBACK, rollbackId),
+  getAuditLog: () => ipcRenderer.invoke(IPC.AGENT_GET_AUDIT_LOG),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -99,6 +120,7 @@ const electronAPI: ElectronAPI = {
   window: windowAPI,
   chat: chatAPI,
   ai: aiAPI,
+  agent: agentAPI,
   app: appAPI,
 };
 

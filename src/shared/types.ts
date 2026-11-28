@@ -44,30 +44,128 @@ export interface ChatBridgeAPI {
 // ══════════════════════════════════════════════════
 
 export interface AIAPI {
-  /** Send chat request — returns requestId for tracking */
   sendMessage: (requestId: string, messages: ChatMessage[], options?: ChatRequestOptions) => void;
-  /** Cancel an in-progress chat request */
   cancelMessage: (requestId: string) => void;
-  /** Listen for streaming text chunks */
   onChunk: (callback: (data: { requestId: string; chunk: string }) => void) => () => void;
-  /** Listen for stream completion */
   onComplete: (callback: (data: {
     requestId: string;
     fullText: string;
     usage?: TokenUsage;
   }) => void) => () => void;
-  /** Listen for stream errors */
   onError: (callback: (data: { requestId: string; error: string }) => void) => () => void;
-  /** Configure a provider's API key — returns true if valid */
   configureProvider: (providerId: string, apiKey: string) => Promise<boolean>;
-  /** Get list of available providers */
   getProviders: () => Promise<ProviderInfo[]>;
-  /** Get models for a specific provider */
   getModels: (providerId: string) => Promise<AIModelInfo[]>;
-  /** Check if a provider has a configured API key */
   getKeyStatus: (providerId: string) => Promise<boolean>;
-  /** Remove a provider's stored API key */
   removeKey: (providerId: string) => Promise<void>;
+}
+
+// ══════════════════════════════════════════════════
+// ── Agent Runtime, Tools & Security Types ──
+// ══════════════════════════════════════════════════
+
+export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
+
+export type AgentTaskStatus =
+  | 'queued'
+  | 'planning'
+  | 'awaiting_approval'
+  | 'running'
+  | 'verifying'
+  | 'completed'
+  | 'failed'
+  | 'cancelled'
+  | 'paused'
+  | 'needs_user_input'
+  | 'interrupted';
+
+export interface ApprovedRoot {
+  id: string;
+  path: string;
+  addedAt: number;
+}
+
+export interface AgentApprovalRequest {
+  id: string;
+  taskId: string;
+  stepId: string;
+  toolName: string;
+  riskLevel: RiskLevel;
+  summary: string;
+  preview: string;
+  args: Record<string, unknown>;
+  createdAt: number;
+}
+
+export interface AgentStepRecord {
+  id: string;
+  index: number;
+  title: string;
+  toolName?: string;
+  args?: Record<string, unknown>;
+  riskLevel: RiskLevel;
+  status: 'pending' | 'awaiting_approval' | 'running' | 'verifying' | 'completed' | 'failed' | 'rejected' | 'skipped';
+  expectedOutcome: string;
+  actualOutcome?: string;
+  verified?: boolean;
+  error?: string;
+  rollbackId?: string;
+  startedAt?: number;
+  finishedAt?: number;
+}
+
+export interface AgentTask {
+  id: string;
+  goal: string;
+  status: AgentTaskStatus;
+  createdAt: number;
+  updatedAt: number;
+  maxSteps: number;
+  timeoutMs: number;
+  steps: AgentStepRecord[];
+  pendingApproval?: AgentApprovalRequest;
+  summaryReport?: string;
+  error?: string;
+  providerId?: string;
+  model?: string;
+}
+
+export interface RollbackEntry {
+  id: string;
+  taskId: string;
+  operation: 'create' | 'modify' | 'move' | 'delete';
+  targetPath: string;
+  secondaryPath?: string;
+  reversible: boolean;
+  reasonIfIrreversible?: string;
+  undone: boolean;
+  createdAt: number;
+  undoneAt?: number;
+}
+
+export interface AuditEvent {
+  id: string;
+  timestamp: number;
+  taskId?: string;
+  category: 'permission' | 'tool' | 'approval' | 'rollback' | 'task';
+  action: string;
+  riskLevel: RiskLevel;
+  outcome: 'allowed' | 'denied' | 'success' | 'error' | 'cancelled';
+  detail: string;
+}
+
+export interface AgentAPI {
+  startTask: (goal: string, options?: { model?: string; providerId?: string; maxSteps?: number }) => Promise<AgentTask>;
+  cancelTask: (taskId: string) => Promise<void>;
+  respondApproval: (taskId: string, approvalId: string, approved: boolean) => Promise<void>;
+  getTasks: () => Promise<AgentTask[]>;
+  onTaskUpdated: (callback: (task: AgentTask) => void) => () => void;
+  getApprovedRoots: () => Promise<ApprovedRoot[]>;
+  pickAndAddApprovedRoot: () => Promise<ApprovedRoot | null>;
+  removeApprovedRoot: (rootId: string) => Promise<ApprovedRoot[]>;
+  getRollbacks: () => Promise<RollbackEntry[]>;
+  undoRollback: (rollbackId: string) => Promise<{ success: boolean; message: string }>;
+  getAuditLog: () => Promise<AuditEvent[]>;
 }
 
 // ══════════════════════════════════════════════════
@@ -87,6 +185,7 @@ export interface ElectronAPI {
   window: WindowAPI;
   chat: ChatBridgeAPI;
   ai: AIAPI;
+  agent: AgentAPI;
   app: AppAPI;
 }
 
@@ -136,11 +235,11 @@ export type CharacterState =
 // ══════════════════════════════════════════════════
 
 export type PersonalityMode =
-  | 'playful'    // مرح
-  | 'serious'    // جدي
-  | 'sarcastic'  // ساخر
-  | 'wise'       // حكيم
-  | 'energetic'; // نشيط
+  | 'playful'
+  | 'serious'
+  | 'sarcastic'
+  | 'wise'
+  | 'energetic';
 
 // ══════════════════════════════════════════════════
 // ── Chat Types ──

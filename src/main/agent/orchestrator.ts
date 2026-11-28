@@ -1,0 +1,595 @@
+/**
+ * Agent Orchestrator — Independent planning, approval, execution, and verification loop.
+ *
+ * Enforces Master Plan v3.0 (§7 & §17 Phase 3):
+ *  - State machine: queued → planning → awaiting_approval → running → verifying → completed
+ *  - Bounded steps, wall-clock timeout, AbortSignal cancellation, bounded retries
+ *  - Explicit approval gate for medium/high risk actions with preview
+ *  - Post-execution verification and truthful completion reporting
+ *
+ * @module main/agent/orchestrator
+ */
+
+import crypto from 'crypto';
+import log from 'electron-log';
+import type {
+  AgentApprovalRequest,
+  AgentStepRecord,
+  AgentTask,
+  ChatMessage,
+} from '../../shared/types';
+import type { ProviderRegistry } from '../providers/registry';
+import { PathSecurityError } from '../security/path-guard';
+import { PermissionPolicyService, requiresUserApproval } from '../security/permission-policy';
+import type { RollbackJournal } from '../tools/rollback-journal';
+import type { ToolRegistry } from '../tools/registry';
+import type { TaskStore } from './task-store';
+
+export interface PlannedStepInput {
+  title: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  expectedOutcome: string;
+}
+
+export interface AgentPlanner {
+  planSteps(params: {
+    goal: string;
+    approvedRoots: string[];
+    toolsDescription: string;
+    maxSteps: number;
+    providerId?: string;
+    model?: string;
+  }): Promise<PlannedStepInput[]>;
+}
+
+const DEFAULT_MAX_STEPS = 8;
+const DEFAULT_TIMEOUT_MS = 120_000;
+const MAX_TRANSIENT_RETRIES = 1;
+
+function extractJsonArrayOrObject(raw: string): unknown {
+  const cleaned = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    }
+    throw new Error('تعذر تحليل خطة الوكيل بصيغة JSON صالحة.');
+  }
+}
+
+/**
+ * Default provider-independent planner using whichever `AIProvider` is active.
+ */
+export class ProviderAgentPlanner implements AgentPlanner {
+  private readonly registry: ProviderRegistry;
+
+  constructor(registry: ProviderRegistry) {
+    this.registry = registry;
+  }
+
+  async planSteps(params: {
+    goal: string;
+    approvedRoots: string[];
+    toolsDescription: string;
+    maxSteps: number;
+    providerId?: string;
+    model?: string;
+  }): Promise<PlannedStepInput[]> {
+    const provider = params.providerId
+      ? this.registry.get(params.providerId)
+      : await this.registry.getDefault();
+
+    if (!provider || !(await provider.isConfigured())) {
+      throw new Error('لم يتم إعداد مزود ذكاء اصطناعي صالح لتخطيط المهمة.');
+    }
+
+    const rootsText =
+      params.approvedRoots.length > 0
+        ? params.approvedRoots.map((r) => `- ${r}`).join('\n')
+        : '(لا توجد مجلدات معتمدة حالياً — يمكنك فقط استخدام أدوات قراءة النظام أو رفض المهام الملفية)';
+
+    const systemPrompt = `You are Zack AI's task planner. Break the user's goal into a minimal, safe, bounded sequence of tool calls.
+
+Approved root directories (STRICTLY stay inside these paths for any file tool):
+${rootsText}
+
+Available tools (allowlist):
+${params.toolsDescription}
+
+Rules:
+- Return ONLY a valid JSON object with shape:
+  { "steps": [ { "title": "short step title", "toolName": "exact_tool_name", "args": { ... }, "expectedOutcome": "verifiable expectation" } ] }
+- Maximum ${params.maxSteps} steps.
+- Never invent paths outside the approved root directories.
+- Use read-only inspection first when helpful, then create/modify/move/delete only as requested.
+- Write step titles and expectedOutcome in the user's language (Arabic if goal is Arabic, English if English).`;
+
+    const messages: ChatMessage[] = [
+      {
+        id: crypto.randomUUID(),
+        role: 'user',
+        content: `Goal: ${params.goal}`,
+        timestamp: Date.now(),
+      },
+    ];
+
+    const res = await provider.chat({
+      messages,
+      model: params.model,
+      systemPrompt,
+      temperature: 0.2,
+      maxTokens: 2048,
+    });
+
+    const parsed = extractJsonArrayOrObject(res.text) as { steps?: unknown };
+    if (!parsed || !Array.isArray(parsed.steps) || parsed.steps.length === 0) {
+      throw new Error('لم يُرجع المخطط خطوات قابلة للتنفيذ لهذا الهدف.');
+    }
+
+    return parsed.steps.slice(0, params.maxSteps).map((item, idx) => {
+      const s = item as Partial<PlannedStepInput>;
+      return {
+        title: typeof s.title === 'string' && s.title.trim() ? s.title.trim() : `Step ${idx + 1}`,
+        toolName: typeof s.toolName === 'string' ? s.toolName.trim() : '',
+        args:
+          typeof s.args === 'object' && s.args !== null && !Array.isArray(s.args)
+            ? (s.args as Record<string, unknown>)
+            : {},
+        expectedOutcome:
+          typeof s.expectedOutcome === 'string' && s.expectedOutcome.trim()
+            ? s.expectedOutcome.trim()
+            : 'إكمال الخطوة والتحقق من نتيجتها',
+      };
+    });
+  }
+}
+
+export class AgentOrchestrator {
+  private readonly taskStore: TaskStore;
+  private readonly tools: ToolRegistry;
+  private readonly permissions: PermissionPolicyService;
+  private readonly rollback: RollbackJournal;
+  private readonly planner: AgentPlanner;
+  private readonly onTaskUpdated?: (task: AgentTask) => void;
+
+  private readonly controllers = new Map<string, AbortController>();
+  private readonly pendingApprovals = new Map<
+    string,
+    { approvalId: string; resolve: (approved: boolean) => void }
+  >();
+
+  constructor(deps: {
+    taskStore: TaskStore;
+    tools: ToolRegistry;
+    permissions: PermissionPolicyService;
+    rollback: RollbackJournal;
+    planner: AgentPlanner;
+    onTaskUpdated?: (task: AgentTask) => void;
+  }) {
+    this.taskStore = deps.taskStore;
+    this.tools = deps.tools;
+    this.permissions = deps.permissions;
+    this.rollback = deps.rollback;
+    this.planner = deps.planner;
+    this.onTaskUpdated = deps.onTaskUpdated;
+  }
+
+  private commitTask(task: AgentTask): AgentTask {
+    const updated: AgentTask = { ...task, updatedAt: Date.now() };
+    this.taskStore.saveTask(updated);
+    this.onTaskUpdated?.(updated);
+    return updated;
+  }
+
+  /**
+   * Queue and asynchronously run a bounded agent task.
+   */
+  startTask(
+    goal: string,
+    options?: { model?: string; providerId?: string; maxSteps?: number; timeoutMs?: number }
+  ): AgentTask {
+    const cleanGoal = goal.trim();
+    if (!cleanGoal) {
+      throw new Error('هدف المهمة لا يمكن أن يكون فارغاً.');
+    }
+
+    const maxSteps = Math.min(Math.max(options?.maxSteps ?? DEFAULT_MAX_STEPS, 1), 12);
+    const timeoutMs = Math.min(Math.max(options?.timeoutMs ?? DEFAULT_TIMEOUT_MS, 5_000), 600_000);
+
+    const task = this.commitTask({
+      id: crypto.randomUUID(),
+      goal: cleanGoal,
+      status: 'queued',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      maxSteps,
+      timeoutMs,
+      steps: [],
+      providerId: options?.providerId,
+      model: options?.model,
+    });
+
+    this.permissions.logAudit({
+      taskId: task.id,
+      category: 'task',
+      action: 'task_queued',
+      riskLevel: 'low',
+      outcome: 'allowed',
+      detail: cleanGoal,
+    });
+
+    void this.runLifecycle(task);
+    return task;
+  }
+
+  /**
+   * Resolve a pending user approval prompt (`true` = approve, `false` = reject).
+   */
+  respondApproval(taskId: string, approvalId: string, approved: boolean): void {
+    const pending = this.pendingApprovals.get(taskId);
+    if (!pending || pending.approvalId !== approvalId) return;
+    this.pendingApprovals.delete(taskId);
+    pending.resolve(approved);
+  }
+
+  /**
+   * Cancel an active task immediately across planning, approval, or execution.
+   */
+  cancelTask(taskId: string): void {
+    const controller = this.controllers.get(taskId);
+    if (controller) {
+      controller.abort();
+    }
+    const pending = this.pendingApprovals.get(taskId);
+    if (pending) {
+      this.pendingApprovals.delete(taskId);
+      pending.resolve(false);
+    }
+  }
+
+  private waitForApproval(
+    taskId: string,
+    approval: AgentApprovalRequest,
+    signal: AbortSignal
+  ): Promise<boolean> {
+    return new Promise<boolean>((resolve) => {
+      if (signal.aborted) {
+        resolve(false);
+        return;
+      }
+
+      const onAbort = () => {
+        this.pendingApprovals.delete(taskId);
+        resolve(false);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      this.pendingApprovals.set(taskId, {
+        approvalId: approval.id,
+        resolve: (approved) => {
+          signal.removeEventListener('abort', onAbort);
+          resolve(approved);
+        },
+      });
+    });
+  }
+
+  private async runLifecycle(initialTask: AgentTask): Promise<void> {
+    const controller = new AbortController();
+    this.controllers.set(initialTask.id, controller);
+
+    let timedOut = false;
+    const timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, initialTask.timeoutMs);
+
+    let task = initialTask;
+
+    try {
+      // ── 1. Planning ──
+      task = this.commitTask({ ...task, status: 'planning' });
+
+      const planned = await this.planner.planSteps({
+        goal: task.goal,
+        approvedRoots: this.permissions.getApprovedRootPaths(),
+        toolsDescription: this.tools.describeForPlanner(),
+        maxSteps: task.maxSteps,
+        providerId: task.providerId,
+        model: task.model,
+      });
+
+      if (controller.signal.aborted) {
+        throw new Error(timedOut ? 'انتهت المهلة الزمنية للمهمة.' : 'تم إلغاء المهمة.');
+      }
+
+      const steps: AgentStepRecord[] = planned.map((p, idx) => {
+        const tool = this.tools.get(p.toolName);
+        return {
+          id: crypto.randomUUID(),
+          index: idx,
+          title: p.title,
+          toolName: p.toolName,
+          args: p.args,
+          riskLevel: tool?.riskLevel ?? 'high',
+          status: 'pending',
+          expectedOutcome: p.expectedOutcome,
+        };
+      });
+
+      task = this.commitTask({ ...task, steps });
+
+      // ── 2. Step-by-step execution + approval + verification ──
+      for (let i = 0; i < task.steps.length; i++) {
+        if (controller.signal.aborted) {
+          throw new Error(timedOut ? 'انتهت المهلة الزمنية للمهمة.' : 'تم إلغاء المهمة.');
+        }
+
+        let step = task.steps[i];
+        const tool = step.toolName ? this.tools.get(step.toolName) : undefined;
+        if (!tool) {
+          step = {
+            ...step,
+            status: 'failed',
+            verified: false,
+            error: `الأداة "${step.toolName ?? ''}" غير مدرجة في قائمة الأدوات المسموحة.`,
+            finishedAt: Date.now(),
+          };
+          task = this.commitTask({
+            ...task,
+            status: 'failed',
+            steps: task.steps.map((s, idx) => (idx === i ? step : s)),
+            error: step.error,
+            summaryReport: this.buildTruthfulReport(task.steps.map((s, idx) => (idx === i ? step : s))),
+          });
+          return;
+        }
+
+        const ctx = {
+          taskId: task.id,
+          signal: controller.signal,
+          permissions: this.permissions,
+          rollback: this.rollback,
+        };
+
+        // Preview & security validation before any execution
+        let preview;
+        try {
+          preview = await tool.preview(step.args ?? {}, ctx);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'فشل التحقق المسبق من المعاملات.';
+          if (err instanceof PathSecurityError) {
+            this.permissions.logAudit({
+              taskId: task.id,
+              category: 'permission',
+              action: `blocked_${tool.name}`,
+              riskLevel: 'high',
+              outcome: 'denied',
+              detail: reason,
+            });
+          }
+          step = { ...step, status: 'failed', verified: false, error: reason, finishedAt: Date.now() };
+          const nextSteps = task.steps.map((s, idx) => (idx === i ? step : s));
+          task = this.commitTask({
+            ...task,
+            status: 'failed',
+            steps: nextSteps,
+            error: reason,
+            summaryReport: this.buildTruthfulReport(nextSteps),
+          });
+          return;
+        }
+
+        step = { ...step, riskLevel: preview.riskLevel };
+
+        // Approval gate for medium / high / critical risk actions
+        if (requiresUserApproval(preview.riskLevel)) {
+          const approval: AgentApprovalRequest = {
+            id: crypto.randomUUID(),
+            taskId: task.id,
+            stepId: step.id,
+            toolName: tool.name,
+            riskLevel: preview.riskLevel,
+            summary: preview.summary,
+            preview: preview.previewText,
+            args: step.args ?? {},
+            createdAt: Date.now(),
+          };
+
+          step = { ...step, status: 'awaiting_approval' };
+          task = this.commitTask({
+            ...task,
+            status: 'awaiting_approval',
+            pendingApproval: approval,
+            steps: task.steps.map((s, idx) => (idx === i ? step : s)),
+          });
+
+          const approved = await this.waitForApproval(task.id, approval, controller.signal);
+
+          this.permissions.logAudit({
+            taskId: task.id,
+            category: 'approval',
+            action: `${tool.name}_approval`,
+            riskLevel: preview.riskLevel,
+            outcome: approved ? 'allowed' : controller.signal.aborted ? 'cancelled' : 'denied',
+            detail: preview.summary,
+          });
+
+          if (!approved) {
+            step = {
+              ...step,
+              status: 'rejected',
+              verified: false,
+              error: controller.signal.aborted ? 'تم إلغاء المهمة.' : 'رفض المستخدم تنفيذ هذه الخطوة.',
+              finishedAt: Date.now(),
+            };
+            const nextSteps = task.steps.map((s, idx) => (idx === i ? step : s));
+            task = this.commitTask({
+              ...task,
+              status: 'cancelled',
+              pendingApproval: undefined,
+              steps: nextSteps,
+              error: step.error,
+              summaryReport: this.buildTruthfulReport(nextSteps),
+            });
+            return;
+          }
+        }
+
+        // Execute step (with bounded retry for eligible non-security failures)
+        step = { ...step, status: 'running', startedAt: Date.now() };
+        task = this.commitTask({
+          ...task,
+          status: 'running',
+          pendingApproval: undefined,
+          steps: task.steps.map((s, idx) => (idx === i ? step : s)),
+        });
+
+        let result = await this.executeWithBoundedRetry(tool.execute.bind(tool), step.args ?? {}, ctx);
+
+        // Verify outcome
+        step = { ...step, status: 'verifying' };
+        task = this.commitTask({
+          ...task,
+          status: 'verifying',
+          steps: task.steps.map((s, idx) => (idx === i ? step : s)),
+        });
+
+        this.permissions.logAudit({
+          taskId: task.id,
+          category: 'tool',
+          action: tool.name,
+          riskLevel: preview.riskLevel,
+          outcome: result.ok ? 'success' : 'error',
+          detail: result.ok ? preview.summary : result.error ?? 'Tool failed',
+        });
+
+        if (!result.ok || !result.verified) {
+          const errMsg = result.error ?? 'لم يتم التحقق من نجاح الخطوة.';
+          step = {
+            ...step,
+            status: 'failed',
+            actualOutcome: result.output,
+            verified: result.verified,
+            error: errMsg,
+            rollbackId: result.rollbackId,
+            finishedAt: Date.now(),
+          };
+          const nextSteps = task.steps.map((s, idx) => (idx === i ? step : s));
+          task = this.commitTask({
+            ...task,
+            status: 'failed',
+            steps: nextSteps,
+            error: errMsg,
+            summaryReport: this.buildTruthfulReport(nextSteps),
+          });
+          return;
+        }
+
+        step = {
+          ...step,
+          status: 'completed',
+          actualOutcome: result.output,
+          verified: true,
+          rollbackId: result.rollbackId,
+          finishedAt: Date.now(),
+        };
+        task = this.commitTask({
+          ...task,
+          steps: task.steps.map((s, idx) => (idx === i ? step : s)),
+        });
+      }
+
+      // ── 3. Final Completion Report ──
+      task = this.commitTask({
+        ...task,
+        status: 'completed',
+        summaryReport: this.buildTruthfulReport(task.steps),
+      });
+    } catch (err) {
+      const cancelled = controller.signal.aborted && !timedOut;
+      const msg = err instanceof Error ? err.message : 'فشلت المهمة بشكل غير متوقع.';
+      log.error(`[Agent] Task ${task.id} terminated: ${msg}`);
+
+      this.commitTask({
+        ...task,
+        status: cancelled ? 'cancelled' : 'failed',
+        pendingApproval: undefined,
+        error: msg,
+        summaryReport: this.buildTruthfulReport(task.steps),
+      });
+    } finally {
+      clearTimeout(timeoutHandle);
+      this.controllers.delete(initialTask.id);
+      this.pendingApprovals.delete(initialTask.id);
+    }
+  }
+
+  private async executeWithBoundedRetry(
+    execFn: (args: Record<string, unknown>, ctx: {
+      taskId: string;
+      signal: AbortSignal;
+      permissions: PermissionPolicyService;
+      rollback: RollbackJournal;
+    }) => Promise<{ ok: boolean; output: string; verified: boolean; rollbackId?: string; error?: string }>,
+    args: Record<string, unknown>,
+    ctx: {
+      taskId: string;
+      signal: AbortSignal;
+      permissions: PermissionPolicyService;
+      rollback: RollbackJournal;
+    }
+  ) {
+    let lastError: string | undefined;
+    for (let attempt = 0; attempt <= MAX_TRANSIENT_RETRIES; attempt++) {
+      if (ctx.signal.aborted) {
+        return { ok: false, output: '', verified: false, error: 'تم إلغاء العملية.' };
+      }
+      try {
+        return await execFn(args, ctx);
+      } catch (err) {
+        if (err instanceof PathSecurityError || ctx.signal.aborted) {
+          return {
+            ok: false,
+            output: '',
+            verified: false,
+            error: err instanceof Error ? err.message : 'خطأ أمني أو إلغاء.',
+          };
+        }
+        lastError = err instanceof Error ? err.message : String(err);
+      }
+    }
+    return {
+      ok: false,
+      output: '',
+      verified: false,
+      error: lastError ?? 'فشل تنفيذ الأداة بعد المحاولة المحددة.',
+    };
+  }
+
+  private buildTruthfulReport(steps: AgentStepRecord[]): string {
+    if (steps.length === 0) {
+      return 'لم تُنفذ أي خطوات.';
+    }
+    const completed = steps.filter((s) => s.status === 'completed').length;
+    const failed = steps.filter((s) => s.status === 'failed' || s.status === 'rejected').length;
+
+    const lines = [
+      `الخطوات المكتملة والمتحقق منها: ${completed}/${steps.length}${failed > 0 ? ` (تعثر/رُفض: ${failed})` : ''}`,
+      ...steps.map((s) => {
+        const mark = s.status === 'completed' ? '✅' : s.status === 'rejected' ? '🚫' : s.status === 'failed' ? '❌' : '⏸️';
+        return `${mark} ${s.index + 1}. ${s.title}${s.verified ? ' [تم التحقق]' : ''}${s.error ? ` — ${s.error}` : ''}`;
+      }),
+    ];
+    return lines.join('\n');
+  }
+}

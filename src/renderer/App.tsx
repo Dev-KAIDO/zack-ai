@@ -1,38 +1,40 @@
 /**
  * Zack AI — Root App Component
  *
- * Layout: Custom TitleBar + Sidebar + Main Content Area
+ * Layout: Custom TitleBar + Sidebar + Main Content Area (Chat, Tasks, Settings)
  */
 
 import React, { useEffect, useState } from 'react';
 import ChatView from './components/chat/ChatView';
-import Sidebar from './components/layout/Sidebar';
+import Sidebar, { type AppView } from './components/layout/Sidebar';
 import TitleBar from './components/layout/TitleBar';
 import SettingsView from './features/settings/SettingsView';
+import TasksView from './features/tasks/TasksView';
+import { useAgentStore } from './stores/agent-store';
 import { useChatStore } from './stores/chat-store';
 
 export default function App() {
-  const [currentView, setCurrentView] = useState<'chat' | 'settings'>('chat');
-  const initialize = useChatStore((state) => state.initialize);
+  const [currentView, setCurrentView] = useState<AppView>('chat');
+  const initializeChat = useChatStore((state) => state.initialize);
+  const initializeAgent = useAgentStore((state) => state.initialize);
 
   useEffect(() => {
-    void initialize();
-  }, [initialize]);
+    void initializeChat();
+    void initializeAgent();
+  }, [initializeChat, initializeAgent]);
 
   return (
     <div className="app-container">
-      {/* Custom frameless title bar */}
       <TitleBar />
 
       <div className="app-body">
-        {/* Sidebar navigation */}
         <Sidebar currentView={currentView} onNavigate={setCurrentView} />
 
-        {/* Main content area */}
         <main className="main-content">
           {currentView === 'chat' && (
             <ChatView onOpenSettings={() => setCurrentView('settings')} />
           )}
+          {currentView === 'tasks' && <TasksView />}
           {currentView === 'settings' && <SettingsView />}
         </main>
       </div>

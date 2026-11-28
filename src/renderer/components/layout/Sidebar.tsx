@@ -1,16 +1,19 @@
 /**
- * Sidebar — Navigation panel with persisted conversation history and i18n.
+ * Sidebar — Navigation panel with persisted conversation history, Tasks link, and i18n.
  *
  * @module renderer/components/layout/Sidebar
  */
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
 
+export type AppView = 'chat' | 'tasks' | 'settings';
+
 interface SidebarProps {
-  currentView: 'chat' | 'settings';
-  onNavigate: (view: 'chat' | 'settings') => void;
+  currentView: AppView;
+  onNavigate: (view: AppView) => void;
 }
 
 export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
@@ -23,6 +26,10 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
     loadConversation,
     deleteConversation,
   } = useChatStore();
+
+  const pendingApprovalCount = useAgentStore(
+    (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
+  );
 
   const formatRelativeTime = (timestamp: number): string => {
     const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
@@ -72,6 +79,20 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
       >
         <span className="sidebar-icon">✨</span>
         {!isCollapsed && <span className="sidebar-label">{t('sidebar.newChat')}</span>}
+      </button>
+
+      <button
+        type="button"
+        className={`sidebar-btn ${currentView === 'tasks' ? 'sidebar-btn-active' : ''}`}
+        onClick={() => onNavigate('tasks')}
+      >
+        <span className="sidebar-icon">🤖</span>
+        {!isCollapsed && (
+          <span className="sidebar-label">
+            {t('sidebar.tasksTab')}
+            {pendingApprovalCount > 0 ? ` (${pendingApprovalCount})` : ''}
+          </span>
+        )}
       </button>
 
       <div className="sidebar-chats">
