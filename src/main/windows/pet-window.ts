@@ -28,6 +28,27 @@ export function getDefaultPetPosition(): [number, number] {
 }
 
 /**
+ * Clamp the pet overlay cleanly inside the nearest display's workArea
+ * (used after monitor connect/disconnect, DPI scaling changes, and sleep/resume).
+ */
+export function reclampPetWindowToDisplay(petWindow: BrowserWindow | null): [number, number] | null {
+  if (!petWindow || petWindow.isDestroyed()) return null;
+  const bounds = petWindow.getBounds();
+  const display = screen.getDisplayMatching(bounds);
+  const [clampedX, clampedY] = clampPetCoordinates(
+    bounds.x,
+    bounds.y,
+    PET_WINDOW_SIZE,
+    PET_WINDOW_SIZE,
+    display.workArea
+  );
+  if (clampedX !== bounds.x || clampedY !== bounds.y) {
+    petWindow.setBounds({ x: clampedX, y: clampedY, width: PET_WINDOW_SIZE, height: PET_WINDOW_SIZE });
+  }
+  return [clampedX, clampedY];
+}
+
+/**
  * Create and return the pet overlay BrowserWindow.
  */
 export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {

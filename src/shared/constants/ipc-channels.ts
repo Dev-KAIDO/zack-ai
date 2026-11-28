@@ -128,6 +128,15 @@ export const IPC = {
   SYNC_EXPORT_BACKUP: 'sync:exportBackup',
   SYNC_IMPORT_BACKUP: 'sync:importBackup',
 
+  // ── Diagnostics, Crash Reporting & Updates ──
+  DIAGNOSTICS_GET_PROFILE: 'diagnostics:getProfile',
+  DIAGNOSTICS_SET_CRASH_ENABLED: 'diagnostics:setCrashEnabled',
+  DIAGNOSTICS_CLEAR_CRASHES: 'diagnostics:clearCrashes',
+  UPDATER_GET_STATUS: 'updater:getStatus',
+  UPDATER_CHECK: 'updater:check',
+  UPDATER_DOWNLOAD: 'updater:download',
+  UPDATER_INSTALL: 'updater:install',
+
   // ── App Info ──
   APP_GET_VERSION: 'app:getVersion',
   APP_GET_NAME: 'app:getName',

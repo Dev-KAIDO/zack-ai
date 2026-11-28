@@ -6,7 +6,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { ConflictResolutionStrategy, SyncConflict, SyncStatus } from '../../../shared/types';
+import type {
+  ConflictResolutionStrategy,
+  RuntimeProfileSnapshot,
+  SyncConflict,
+  SyncStatus,
+  UpdaterStatus,
+} from '../../../shared/types';
 import {
   applyRemoteSyncRecords,
   collectLocalSyncSnapshots,
@@ -31,6 +37,8 @@ export default function PrivacyAndSyncSettings() {
 
   const [status, setStatus] = useState<SyncStatus | null>(null);
   const [conflicts, setConflicts] = useState<SyncConflict[]>([]);
+  const [profile, setProfile] = useState<RuntimeProfileSnapshot | null>(null);
+  const [updater, setUpdater] = useState<UpdaterStatus | null>(null);
   const [supabaseUrl, setSupabaseUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [syncEnabled, setSyncEnabled] = useState(false);
@@ -42,12 +50,19 @@ export default function PrivacyAndSyncSettings() {
 
   const refreshSyncState = async () => {
     const syncApi = window.electronAPI?.sync;
-    if (!syncApi) return;
-    const [st, confs] = await Promise.all([syncApi.getStatus(), syncApi.listConflicts()]);
-    setStatus(st);
-    setConflicts(confs);
-    setSupabaseUrl(st.supabaseUrl);
-    setSyncEnabled(st.enabled);
+    const diagApi = window.electronAPI?.diagnostics;
+    if (syncApi) {
+      const [st, confs] = await Promise.all([syncApi.getStatus(), syncApi.listConflicts()]);
+      setStatus(st);
+      setConflicts(confs);
+      setSupabaseUrl(st.supabaseUrl);
+      setSyncEnabled(st.enabled);
+    }
+    if (diagApi) {
+      const [prof, upd] = await Promise.all([diagApi.getProfile(), diagApi.getUpdaterStatus()]);
+      setProfile(prof);
+      setUpdater(upd);
+    }
   };
 
   useEffect(() => {
@@ -483,6 +498,125 @@ export default function PrivacyAndSyncSettings() {
           </div>
         </div>
       )}
+
+      {/* 5. Runtime Profiling, Updates & Redacted Crash Reports (§17 Phase 10) */}
+      <div className="api-key-card">
+        <div className="task-card-header">
+          <div>
+            <h4>{t('sync.diagnosticsTitle')}</h4>
+            <p className="api-key-desc">{t('sync.diagnosticsDesc')}</p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy}
+            onClick={() => void refreshSyncState()}
+          >
+            {t('sync.refreshProfileBtn')}
+          </button>
+        </div>
+
+        {profile && (
+          <>
+            <div className="memory-chips">
+              <span className="cap-badge">v{profile.appVersion}</span>
+              <span className="cap-badge">Electron {profile.electronVersion}</span>
+              <span className="cap-badge">
+                {t('sync.startupMetric', { ms: profile.startupMs })}
+              </span>
+              <span className="cap-badge">
+                {t('sync.memoryMetric', { rss: profile.memoryRssMb, heap: profile.heapUsedMb })}
+              </span>
+              <span className="cap-badge">
+                {t('sync.displaysMetric', { count: profile.displays.length })}
+              </span>
+            </div>
+
+            <label className="toggle-row">
+              <span>{t('sync.crashReportingToggle')}</span>
+              <input
+                type="checkbox"
+                checked={profile.crashReportingEnabled}
+                onChange={(e) => {
+                  void window.electronAPI.diagnostics
+                    .setCrashReportingEnabled(e.target.checked)
+                    .then(() => refreshSyncState());
+                }}
+              />
+            </label>
+
+            <div className="api-key-actions">
+              <span className="api-key-desc">
+                {t('sync.crashCountLabel', { count: profile.crashReportCount })}
+              </span>
+              {profile.crashReportCount > 0 && (
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => {
+                    void window.electronAPI.diagnostics
+                      .clearCrashReports()
+                      .then(() => refreshSyncState());
+                  }}
+                >
+                  {t('sync.clearCrashesBtn')}
+                </button>
+              )}
+            </div>
+          </>
+        )}
+
+        {updater && (
+          <div className="skill-approval-box">
+            <div className="task-title-row">
+              <strong>{t('sync.updaterTitle')}</strong>
+              <span className="task-status-badge">{updater.state}</span>
+            </div>
+            <p className="api-key-desc">{updater.message}</p>
+            <div className="api-key-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={busy}
+                onClick={() => {
+                  setBusy(true);
+                  void window.electronAPI.diagnostics
+                    .checkForUpdates()
+                    .then((next) => setUpdater(next))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                {t('sync.checkUpdatesBtn')}
+              </button>
+              {updater.state === 'available' && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void window.electronAPI.diagnostics
+                      .downloadUpdate()
+                      .then((next) => setUpdater(next))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  {t('sync.downloadUpdateBtn')}
+                </button>
+              )}
+              {updater.state === 'downloaded' && (
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => void window.electronAPI.diagnostics.quitAndInstallUpdate()}
+                >
+                  {t('sync.installUpdateBtn')}
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

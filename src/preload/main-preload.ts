@@ -16,6 +16,7 @@ import type {
   ChatMessage,
   ChatRequestOptions,
   ComputerUseAPI,
+  DiagnosticsAPI,
   DocsAPI,
   ElectronAPI,
   KnowledgeAPI,
@@ -224,6 +225,17 @@ const syncAPI: SyncAPI = {
   pickAndParseBackup: () => ipcRenderer.invoke(IPC.SYNC_IMPORT_BACKUP),
 };
 
+const diagnosticsAPI: DiagnosticsAPI = {
+  getProfile: () => ipcRenderer.invoke(IPC.DIAGNOSTICS_GET_PROFILE),
+  setCrashReportingEnabled: (enabled) =>
+    ipcRenderer.invoke(IPC.DIAGNOSTICS_SET_CRASH_ENABLED, enabled),
+  clearCrashReports: () => ipcRenderer.invoke(IPC.DIAGNOSTICS_CLEAR_CRASHES),
+  getUpdaterStatus: () => ipcRenderer.invoke(IPC.UPDATER_GET_STATUS),
+  checkForUpdates: () => ipcRenderer.invoke(IPC.UPDATER_CHECK),
+  downloadUpdate: () => ipcRenderer.invoke(IPC.UPDATER_DOWNLOAD),
+  quitAndInstallUpdate: () => ipcRenderer.invoke(IPC.UPDATER_INSTALL),
+};
+
 const appAPI: AppAPI = {
   getVersion: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_VERSION),
   getName: (): Promise<string> => ipcRenderer.invoke(IPC.APP_GET_NAME),
@@ -241,6 +253,7 @@ const electronAPI: ElectronAPI = {
   skills: skillsAPI,
   knowledge: knowledgeAPI,
   sync: syncAPI,
+  diagnostics: diagnosticsAPI,
   app: appAPI,
 };
 

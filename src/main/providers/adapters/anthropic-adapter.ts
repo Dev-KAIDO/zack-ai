@@ -8,7 +8,7 @@
  */
 
 import log from 'electron-log';
-import type { AIModelInfo, TokenUsage } from '../../../shared/types';
+import type { AIModelInfo } from '../../../shared/types';
 import type { SecureStorage } from '../secure-storage';
 import type { AIProvider, ProviderChatRequest, ProviderChatResponse } from '../types';
 import {

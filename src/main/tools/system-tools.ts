@@ -11,7 +11,7 @@
 import { execFile } from 'child_process';
 import { screen, shell } from 'electron';
 import os from 'os';
-import type { AgentTool, ToolExecutionContext, ToolExecutionResult, ToolPreview } from './types';
+import type { AgentTool, ToolExecutionResult, ToolPreview } from './types';
 
 interface AllowlistedApp {
   id: string;

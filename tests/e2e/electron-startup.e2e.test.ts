@@ -1,0 +1,87 @@
+import { spawn } from 'child_process';
+import fs from 'fs';
+import path from 'path';
+import { describe, expect, it } from 'vitest';
+
+const root = path.resolve(__dirname, '../..');
+const electronExe = path.join(root, 'node_modules/electron/dist/electron.exe');
+const builtMain = path.join(root, 'dist-electron/main/index.js');
+
+const canRunElectronE2E =
+  process.platform === 'win32' && fs.existsSync(electronExe) && fs.existsSync(builtMain);
+
+describe('Electron Production Startup E2E', () => {
+  it.skipIf(!canRunElectronE2E)(
+    'launches built Electron main & pet windows, initializes all IPC subsystems cleanly, and handles shutdown',
+    async () => {
+      const env = { ...process.env };
+      delete env.ELECTRON_RUN_AS_NODE;
+
+      const startMs = Date.now();
+      let combinedOutput = '';
+
+      await new Promise<void>((resolve, reject) => {
+        const proc = spawn(electronExe, [root], {
+          cwd: root,
+          env,
+          stdio: ['ignore', 'pipe', 'pipe'],
+        });
+
+        const requiredMarkers = [
+          'Zack AI fully initialized',
+          'Pet window ready',
+          'Main window ready',
+        ];
+        let settled = false;
+
+        const finish = (err?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timeout);
+          try {
+            proc.kill('SIGTERM');
+          } catch {
+            // ignore already-exited
+          }
+          if (err) reject(err);
+          else resolve();
+        };
+
+        const checkReady = () => {
+          if (requiredMarkers.every((m) => combinedOutput.includes(m))) {
+            finish();
+          }
+        };
+
+        proc.stdout.on('data', (chunk: Buffer) => {
+          combinedOutput += chunk.toString('utf8');
+          checkReady();
+        });
+
+        proc.stderr.on('data', (chunk: Buffer) => {
+          combinedOutput += chunk.toString('utf8');
+          checkReady();
+        });
+
+        proc.on('error', (err) => finish(err));
+
+        const timeout = setTimeout(() => {
+          finish(
+            new Error(
+              `Electron E2E startup timed out after 15s.\nCaptured output:\n${combinedOutput}`
+            )
+          );
+        }, 15_000);
+      });
+
+      const elapsedMs = Date.now() - startMs;
+      expect(elapsedMs).toBeLessThan(15_000);
+      expect(combinedOutput).toContain('AI IPC handlers registered');
+      expect(combinedOutput).toContain('Agent IPC handlers registered');
+      expect(combinedOutput).toContain('Memory, Skills & Knowledge IPC handlers registered');
+      expect(combinedOutput).toContain('Cloud Sync & Backup IPC handlers registered');
+      expect(combinedOutput).toContain('Diagnostics & Updater IPC handlers registered');
+    },
+    20_000
+  );
+});

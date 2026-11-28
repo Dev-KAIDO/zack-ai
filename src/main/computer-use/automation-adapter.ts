@@ -147,7 +147,11 @@ export function validateComputerAction(action: ProposedComputerAction): void {
       if (typeof action.text !== 'string' || !action.text.length || action.text.length > 500) {
         throw new ComputerActionSafetyError('النص المطلوب إدخاله غير صالح أو يتجاوز 500 محرف.');
       }
-      if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(action.text)) {
+      const hasControlChar = Array.from(action.text).some((ch) => {
+        const code = ch.charCodeAt(0);
+        return code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d;
+      });
+      if (hasControlChar) {
         throw new ComputerActionSafetyError('النص يحتوي على محارف تحكم غير مسموح بها.');
       }
       return;

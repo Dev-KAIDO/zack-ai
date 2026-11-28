@@ -7,16 +7,19 @@
  * @module main/index
  */
 
-import { app, BrowserWindow, globalShortcut, ipcMain } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen } from 'electron';
 import log from 'electron-log';
+import path from 'path';
 import { IPC } from '../shared/constants/ipc-channels';
 import { AgentOrchestrator, ProviderAgentPlanner } from './agent/orchestrator';
 import { TaskStore } from './agent/task-store';
 import { ComputerInteractionService } from './computer-use/service';
+import { CrashAndDiagnosticsService } from './diagnostics/crash-reporter';
 import { setupAgentIPC } from './ipc/agent-handlers';
 import { setupAIHandlers } from './ipc/ai-handlers';
 import { setupChatBridgeIPC } from './ipc/chat-handlers';
 import { setupComputerUseIPC } from './ipc/computer-handlers';
+import { setupDiagnosticsIPC } from './ipc/diagnostics-handlers';
 import { setupDocsIPC } from './ipc/docs-handlers';
 import { setupMemorySkillsKnowledgeIPC } from './ipc/memory-skills-handlers';
 import { setupPetIPC } from './ipc/pet-handlers';
@@ -40,12 +43,47 @@ import { CloudSyncService } from './sync/sync-engine';
 import { createDefaultToolRegistry } from './tools/registry';
 import { RollbackJournal } from './tools/rollback-journal';
 import { createTray } from './tray/tray';
+import { AppUpdaterService } from './updater/auto-updater';
 import { VoiceService } from './voice/service';
 import { createMainWindow, setQuitting } from './windows/main-window';
-import { createPetWindow } from './windows/pet-window';
+import { createPetWindow, reclampPetWindowToDisplay } from './windows/pet-window';
 
 log.transports.file.level = 'info';
 log.transports.console.level = 'debug';
+
+const processStartedAt = Date.now();
+const diagnosticsService = new CrashAndDiagnosticsService({
+  crashDir: path.join(app.getPath('userData'), 'crash-reports'),
+  startedAt: processStartedAt,
+});
+
+process.on('uncaughtException', (err) => {
+  log.error('[Main] Uncaught exception:', err);
+  diagnosticsService.recordError('uncaughtException', err);
+});
+
+process.on('unhandledRejection', (reason) => {
+  log.error('[Main] Unhandled rejection:', reason);
+  diagnosticsService.recordError('unhandledRejection', reason);
+});
+
+app.on('render-process-gone', (_event, _webContents, details) => {
+  log.error('[Main] Renderer process gone:', details.reason);
+  diagnosticsService.recordError(
+    'rendererGone',
+    new Error(`Renderer exited: ${details.reason} (code=${details.exitCode})`)
+  );
+});
+
+app.on('child-process-gone', (_event, details) => {
+  if (details.reason !== 'clean-exit') {
+    log.warn('[Main] Child process exited abnormally:', details.type, details.reason);
+    diagnosticsService.recordError(
+      'childGone',
+      new Error(`Child ${details.type} exited: ${details.reason} (code=${details.exitCode})`)
+    );
+  }
+});
 
 let mainWindow: BrowserWindow | null = null;
 let petWindow: BrowserWindow | null = null;
@@ -187,6 +225,11 @@ if (!gotSingleInstanceLock) {
       router: modelRouter,
       permissions,
     });
+    const updaterService = new AppUpdaterService();
+    setupDiagnosticsIPC({
+      diagnostics: diagnosticsService,
+      updater: updaterService,
+    });
 
     ipcMain.handle(IPC.APP_GET_VERSION, (event) => {
       if (!validateSender(event)) return '';
@@ -197,7 +240,31 @@ if (!gotSingleInstanceLock) {
       return app.getName();
     });
 
+    const handleDisplayChange = () => {
+      reclampPetWindowToDisplay(petWindow);
+    };
+    screen.on('display-metrics-changed', handleDisplayChange);
+    screen.on('display-added', handleDisplayChange);
+    screen.on('display-removed', handleDisplayChange);
+
+    powerMonitor.on('suspend', () => {
+      computerService.stopSession();
+      if (petWindow && !petWindow.isDestroyed()) {
+        petWindow.webContents.send(IPC.STATE_CHANGED, 'sleeping');
+      }
+    });
+
+    powerMonitor.on('resume', () => {
+      reclampPetWindowToDisplay(petWindow);
+      if (petWindow && !petWindow.isDestroyed()) {
+        petWindow.webContents.send(IPC.STATE_CHANGED, 'idle');
+      }
+    });
+
     mainWindow.on('closed', () => {
+      screen.removeListener('display-metrics-changed', handleDisplayChange);
+      screen.removeListener('display-added', handleDisplayChange);
+      screen.removeListener('display-removed', handleDisplayChange);
       computerService.stopSession();
       computerService.dispose();
       mainWindow = null;
@@ -217,6 +284,7 @@ if (!gotSingleInstanceLock) {
       }
     });
 
+    diagnosticsService.markAppReady();
     log.info('Zack AI fully initialized');
   });
 

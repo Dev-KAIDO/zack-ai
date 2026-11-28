@@ -1,89 +1,39 @@
-# 🪐 Zack AI — Desktop AI Companion
+# 🪐 Zack AI — Interactive Windows Desktop Companion
 
-> Your interactive AI assistant that lives on your desktop.
+Zack AI is a local-first Windows desktop AI companion built with **Electron**, **React**, **TypeScript**, and **PixiJS**, featuring:
 
-Zack AI is a Windows desktop application featuring an animated AI companion character
-that roams your desktop, assists with tasks, and engages in intelligent conversations
-powered by Google Gemini.
+- **🪐 Solar System Companion Cast:** Animated 2.5D PixiJS desktop overlay (`Zack`, `Sun`, `Moon`, `Earth`, `Mars`) with expressions, lip-sync animation, Normal / Study Focus / Playful / Quiet / Hidden modes, quiet hours, reduced motion, and multi-monitor/sleep bounds recovery.
+- **🧠 Provider-Independent AI & Auto Routing:** Unified `AIProvider` registry supporting Google Gemini, OpenAI / OpenAI-compatible APIs, Anthropic Claude, and optional local Ollama inference — with capability-based routing, manual override, daily budget caps, privacy-aware sensitive routing, and honest offline handling.
+- **🤖 Bounded Agent Runtime & Safe Tools:** Multi-step planner, canonical symlink/traversal path guard (`approvedRoots`), risk-tiered approval previews, reversible rollback journal, and security audit log.
+- **🖥️ Guided Screen Assistance:** Opt-in, time-limited screenshot and window inspection with visible Stop banners, password-field redaction, and verified low/medium risk actions.
+- **🎤 Voice Loop (AR/EN):** Push-to-talk / hold-to-talk microphone transcription, Windows SAPI / browser TTS synthesis, barge-in interruption, and mouth lip-sync.
+- **📚 PDF Study Workspace:** Built-in PDF.js reader with selectable text, page search, Dexie bookmarks & notes, and page-cited AI explanations/quizzes.
+- **🧩 Memory, Modular Skills & Local Knowledge Index:** Selective user-controlled personal memory (secrets blocked automatically), SHA-256 integrity-checked skills isolated in untrusted blocks, and incremental line-cited local folder indexing.
+- **☁️ Optional Cloud Sync & Privacy Center:** Works 100% locally without sign-in; optional Supabase sync with RLS policies, durable offline queue, tombstones, 3-way conflict resolution, secret-free JSON backup/restore, and redacted local crash reporting.
 
-## ✨ Features
+## Quick Start
 
-- **🪐 Interactive Character** — Zack, an animated planet companion that moves freely on your desktop
-- **💬 AI Chat** — Powered by Google Gemini with streaming responses
-- **🎤 Voice Support** — Talk to Zack and hear responses (TTS/STT)
-- **📁 File Analysis** — Drag & drop PDFs, images, and documents for analysis
-- **🤖 Agent Mode** — File management, web search, code execution, reminders
-- **☁️ Cloud Sync** — Sync conversations across devices via Supabase
-- **🌍 Multi-Language** — Arabic (RTL), English, Spanish
-- **🎨 Space Theme** — Beautiful dark space-themed UI with glassmorphism
-
-## 🚀 Getting Started
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) 20+
-- [Git](https://git-scm.com/)
-
-### Installation
 ```bash
-# Clone the repository
-git clone https://github.com/Dev-KAIDO/zack-ai.git
-cd zack-ai
-
-# Install dependencies
 npm install
-
-# Create environment file
-cp .env.example .env
-# Edit .env and add your Gemini API key
-
-# Start development
 npm run dev
 ```
 
-### Build
+## Verification & Build Scripts
+
 ```bash
-# Build for production
-npm run build
-
-# Package as Windows installer
-npm run package
+npm run lint         # ESLint v9 check across src/
+npm run typecheck    # Strict TypeScript check (tsc --noEmit)
+npm run test         # Vitest unit, integration, security & E2E smoke tests
+npm run build        # Production Electron + Vite build (dist/ & dist-electron/)
+npm run package:dir  # Unpacked Windows build (release/win-unpacked/)
+npm run package      # Windows NSIS installer (release/)
 ```
 
-## 🏗️ Architecture
+## Documentation
+- [Security, Privacy & Recovery Guide](docs/security/security-and-privacy.md)
+- [Architecture Decision Records](docs/decisions/001-architecture.md)
+- [Provider Abstraction](docs/decisions/002-provider-abstraction.md)
+- [Local Persistence](docs/decisions/003-local-persistence.md)
 
-```
-Electron App
-├── Main Process      → Window management, IPC, Agent engine, System tray
-├── Main Window       → React UI (Chat, Settings, Auth)
-├── Pet Overlay       → PixiJS character (Transparent, Always-on-top)
-└── Cloud             → Supabase (Auth, Database, Storage, Realtime)
-```
-
-## 📁 Project Structure
-
-```
-src/
-├── main/          # Electron main process
-├── preload/       # Secure IPC bridges
-├── renderer/      # React UI (main window)
-├── pet/           # PixiJS character (pet overlay)
-└── shared/        # Shared types and utilities
-```
-
-## 🛠️ Tech Stack
-
-| Technology | Purpose |
-|-----------|---------|
-| Electron | Desktop framework |
-| React 19 | UI framework |
-| PixiJS v8 | Character animation |
-| Gemini API | AI engine |
-| Supabase | Backend (Auth + DB + Storage) |
-| TypeScript | Type safety |
-| Vite | Build tool |
-| Tailwind CSS | Styling |
-
-## 📝 License
-
-MIT License — see [LICENSE](LICENSE) for details.
-
+## License
+MIT

@@ -543,7 +543,11 @@ export class AgentOrchestrator {
           steps: task.steps.map((s, idx) => (idx === i ? step : s)),
         });
 
-        let result = await this.executeWithBoundedRetry(tool.execute.bind(tool), step.args ?? {}, ctx);
+        const result = await this.executeWithBoundedRetry(
+          tool.execute.bind(tool),
+          step.args ?? {},
+          ctx
+        );
 
         // Verify outcome
         step = { ...step, status: 'verifying' };

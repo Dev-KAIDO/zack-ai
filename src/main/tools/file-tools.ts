@@ -9,7 +9,7 @@ import fs from 'fs';
 import path from 'path';
 import { PathSecurityError, resolveSafeApprovedPath } from '../security/path-guard';
 import { MAX_BACKUP_BYTES } from './rollback-journal';
-import type { AgentTool, ToolExecutionContext, ToolExecutionResult, ToolPreview } from './types';
+import type { AgentTool, ToolExecutionResult, ToolPreview } from './types';
 
 const MAX_READ_BYTES = 256 * 1024;
 const MAX_SEARCH_RESULTS = 50;

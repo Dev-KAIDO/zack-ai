@@ -453,6 +453,20 @@ const ar = {
     keepRemoteBtn: 'اعتماد السحابي',
     preserveBothBtn: 'حفظ النسختين معاً',
     actionError: 'تعذر إتمام العملية.',
+    diagnosticsTitle: '🛠️ الأداء والتحديثات وتقارير الأعطال المنقّحة',
+    diagnosticsDesc:
+      'إحصائيات التشغيل المحلية وتقارير الأعطال الخالية من المفاتيح السرية (لا تُرسل تلقائياً أبداً).',
+    refreshProfileBtn: 'تحديث القياسات',
+    startupMetric: 'زمن الإقلاع: {{ms}} ms',
+    memoryMetric: 'الذاكرة: {{rss}} MB RSS ({{heap}} MB Heap)',
+    displaysMetric: 'الشاشات: {{count}}',
+    crashReportingToggle: 'تسجيل تقارير الأعطال محلياً مع تنقيح تلقائي للمفاتيح وكلمات المرور',
+    crashCountLabel: 'تقارير الأعطال المحفوظة محلياً: {{count}}',
+    clearCrashesBtn: 'مسح التقارير',
+    updaterTitle: 'التحديثات الآمنة (يدوية بموافقتك)',
+    checkUpdatesBtn: 'فحص التحديثات',
+    downloadUpdateBtn: 'تنزيل التحديث',
+    installUpdateBtn: 'إعادة التشغيل والتثبيت',
   },
 } as const;
 

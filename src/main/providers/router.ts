@@ -428,7 +428,7 @@ export class ModelRouter {
 
     // Deduplicate per provider fallback list, respecting fallback and sensitivity rules (§6.5)
     const primary = ordered[0];
-    let chain: CandidateEntry[] = [primary];
+    const chain: CandidateEntry[] = [primary];
     if (policy.allowFallback) {
       const seenProviders = new Set([primary.provider.id]);
       for (const candidate of ordered.slice(1)) {

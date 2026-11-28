@@ -453,6 +453,20 @@ const en = {
     keepRemoteBtn: 'Use Remote',
     preserveBothBtn: 'Keep Both Copies',
     actionError: 'Operation failed.',
+    diagnosticsTitle: '🛠️ Runtime Health, Updates & Redacted Crash Reports',
+    diagnosticsDesc:
+      'Local performance telemetry and secret-scrubbed crash dumps (never uploaded automatically).',
+    refreshProfileBtn: 'Refresh Metrics',
+    startupMetric: 'Startup: {{ms}} ms',
+    memoryMetric: 'Memory: {{rss}} MB RSS ({{heap}} MB Heap)',
+    displaysMetric: 'Displays: {{count}}',
+    crashReportingToggle: 'Save local crash dumps with automatic API-key & password redaction',
+    crashCountLabel: 'Locally saved redacted crash reports: {{count}}',
+    clearCrashesBtn: 'Clear Reports',
+    updaterTitle: 'Safe Updates (Explicit User Control)',
+    checkUpdatesBtn: 'Check for Updates',
+    downloadUpdateBtn: 'Download Update',
+    installUpdateBtn: 'Restart & Install',
   },
 };
 

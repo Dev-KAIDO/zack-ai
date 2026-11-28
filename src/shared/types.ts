@@ -666,6 +666,57 @@ export interface SyncAPI {
 }
 
 // ══════════════════════════════════════════════════
+// ── Diagnostics, Crash Reports & Auto-Updater Types ──
+// ══════════════════════════════════════════════════
+
+export interface CrashReportSummary {
+  id: string;
+  timestamp: number;
+  source: 'uncaughtException' | 'unhandledRejection' | 'rendererGone' | 'childGone';
+  message: string;
+  stack: string;
+  memoryRssMb: number;
+  uptimeSec: number;
+}
+
+export interface RuntimeProfileSnapshot {
+  appVersion: string;
+  isPackaged: boolean;
+  electronVersion: string;
+  nodeVersion: string;
+  platform: string;
+  startupMs: number;
+  uptimeSec: number;
+  memoryRssMb: number;
+  heapUsedMb: number;
+  cpuUserMs: number;
+  cpuSystemMs: number;
+  displays: Array<{ width: number; height: number; scaleFactor: number; isPrimary: boolean }>;
+  crashReportingEnabled: boolean;
+  crashReportCount: number;
+  recentCrashReports: CrashReportSummary[];
+}
+
+export interface UpdaterStatus {
+  currentVersion: string;
+  isPackaged: boolean;
+  state: 'idle' | 'dev_unpacked' | 'checking' | 'available' | 'up_to_date' | 'downloaded' | 'error';
+  availableVersion?: string;
+  lastCheckedAt?: number;
+  message: string;
+}
+
+export interface DiagnosticsAPI {
+  getProfile: () => Promise<RuntimeProfileSnapshot>;
+  setCrashReportingEnabled: (enabled: boolean) => Promise<boolean>;
+  clearCrashReports: () => Promise<void>;
+  getUpdaterStatus: () => Promise<UpdaterStatus>;
+  checkForUpdates: () => Promise<UpdaterStatus>;
+  downloadUpdate: () => Promise<UpdaterStatus>;
+  quitAndInstallUpdate: () => Promise<void>;
+}
+
+// ══════════════════════════════════════════════════
 // ── App API ──
 // ══════════════════════════════════════════════════
 
@@ -690,6 +741,7 @@ export interface ElectronAPI {
   skills: SkillsAPI;
   knowledge: KnowledgeAPI;
   sync: SyncAPI;
+  diagnostics: DiagnosticsAPI;
   app: AppAPI;
 }
 
