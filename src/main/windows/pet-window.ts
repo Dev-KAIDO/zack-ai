@@ -1,8 +1,8 @@
 /**
  * Pet Overlay Window — Transparent, always-on-top PixiJS character.
  *
- * The pet floats above other windows, is click-through by default,
- * and starts in the bottom-right corner of the primary work area.
+ * Restores persisted screen coordinates clamped to available display bounds
+ * and respects initial visibility preferences.
  *
  * @module main/windows/pet-window
  */
@@ -10,26 +10,48 @@
 import { app, BrowserWindow, screen } from 'electron';
 import { join } from 'path';
 import log from 'electron-log';
+import type { PetSettings } from '../../shared/types';
 import { hardenWindowNavigation } from '../ipc/validator';
+import { clampPetCoordinates } from '../ipc/pet-handlers';
 
 export const PET_WINDOW_SIZE = 240;
 
 /**
+ * Compute default bottom-right coordinates on the primary display work area.
+ */
+export function getDefaultPetPosition(): [number, number] {
+  const { workArea } = screen.getPrimaryDisplay();
+  return [
+    workArea.x + workArea.width - PET_WINDOW_SIZE - 24,
+    workArea.y + workArea.height - PET_WINDOW_SIZE - 24,
+  ];
+}
+
+/**
  * Create and return the pet overlay BrowserWindow.
  */
-export function createPetWindow(): BrowserWindow {
+export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   const isDev = !app.isPackaged;
   const preloadPath = join(__dirname, '../preload/pet-preload.js');
-  const { workArea } = screen.getPrimaryDisplay();
 
-  const startX = workArea.x + workArea.width - PET_WINDOW_SIZE - 24;
-  const startY = workArea.y + workArea.height - PET_WINDOW_SIZE - 24;
+  let [startX, startY] = getDefaultPetPosition();
+  if (initialSettings?.position) {
+    const display = screen.getDisplayNearestPoint(initialSettings.position);
+    [startX, startY] = clampPetCoordinates(
+      initialSettings.position.x,
+      initialSettings.position.y,
+      PET_WINDOW_SIZE,
+      PET_WINDOW_SIZE,
+      display.workArea
+    );
+  }
 
   const win = new BrowserWindow({
     width: PET_WINDOW_SIZE,
     height: PET_WINDOW_SIZE,
     x: startX,
     y: startY,
+    show: initialSettings ? initialSettings.visible : true,
     transparent: true,
     frame: false,
     hasShadow: false,
@@ -51,12 +73,10 @@ export function createPetWindow(): BrowserWindow {
   win.setIgnoreMouseEvents(true, { forward: true });
   win.setVisibleOnAllWorkspaces(true);
 
-  // ── Load pet renderer ──
+  // ── Load pet renderer (dev server when ELECTRON_RENDERER_URL is set, otherwise built dist/) ──
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (isDev && devUrl) {
     void win.loadURL(`${devUrl}/pet/index.html`);
-  } else if (isDev) {
-    void win.loadURL('http://localhost:5173/pet/index.html');
   } else {
     void win.loadFile(join(__dirname, '../../dist/pet/index.html'));
   }

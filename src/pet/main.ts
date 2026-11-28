@@ -1,18 +1,26 @@
 /**
- * Zack Pet — PixiJS Entry Point
+ * Zack Pet — PixiJS Runtime Entry Point
  *
- * Renders the animated Zack companion on a transparent desktop overlay.
- * Supports smooth screen-coordinate dragging, all core CharacterStates,
- * speech bubbles, and reduced-motion accessibility.
+ * Drives the layered 2.5D Zack character rig on a transparent overlay window,
+ * handling click-vs-drag interaction, companion settings, reduced-motion,
+ * and ticker pausing when hidden for zero idle overhead.
  */
 
 import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import type { CharacterState } from '../shared/types';
+import type { CharacterState, PetSettings } from '../shared/types';
+import { createZackRig, updateZackRig } from './characters/zack-rig';
 
-const EYE_BASE_Y = -10;
-const MOUTH_BASE_Y = 12;
+const DRAG_THRESHOLD_PX = 5;
 
 let currentState: CharacterState = 'idle';
+let petSettings: PetSettings = {
+  visible: true,
+  mode: 'normal',
+  muted: false,
+  reducedMotion: false,
+};
+
+let isPointerDown = false;
 let isDragging = false;
 let dragStartWin = { x: 0, y: 0 };
 let dragStartScreen = { x: 0, y: 0 };
@@ -36,65 +44,24 @@ async function init(): Promise<void> {
   container.appendChild(app.canvas);
 
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let prefersReducedMotion = reducedMotionQuery.matches;
+  let osReducedMotion = reducedMotionQuery.matches;
   reducedMotionQuery.addEventListener('change', (e) => {
-    prefersReducedMotion = e.matches;
+    osReducedMotion = e.matches;
   });
+
+  const rig = createZackRig();
+  app.stage.addChild(rig.root);
 
   const getBaseCenter = () => ({
     x: app.screen.width / 2,
-    y: app.screen.height / 2 + 16,
+    y: app.screen.height / 2 + 18,
   });
-
-  // ── Character Container ──
-  const character = new Container();
-  const initialCenter = getBaseCenter();
-  character.x = initialCenter.x;
-  character.y = initialCenter.y;
-  app.stage.addChild(character);
-
-  // ── Planet Body ──
-  const body = new Graphics();
-  drawBody(body);
-  character.addChild(body);
-
-  // ── Ring ──
-  const ring = new Graphics();
-  drawRing(ring);
-  ring.y = 5;
-  character.addChild(ring);
-
-  // ── Eyes ──
-  const leftEye = new Graphics();
-  const rightEye = new Graphics();
-  drawEye(leftEye, -18, EYE_BASE_Y);
-  drawEye(rightEye, 18, EYE_BASE_Y);
-  character.addChild(leftEye);
-  character.addChild(rightEye);
-
-  // ── Cheeks ──
-  const leftCheek = new Graphics();
-  const rightCheek = new Graphics();
-  drawCheek(leftCheek, -30, 5);
-  drawCheek(rightCheek, 30, 5);
-  character.addChild(leftCheek);
-  character.addChild(rightCheek);
-
-  // ── Mouth ──
-  const mouth = new Graphics();
-  drawMouth(mouth, 0, MOUTH_BASE_Y);
-  character.addChild(mouth);
-
-  // ── Orbiting Moon ──
-  const moon = new Graphics();
-  moon.circle(0, 0, 6).fill({ color: 0xfff8dc });
-  character.addChild(moon);
 
   // ── Speech Bubble ──
   const bubbleContainer = new Container();
   bubbleContainer.visible = false;
-  bubbleContainer.y = -72;
-  character.addChild(bubbleContainer);
+  bubbleContainer.y = -70;
+  rig.root.addChild(bubbleContainer);
 
   const bubbleBg = new Graphics();
   bubbleContainer.addChild(bubbleBg);
@@ -113,27 +80,47 @@ async function init(): Promise<void> {
   bubbleText.anchor.set(0.5, 0.5);
   bubbleContainer.addChild(bubbleText);
 
-  // ── Mouse Interaction & Smooth Screen-Coordinate Dragging ──
-  character.eventMode = 'static';
-  character.cursor = 'grab';
-  character.hitArea = {
-    contains: (x: number, y: number) => Math.sqrt(x * x + y * y) < 55,
+  const syncTickerState = () => {
+    const shouldRun = petSettings.visible && petSettings.mode !== 'hidden';
+    if (shouldRun) {
+      if (!app.ticker.started) app.ticker.start();
+    } else {
+      if (app.ticker.started) app.ticker.stop();
+      bubbleContainer.visible = false;
+    }
   };
 
-  character.on('pointerover', () => {
+  // Load initial companion settings
+  try {
+    const initial = await window.petAPI?.getSettings();
+    if (initial) {
+      petSettings = initial;
+      syncTickerState();
+    }
+  } catch {
+    // Keep defaults if settings fetch fails
+  }
+
+  // ── Mouse Interaction (Click to focus chat, Drag >= 5px to reposition) ──
+  rig.root.eventMode = 'static';
+  rig.root.cursor = 'grab';
+  rig.root.hitArea = {
+    contains: (x: number, y: number) => Math.sqrt(x * x + y * y) < 58,
+  };
+
+  rig.root.on('pointerover', () => {
     window.petAPI?.setIgnoreMouseEvents(false);
   });
 
-  character.on('pointerout', () => {
-    if (!isDragging) {
+  rig.root.on('pointerout', () => {
+    if (!isPointerDown) {
       window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
     }
   });
 
-  character.on('pointerdown', async (e) => {
-    isDragging = true;
-    currentState = 'dragging';
-    character.cursor = 'grabbing';
+  rig.root.on('pointerdown', async (e) => {
+    isPointerDown = true;
+    isDragging = false;
 
     const nativeEvent = e.nativeEvent as PointerEvent | undefined;
     dragStartScreen = {
@@ -148,24 +135,46 @@ async function init(): Promise<void> {
   });
 
   window.addEventListener('pointermove', (e: PointerEvent) => {
-    if (!isDragging) return;
+    if (!isPointerDown) return;
     const dx = e.screenX - dragStartScreen.x;
     const dy = e.screenY - dragStartScreen.y;
-    window.petAPI?.setPosition(dragStartWin.x + dx, dragStartWin.y + dy);
+
+    if (!isDragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+      isDragging = true;
+      currentState = 'dragging';
+      rig.root.cursor = 'grabbing';
+    }
+
+    if (isDragging) {
+      window.petAPI?.setPosition(dragStartWin.x + dx, dragStartWin.y + dy);
+    }
   });
 
-  const endDrag = () => {
-    if (!isDragging) return;
+  const endPointer = () => {
+    if (!isPointerDown) return;
+    const wasClick = !isDragging;
+    isPointerDown = false;
     isDragging = false;
-    currentState = 'idle';
-    character.cursor = 'grab';
+    rig.root.cursor = 'grab';
+    if (currentState === 'dragging') {
+      currentState = 'idle';
+    }
     window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+
+    if (wasClick) {
+      window.petAPI?.focusMainWindow();
+    }
   };
 
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
 
-  // ── Listen for state/mood/bubble updates from chat ──
+  // ── IPC Listeners ──
+  const unsubSettings = window.petAPI?.onSettingsChanged((next) => {
+    petSettings = next;
+    syncTickerState();
+  });
+
   const unsubState = window.petAPI?.onStateChanged((state: string) => {
     if (moodTimeout) {
       clearTimeout(moodTimeout);
@@ -184,6 +193,10 @@ async function init(): Promise<void> {
   });
 
   const unsubBubble = window.petAPI?.onBubbleText((text: string) => {
+    if (petSettings.muted || petSettings.mode === 'quiet' || petSettings.mode === 'focus') {
+      return;
+    }
+
     bubbleText.text = text;
     bubbleBg.clear();
     const paddingX = 12;
@@ -205,131 +218,28 @@ async function init(): Promise<void> {
   });
 
   window.addEventListener('beforeunload', () => {
+    unsubSettings?.();
     unsubState?.();
     unsubMood?.();
     unsubBubble?.();
   });
 
-  // ── Animation Loop ──
+  // ── Animation Ticker ──
   app.ticker.add((ticker) => {
-    const motionFactor = prefersReducedMotion ? 0.2 : 1;
     time += ticker.deltaTime * 0.02;
-
     const base = getBaseCenter();
-    character.x = base.x;
+    const effectiveState: CharacterState =
+      petSettings.mode === 'quiet' && currentState === 'idle' ? 'sleeping' : currentState;
 
-    // Reset per-frame animated offsets cleanly
-    let targetY = base.y;
-    let targetRotation = 0;
-    let targetScaleX = 1;
-    let targetScaleY = 1;
-    let eyeY = EYE_BASE_Y;
-    let mouthScaleY = 1;
-    let mouthScaleX = 1;
-
-    switch (currentState) {
-      case 'idle':
-      case 'listening':
-        targetY = base.y + Math.sin(time * 2) * 5 * motionFactor;
-        break;
-
-      case 'thinking':
-        targetY = base.y + Math.sin(time * 4) * 3 * motionFactor;
-        eyeY = EYE_BASE_Y - 4;
-        break;
-
-      case 'talking':
-        targetY = base.y + Math.sin(time * 3) * 3 * motionFactor;
-        mouthScaleY = 0.6 + Math.abs(Math.sin(time * 12)) * 1.4;
-        mouthScaleX = 0.9 + Math.cos(time * 12) * 0.12;
-        break;
-
-      case 'happy':
-      case 'excited':
-        targetY = base.y + Math.abs(Math.sin(time * 6)) * -14 * motionFactor;
-        targetScaleX = 1 + Math.sin(time * 8) * 0.05 * motionFactor;
-        targetScaleY = 1 + Math.cos(time * 8) * 0.05 * motionFactor;
-        break;
-
-      case 'curious':
-        targetY = base.y + Math.sin(time * 2.5) * 4 * motionFactor;
-        targetRotation = 0.14 * motionFactor;
-        eyeY = EYE_BASE_Y - 2;
-        break;
-
-      case 'sad':
-        targetY = base.y + 8;
-        targetRotation = Math.sin(time) * 0.02 * motionFactor;
-        break;
-
-      case 'sleeping':
-        targetY = base.y + Math.sin(time * 1.2) * 2 * motionFactor;
-        break;
-
-      case 'dragging':
-        targetScaleX = 1.08;
-        targetScaleY = 0.92;
-        break;
-    }
-
-    character.y = targetY;
-    character.rotation = targetRotation;
-    character.scale.set(targetScaleX, targetScaleY);
-    leftEye.y = eyeY;
-    rightEye.y = eyeY;
-    mouth.scale.set(mouthScaleX, mouthScaleY);
-
-    // Ring & moon orbit
-    ring.rotation = prefersReducedMotion ? 0 : time * 0.5;
-    const moonRadius = 60;
-    const moonSpeed = currentState === 'excited' ? 3 : 1;
-    moon.x = Math.cos(time * moonSpeed) * moonRadius;
-    moon.y = Math.sin(time * moonSpeed) * (moonRadius * 0.3) - 10;
-
-    // Blinking (every ~5s) or eyes closed while sleeping
-    const blinkCycle = time % 5;
-    if (currentState === 'sleeping' || (blinkCycle > 4.8 && blinkCycle < 4.95)) {
-      leftEye.scale.y = 0.1;
-      rightEye.scale.y = 0.1;
-    } else if (currentState === 'curious') {
-      leftEye.scale.y = 1.15;
-      rightEye.scale.y = 1.15;
-    } else {
-      leftEye.scale.y = 1;
-      rightEye.scale.y = 1;
-    }
+    updateZackRig(rig, {
+      baseX: base.x,
+      baseY: base.y,
+      state: effectiveState,
+      mode: petSettings.mode,
+      time,
+      reducedMotion: osReducedMotion || petSettings.reducedMotion,
+    });
   });
-}
-
-function drawBody(g: Graphics): void {
-  g.circle(0, 0, 45).fill({ color: 0x6bb5ff });
-  g.circle(-5, -5, 40).fill({ color: 0x88ccff });
-  g.circle(-10, -10, 25).fill({ color: 0xfff8dc, alpha: 0.15 });
-}
-
-function drawRing(g: Graphics): void {
-  g.ellipse(0, 0, 65, 12).stroke({ color: 0xffd700, width: 4, alpha: 0.7 });
-  g.ellipse(0, 0, 58, 10).stroke({ color: 0xffed88, width: 2, alpha: 0.4 });
-}
-
-function drawEye(g: Graphics, x: number, y: number): void {
-  g.x = x;
-  g.y = y;
-  g.circle(0, 0, 8).fill({ color: 0xffffff });
-  g.circle(0, 0, 5).fill({ color: 0x1a1a2e });
-  g.circle(2, -2, 2).fill({ color: 0xffffff });
-}
-
-function drawCheek(g: Graphics, x: number, y: number): void {
-  g.x = x;
-  g.y = y;
-  g.circle(0, 0, 8).fill({ color: 0xff9999, alpha: 0.4 });
-}
-
-function drawMouth(g: Graphics, x: number, y: number): void {
-  g.x = x;
-  g.y = y;
-  g.arc(0, 0, 10, 0.1, Math.PI - 0.1).stroke({ color: 0x333355, width: 2 });
 }
 
 init().catch(console.error);

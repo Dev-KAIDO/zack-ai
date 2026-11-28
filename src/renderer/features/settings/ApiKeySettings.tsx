@@ -1,22 +1,16 @@
 /**
  * API Key & Model Settings — Manage AI provider credentials and select models.
  *
- * Keys are sent once to the Main Process via IPC and stored encrypted via
- * Electron `safeStorage`. Keys are never returned to the renderer.
- *
  * @module renderer/features/settings/ApiKeySettings
  */
 
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import type { AIModelInfo } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
 
-function formatContextWindow(tokens: number): string {
-  if (tokens >= 1_000_000) return `${Math.round(tokens / 1_000_000)}M سياق`;
-  return `${Math.round(tokens / 1_000)}K سياق`;
-}
-
 export default function ApiKeySettings() {
+  const { t } = useTranslation();
   const {
     providers,
     selectedProviderId,
@@ -34,13 +28,20 @@ export default function ApiKeySettings() {
     message: string;
   } | null>(null);
 
+  const formatContextWindow = (tokens: number): string => {
+    if (tokens >= 1_000_000) {
+      return t('apiKeys.contextM', { count: Math.round(tokens / 1_000_000) });
+    }
+    return t('apiKeys.contextK', { count: Math.round(tokens / 1_000) });
+  };
+
   const handleSaveKey = async (providerId: string) => {
     const rawKey = (keyInputs[providerId] ?? '').trim();
     if (!rawKey) {
       setFeedback({
         providerId,
         type: 'error',
-        message: 'الرجاء إدخال مفتاح API أولاً.',
+        message: t('apiKeys.enterKeyFirst'),
       });
       return;
     }
@@ -56,20 +57,20 @@ export default function ApiKeySettings() {
         setFeedback({
           providerId,
           type: 'success',
-          message: 'تم التحقق من المفتاح وحفظه بتشفير النظام بنجاح ✅',
+          message: t('apiKeys.saveSuccess'),
         });
       } else {
         setFeedback({
           providerId,
           type: 'error',
-          message: 'المفتاح غير صالح أو مرفوض من المزود. تأكد منه وحاول مرة أخرى.',
+          message: t('apiKeys.saveRejected'),
         });
       }
     } catch (err) {
       setFeedback({
         providerId,
         type: 'error',
-        message: err instanceof Error ? err.message : 'تعذر التحقق من المفتاح.',
+        message: err instanceof Error ? err.message : t('apiKeys.verifyFailed'),
       });
     } finally {
       setBusyProvider(null);
@@ -85,7 +86,7 @@ export default function ApiKeySettings() {
       setFeedback({
         providerId,
         type: 'success',
-        message: 'تم حذف المفتاح من الجهاز.',
+        message: t('apiKeys.removedSuccess'),
       });
     } finally {
       setBusyProvider(null);
@@ -95,11 +96,8 @@ export default function ApiKeySettings() {
   return (
     <div className="api-key-settings">
       <div className="settings-section-intro">
-        <h3>مزودو الذكاء الاصطناعي والنماذج</h3>
-        <p>
-          تُحفظ مفاتيح API محلياً داخل العملية الرئيسية فقط باستخدام تشفير نظام التشغيل (safeStorage)،
-          ولا تصل أبداً إلى واجهة العرض أو السجلات.
-        </p>
+        <h3>{t('apiKeys.introTitle')}</h3>
+        <p>{t('apiKeys.introDesc')}</p>
       </div>
 
       {providers.map((provider) => {
@@ -119,7 +117,7 @@ export default function ApiKeySettings() {
                       provider.isConfigured ? 'api-key-status-ok' : 'api-key-status-missing'
                     }`}
                   >
-                    {provider.isConfigured ? 'مفعّل ✅' : 'غير مُعد ❌'}
+                    {provider.isConfigured ? t('apiKeys.configured') : t('apiKeys.notConfigured')}
                   </span>
                 </div>
                 <p className="api-key-desc">{provider.description}</p>
@@ -130,7 +128,7 @@ export default function ApiKeySettings() {
                 rel="noreferrer"
                 className="api-key-link"
               >
-                الحصول على مفتاح ↗
+                {t('apiKeys.getKeyLink')}
               </a>
             </div>
 
@@ -143,9 +141,7 @@ export default function ApiKeySettings() {
                   setKeyInputs((prev) => ({ ...prev, [provider.id]: e.target.value }))
                 }
                 placeholder={
-                  provider.isConfigured
-                    ? 'أدخل مفتاحاً جديداً لاستبدال المفتاح المحفوظ...'
-                    : 'أدخل مفتاح Gemini API (يبدأ بـ AIza...)'
+                  provider.isConfigured ? t('apiKeys.placeholderReplace') : t('apiKeys.placeholderNew')
                 }
                 dir="ltr"
                 disabled={isBusy}
@@ -157,7 +153,7 @@ export default function ApiKeySettings() {
                   setShowKey((prev) => ({ ...prev, [provider.id]: !prev[provider.id] }))
                 }
               >
-                {isVisible ? 'إخفاء' : 'إظهار'}
+                {isVisible ? t('apiKeys.hide') : t('apiKeys.show')}
               </button>
             </div>
 
@@ -165,20 +161,20 @@ export default function ApiKeySettings() {
               <button
                 type="button"
                 className="btn-primary"
-                onClick={() => handleSaveKey(provider.id)}
+                onClick={() => void handleSaveKey(provider.id)}
                 disabled={isBusy || !inputVal.trim()}
               >
-                {isBusy ? 'جاري التحقق...' : 'حفظ والتحقق'}
+                {isBusy ? t('apiKeys.verifying') : t('apiKeys.saveAndVerify')}
               </button>
 
               {provider.isConfigured && (
                 <button
                   type="button"
                   className="btn-danger"
-                  onClick={() => handleRemoveKey(provider.id)}
+                  onClick={() => void handleRemoveKey(provider.id)}
                   disabled={isBusy}
                 >
-                  حذف المفتاح
+                  {t('apiKeys.removeKey')}
                 </button>
               )}
             </div>
@@ -195,9 +191,8 @@ export default function ApiKeySettings() {
               </div>
             )}
 
-            {/* Model selection & capability metadata */}
             <div className="model-catalog-section">
-              <h5>النموذج النشط والقدرات المتاحة:</h5>
+              <h5>{t('apiKeys.activeModelTitle')}</h5>
               <div className="model-list">
                 {provider.models.map((model: AIModelInfo) => {
                   const isSelected =

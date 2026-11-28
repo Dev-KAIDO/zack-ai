@@ -16,13 +16,27 @@ export interface WindowAPI {
 }
 
 // ══════════════════════════════════════════════════
-// ── Chat ↔ Pet API ──
+// ── Companion / Pet Control Types & Bridge ──
 // ══════════════════════════════════════════════════
+
+export type InteractionMode = 'normal' | 'focus' | 'playful' | 'quiet' | 'hidden';
+
+export interface PetSettings {
+  visible: boolean;
+  mode: InteractionMode;
+  muted: boolean;
+  reducedMotion: boolean;
+  position?: { x: number; y: number };
+}
 
 export interface ChatBridgeAPI {
   updateMood: (mood: string) => void;
   updateState: (state: string) => void;
   showBubble: (text: string) => void;
+  getPetSettings: () => Promise<PetSettings>;
+  updatePetSettings: (patch: Partial<PetSettings>) => Promise<PetSettings>;
+  resetPetPosition: () => Promise<[number, number]>;
+  onPetSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
 }
 
 // ══════════════════════════════════════════════════
@@ -85,6 +99,9 @@ export interface PetAPI {
   setPosition: (x: number, y: number) => void;
   getPosition: () => Promise<[number, number]>;
   getScreenSize: () => Promise<{ width: number; height: number }>;
+  focusMainWindow: () => void;
+  getSettings: () => Promise<PetSettings>;
+  onSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
   onMoodChanged: (callback: (mood: string) => void) => () => void;
   onStateChanged: (callback: (state: string) => void) => () => void;
   onBubbleText: (callback: (text: string) => void) => () => void;

@@ -5,17 +5,21 @@
  */
 
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import ApiKeySettings from './ApiKeySettings';
+import CompanionSettings from './CompanionSettings';
 
-type SettingsTab = 'api' | 'privacy' | 'appearance';
+type SettingsTab = 'api' | 'companion' | 'privacy';
 
 export default function SettingsView() {
+  const { t } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>('api');
+  const privacyPoints = t('settings.privacyPoints', { returnObjects: true }) as string[];
 
   return (
     <div className="settings-view">
       <div className="settings-header">
-        <h2>⚙️ الإعدادات</h2>
+        <h2>{t('settings.title')}</h2>
       </div>
 
       <div className="settings-tabs">
@@ -24,46 +28,34 @@ export default function SettingsView() {
           className={`settings-tab ${activeTab === 'api' ? 'settings-tab-active' : ''}`}
           onClick={() => setActiveTab('api')}
         >
-          🔑 مفاتيح API والنماذج
+          {t('settings.tabs.api')}
+        </button>
+        <button
+          type="button"
+          className={`settings-tab ${activeTab === 'companion' ? 'settings-tab-active' : ''}`}
+          onClick={() => setActiveTab('companion')}
+        >
+          {t('settings.tabs.companion')}
         </button>
         <button
           type="button"
           className={`settings-tab ${activeTab === 'privacy' ? 'settings-tab-active' : ''}`}
           onClick={() => setActiveTab('privacy')}
         >
-          🔒 الخصوصية والأمان
-        </button>
-        <button
-          type="button"
-          className={`settings-tab ${activeTab === 'appearance' ? 'settings-tab-active' : ''}`}
-          onClick={() => setActiveTab('appearance')}
-        >
-          🪐 الشخصية والمظهر
+          {t('settings.tabs.privacy')}
         </button>
       </div>
 
       <div className="settings-content">
         {activeTab === 'api' && <ApiKeySettings />}
-
+        {activeTab === 'companion' && <CompanionSettings />}
         {activeTab === 'privacy' && (
           <div className="settings-info-card">
-            <h3>🔒 حدود الخصوصية والأمان الحالية</h3>
+            <h3>{t('settings.privacyTitle')}</h3>
             <ul>
-              <li>تُشفّر مفاتيح API عبر Windows DPAPI (`safeStorage`) ولا تغادر العملية الرئيسية.</li>
-              <li>تُحفظ المحادثات محلياً على جهازك فقط عبر IndexedDB / Dexie بدون مزامنة سحابية تلقائية.</li>
-              <li>مراقبة الشاشة والمايكروفون والتحكم بالكمبيوتر معطّلة افتراضياً ولم تُفعّل في هذه المرحلة بعد.</li>
+              {Array.isArray(privacyPoints) &&
+                privacyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
             </ul>
-          </div>
-        )}
-
-        {activeTab === 'appearance' && (
-          <div className="settings-info-card">
-            <h3>🪐 شخصية Zack والمظهر</h3>
-            <p>
-              اللغة الأساسية الحالية: العربية (RTL) مع دعم الإنجليزية تلقائياً في المحادثات.
-              ستُضاف خيارات تبديل شخصيات المجموعة الشمسية (الشمس، القمر، الأرض، المريخ) والتحكم بالصوت
-              والهدوء في المراحل القادمة حسب الخطة.
-            </p>
           </div>
         )}
       </div>

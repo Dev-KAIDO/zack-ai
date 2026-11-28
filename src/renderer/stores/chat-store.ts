@@ -1,14 +1,13 @@
 /**
- * Chat Store — Zustand state management for conversations, AI streaming,
- * provider/model selection, and offline awareness.
- *
- * Domain persistence lives in Dexie (`../db/database`).
+ * Chat & Companion Store — Zustand state management for conversations,
+ * AI streaming, provider/model selection, offline awareness, and pet settings.
  *
  * @module renderer/stores/chat-store
  */
 
 import { create } from 'zustand';
-import type { ChatMessage, ProviderInfo, TokenUsage } from '../../shared/types';
+import i18n from '../i18n';
+import type { ChatMessage, PetSettings, ProviderInfo, TokenUsage } from '../../shared/types';
 import {
   addMessage,
   createConversation,
@@ -23,6 +22,13 @@ export interface ConversationSummary {
   title: string;
   updatedAt: number;
 }
+
+const DEFAULT_PET_SETTINGS: PetSettings = {
+  visible: true,
+  mode: 'normal',
+  muted: false,
+  reducedMotion: false,
+};
 
 interface ChatState {
   currentConversationId: string | null;
@@ -41,6 +47,8 @@ interface ChatState {
   hasConfiguredProvider: boolean;
   isOnline: boolean;
 
+  petSettings: PetSettings;
+
   initialized: boolean;
   initialize: () => Promise<void>;
   loadConversations: () => Promise<void>;
@@ -52,6 +60,9 @@ interface ChatState {
   clearError: () => void;
   refreshProviders: () => Promise<void>;
   setSelectedModel: (providerId: string, modelId: string) => void;
+  loadPetSettings: () => Promise<void>;
+  updatePetSettings: (patch: Partial<PetSettings>) => Promise<void>;
+  resetPetPosition: () => Promise<void>;
 }
 
 let listenersAttached = false;
@@ -79,6 +90,8 @@ export const useChatStore = create<ChatState>((set, get) => ({
   hasConfiguredProvider: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
 
+  petSettings: DEFAULT_PET_SETTINGS,
+
   initialized: false,
 
   initialize: async () => {
@@ -87,6 +100,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
       window.addEventListener('online', () => set({ isOnline: true }));
       window.addEventListener('offline', () => set({ isOnline: false }));
+
+      window.electronAPI?.chat.onPetSettingsChanged?.((petSettings) => {
+        set({ petSettings });
+      });
 
       window.electronAPI?.ai.onChunk(({ requestId, chunk }) => {
         const state = get();
@@ -148,7 +165,11 @@ export const useChatStore = create<ChatState>((set, get) => ({
       });
     }
 
-    await Promise.all([get().loadConversations(), get().refreshProviders()]);
+    await Promise.all([
+      get().loadConversations(),
+      get().refreshProviders(),
+      get().loadPetSettings(),
+    ]);
     set({ initialized: true });
   },
 
@@ -216,19 +237,13 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const state = get();
     if (state.isStreaming) return false;
 
-    // Honest offline check (Master Plan §2.2)
     if (!state.isOnline) {
-      set({
-        error:
-          'أنت غير متصل بالإنترنت حالياً. يمكنك تصفح محادثاتك المحلية والإعدادات، بينما يتطلب التفكير عبر النماذج السحابية اتصالاً بالإنترنت (ولا يوجد نموذج محلي مفعّل).',
-      });
+      set({ error: i18n.t('chat.errorOffline') });
       return false;
     }
 
     if (!state.hasConfiguredProvider) {
-      set({
-        error: 'لم يتم إعداد مفتاح API بعد. افتح الإعدادات لإضافة مفتاح Google Gemini.',
-      });
+      set({ error: i18n.t('chat.errorMissingKey') });
       return false;
     }
 
@@ -321,5 +336,23 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
   setSelectedModel: (providerId: string, modelId: string) => {
     set({ selectedProviderId: providerId, selectedModelId: modelId });
+  },
+
+  loadPetSettings: async () => {
+    const petSettings = await window.electronAPI?.chat.getPetSettings?.();
+    if (petSettings) {
+      set({ petSettings });
+    }
+  },
+
+  updatePetSettings: async (patch: Partial<PetSettings>) => {
+    const updated = await window.electronAPI?.chat.updatePetSettings?.(patch);
+    if (updated) {
+      set({ petSettings: updated });
+    }
+  },
+
+  resetPetPosition: async () => {
+    await window.electronAPI?.chat.resetPetPosition?.();
   },
 }));

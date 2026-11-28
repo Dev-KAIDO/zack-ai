@@ -2,7 +2,7 @@
  * Zack AI — Main Process Entry Point
  *
  * Coordinates windows, system tray, IPC handlers, AI provider registry,
- * global hotkeys, and Electron application lifecycle.
+ * companion preferences, global hotkeys, and Electron application lifecycle.
  *
  * @module main/index
  */
@@ -18,6 +18,7 @@ import { setupWindowIPC } from './ipc/window-handlers';
 import { GeminiAdapter } from './providers/adapters/gemini-adapter';
 import { ProviderRegistry } from './providers/registry';
 import { SecureStorage } from './providers/secure-storage';
+import { PreferencesStore } from './storage/preferences-store';
 import { createTray } from './tray/tray';
 import { createMainWindow, setQuitting } from './windows/main-window';
 import { createPetWindow } from './windows/pet-window';
@@ -44,13 +45,16 @@ if (!gotSingleInstanceLock) {
   app.whenReady().then(() => {
     log.info(`Zack AI v${app.getVersion()} starting...`);
 
+    const preferences = new PreferencesStore();
+    const initialPetSettings = preferences.getPetSettings();
+
     mainWindow = createMainWindow();
-    petWindow = createPetWindow();
-    createTray(mainWindow, petWindow);
+    petWindow = createPetWindow(initialPetSettings);
+    createTray(mainWindow, petWindow, preferences);
 
     setupWindowIPC(mainWindow);
-    setupPetIPC(petWindow);
-    setupChatBridgeIPC(petWindow);
+    setupPetIPC(petWindow, mainWindow, preferences);
+    setupChatBridgeIPC(petWindow, preferences);
 
     // Initialize AI providers (keys remain strictly in Main Process)
     const secretStorage = new SecureStorage();

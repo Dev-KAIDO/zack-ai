@@ -1,12 +1,11 @@
 /**
- * Sidebar — Navigation panel with persisted conversation history.
- *
- * Collapsible (56px collapsed / 260px expanded).
+ * Sidebar — Navigation panel with persisted conversation history and i18n.
  *
  * @module renderer/components/layout/Sidebar
  */
 
 import React, { useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/chat-store';
 
 interface SidebarProps {
@@ -14,18 +13,8 @@ interface SidebarProps {
   onNavigate: (view: 'chat' | 'settings') => void;
 }
 
-function formatRelativeTime(timestamp: number): string {
-  const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
-  if (diffMin < 1) return 'الآن';
-  if (diffMin < 60) return `منذ ${diffMin} د`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `منذ ${diffHours} س`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays === 1) return 'أمس';
-  return `منذ ${diffDays} أيام`;
-}
-
 export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
+  const { t } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
   const {
     conversations,
@@ -34,6 +23,17 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
     loadConversation,
     deleteConversation,
   } = useChatStore();
+
+  const formatRelativeTime = (timestamp: number): string => {
+    const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
+    if (diffMin < 1) return t('sidebar.now');
+    if (diffMin < 60) return t('sidebar.minutesAgo', { count: diffMin });
+    const diffHours = Math.floor(diffMin / 60);
+    if (diffHours < 24) return t('sidebar.hoursAgo', { count: diffHours });
+    const diffDays = Math.floor(diffHours / 24);
+    if (diffDays === 1) return t('sidebar.yesterday');
+    return t('sidebar.daysAgo', { count: diffDays });
+  };
 
   const handleNewChat = async () => {
     await createNewChat();
@@ -52,12 +52,11 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
 
   return (
     <aside className={`sidebar ${isCollapsed ? 'sidebar-collapsed' : ''}`}>
-      {/* Toggle button */}
       <button
         type="button"
         className="sidebar-toggle"
         onClick={() => setIsCollapsed(!isCollapsed)}
-        aria-label={isCollapsed ? 'توسيع الشريط الجانبي' : 'طي الشريط الجانبي'}
+        aria-label={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
       >
         <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
           <rect x="3" y="4" width="14" height="1.5" rx="0.75" />
@@ -66,20 +65,18 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
         </svg>
       </button>
 
-      {/* New Chat */}
       <button
         type="button"
         className="sidebar-btn sidebar-btn-new"
         onClick={() => void handleNewChat()}
       >
         <span className="sidebar-icon">✨</span>
-        {!isCollapsed && <span className="sidebar-label">محادثة جديدة</span>}
+        {!isCollapsed && <span className="sidebar-label">{t('sidebar.newChat')}</span>}
       </button>
 
-      {/* Persisted conversation list */}
       <div className="sidebar-chats">
         {!isCollapsed && conversations.length === 0 && (
-          <p className="sidebar-empty">ابدأ محادثة مع Zack!</p>
+          <p className="sidebar-empty">{t('sidebar.empty')}</p>
         )}
 
         {!isCollapsed &&
@@ -107,8 +104,8 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
                   type="button"
                   className="sidebar-conv-delete"
                   onClick={(e) => void handleDeleteConversation(e, conv.id)}
-                  aria-label={`حذف ${conv.title}`}
-                  title="حذف المحادثة"
+                  aria-label={`${t('sidebar.deleteChat')} ${conv.title}`}
+                  title={t('sidebar.deleteChat')}
                 >
                   ×
                 </button>
@@ -117,7 +114,6 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
           })}
       </div>
 
-      {/* Bottom section */}
       <div className="sidebar-bottom">
         <button
           type="button"
@@ -125,7 +121,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
           onClick={() => onNavigate('settings')}
         >
           <span className="sidebar-icon">⚙️</span>
-          {!isCollapsed && <span className="sidebar-label">الإعدادات</span>}
+          {!isCollapsed && <span className="sidebar-label">{t('sidebar.settings')}</span>}
         </button>
       </div>
     </aside>

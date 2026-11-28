@@ -13,11 +13,16 @@ export const IPC = {
   WINDOW_IS_MAXIMIZED: 'window:isMaximized',
   WINDOW_MAXIMIZE_CHANGED: 'window:maximizeChanged',
 
-  // ── Pet Window ──
+  // ── Pet Window & Companion Controls ──
   PET_SET_IGNORE_MOUSE: 'pet:setIgnoreMouseEvents',
   PET_SET_POSITION: 'pet:setPosition',
   PET_GET_POSITION: 'pet:getPosition',
   PET_GET_SCREEN_SIZE: 'pet:getScreenSize',
+  PET_RESET_POSITION: 'pet:resetPosition',
+  PET_GET_SETTINGS: 'pet:getSettings',
+  PET_UPDATE_SETTINGS: 'pet:updateSettings',
+  PET_SETTINGS_CHANGED: 'pet:settingsChanged',
+  PET_FOCUS_MAIN: 'pet:focusMain',
 
   // ── Chat ↔ Pet Communication ──
   CHAT_MOOD_UPDATE: 'chat:moodUpdate',

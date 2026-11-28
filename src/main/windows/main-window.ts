@@ -54,13 +54,10 @@ export function createMainWindow(): BrowserWindow {
 
   hardenWindowNavigation(win);
 
-  // ── Load renderer ──
+  // ── Load renderer (dev server when ELECTRON_RENDERER_URL is set, otherwise built dist/) ──
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
   if (isDev && devUrl) {
     void win.loadURL(`${devUrl}/renderer/index.html`);
-    win.webContents.openDevTools({ mode: 'detach' });
-  } else if (isDev) {
-    void win.loadURL('http://localhost:5173/renderer/index.html');
     win.webContents.openDevTools({ mode: 'detach' });
   } else {
     void win.loadFile(join(__dirname, '../../dist/renderer/index.html'));

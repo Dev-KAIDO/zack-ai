@@ -14,6 +14,7 @@ import type {
   ChatMessage,
   ChatRequestOptions,
   ElectronAPI,
+  PetSettings,
   TokenUsage,
   WindowAPI,
 } from '../shared/types';
@@ -34,6 +35,15 @@ const chatAPI: ChatBridgeAPI = {
   updateMood: (mood: string) => ipcRenderer.send(IPC.CHAT_MOOD_UPDATE, mood),
   updateState: (state: string) => ipcRenderer.send(IPC.CHAT_STATE_UPDATE, state),
   showBubble: (text: string) => ipcRenderer.send(IPC.PET_BUBBLE_TEXT, text),
+  getPetSettings: (): Promise<PetSettings> => ipcRenderer.invoke(IPC.PET_GET_SETTINGS),
+  updatePetSettings: (patch: Partial<PetSettings>): Promise<PetSettings> =>
+    ipcRenderer.invoke(IPC.PET_UPDATE_SETTINGS, patch),
+  resetPetPosition: (): Promise<[number, number]> => ipcRenderer.invoke(IPC.PET_RESET_POSITION),
+  onPetSettingsChanged: (callback: (settings: PetSettings) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, settings: PetSettings) => callback(settings);
+    ipcRenderer.on(IPC.PET_SETTINGS_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.PET_SETTINGS_CHANGED, handler);
+  },
 };
 
 const aiAPI: AIAPI = {

@@ -2,12 +2,12 @@
  * Preload script for the Pet Overlay Window.
  *
  * Exposes sandbox-safe IPC controls for click-through, positioning,
- * and receiving character mood/state/bubble events.
+ * companion settings, and receiving character mood/state/bubble events.
  */
 
 import { contextBridge, ipcRenderer } from 'electron';
 import { IPC } from '../shared/constants/ipc-channels';
-import type { PetAPI } from '../shared/types';
+import type { PetAPI, PetSettings } from '../shared/types';
 
 const petAPI: PetAPI = {
   setIgnoreMouseEvents: (ignore: boolean, options?: { forward: boolean }) => {
@@ -24,6 +24,20 @@ const petAPI: PetAPI = {
 
   getScreenSize: (): Promise<{ width: number; height: number }> => {
     return ipcRenderer.invoke(IPC.PET_GET_SCREEN_SIZE);
+  },
+
+  focusMainWindow: () => {
+    ipcRenderer.send(IPC.PET_FOCUS_MAIN);
+  },
+
+  getSettings: (): Promise<PetSettings> => {
+    return ipcRenderer.invoke(IPC.PET_GET_SETTINGS);
+  },
+
+  onSettingsChanged: (callback: (settings: PetSettings) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, settings: PetSettings) => callback(settings);
+    ipcRenderer.on(IPC.PET_SETTINGS_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.PET_SETTINGS_CHANGED, handler);
   },
 
   onMoodChanged: (callback: (mood: string) => void) => {

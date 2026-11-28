@@ -63,11 +63,15 @@ export function isTrustedRendererUrl(
   return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel);
 }
 
+function isDevServerMode(): boolean {
+  return !app.isPackaged && Boolean(process.env['ELECTRON_RENDERER_URL']);
+}
+
 /**
  * Validate that an IPC event originates from a trusted renderer frame.
  */
 export function validateSender(event: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
-  const isDev = !app.isPackaged;
+  const isDev = isDevServerMode();
   const senderUrl = event.senderFrame?.url ?? '';
 
   if (isTrustedRendererUrl(senderUrl, { isDev })) {
@@ -82,7 +86,7 @@ export function validateSender(event: Electron.IpcMainEvent | Electron.IpcMainIn
  * Restrict in-window navigation and open safe `https:` links externally only.
  */
 export function hardenWindowNavigation(win: BrowserWindow): void {
-  const isDev = !app.isPackaged;
+  const isDev = isDevServerMode();
 
   win.webContents.on('will-navigate', (event, targetUrl) => {
     if (!isTrustedRendererUrl(targetUrl, { isDev })) {

@@ -1,23 +1,23 @@
 /**
- * Chat View — Real AI streaming chat interface connected to Zustand + Dexie.
- *
- * Supports:
- *  - Streaming responses with incremental rendering and cancellation
- *  - Manual model selection across configured providers
- *  - Honest offline and unconfigured-provider indicators
- *  - Error recovery without losing user input
+ * Chat View — Real AI streaming chat interface connected to Zustand + Dexie,
+ * with quick companion controls and AR/EN i18n support.
  *
  * @module renderer/components/chat/ChatView
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import type { InteractionMode } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
 
 interface ChatViewProps {
   onOpenSettings: () => void;
 }
 
+const MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
+
 export default function ChatView({ onOpenSettings }: ChatViewProps) {
+  const { t, i18n } = useTranslation();
   const {
     messages,
     isStreaming,
@@ -29,10 +29,12 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     selectedProviderId,
     selectedModelId,
     lastUsage,
+    petSettings,
     sendMessage,
     cancelStream,
     clearError,
     setSelectedModel,
+    updatePetSettings,
   } = useChatStore();
 
   const [input, setInput] = useState('');
@@ -44,6 +46,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
 
   const activeProvider = providers.find((p) => p.id === selectedProviderId) ?? providers[0];
   const availableModels = activeProvider?.models ?? [];
+  const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
 
   const handleSend = async () => {
     const text = input.trim();
@@ -63,32 +66,73 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
 
   return (
     <div className="chat-view">
-      {/* Top status & model bar */}
+      {/* Top status, model picker & quick companion controls */}
       <div className="chat-topbar">
-        <div className="chat-model-picker">
-          <label htmlFor="model-select" className="chat-model-label">
-            النموذج:
-          </label>
-          <select
-            id="model-select"
-            className="chat-model-select"
-            value={selectedModelId}
-            disabled={isStreaming || availableModels.length === 0}
-            onChange={(e) => setSelectedModel(selectedProviderId, e.target.value)}
-          >
-            {availableModels.map((model) => (
-              <option key={model.id} value={model.id}>
-                {model.name}
-              </option>
-            ))}
-          </select>
+        <div className="chat-topbar-left">
+          <div className="chat-model-picker">
+            <label htmlFor="model-select" className="chat-model-label">
+              {t('chat.modelLabel')}
+            </label>
+            <select
+              id="model-select"
+              className="chat-model-select"
+              value={selectedModelId}
+              disabled={isStreaming || availableModels.length === 0}
+              onChange={(e) => setSelectedModel(selectedProviderId, e.target.value)}
+            >
+              {availableModels.map((model) => (
+                <option key={model.id} value={model.id}>
+                  {model.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="chat-companion-controls">
+            <select
+              aria-label={t('companion.modeLabel')}
+              className="chat-mode-select"
+              value={petSettings.mode}
+              onChange={(e) =>
+                void updatePetSettings({ mode: e.target.value as InteractionMode })
+              }
+            >
+              {MODES.map((m) => (
+                <option key={m} value={m}>
+                  {t(`companion.modes.${m}`)}
+                </option>
+              ))}
+            </select>
+
+            <button
+              type="button"
+              className={`pet-quick-btn ${petSettings.muted ? 'pet-quick-btn-muted' : ''}`}
+              onClick={() => void updatePetSettings({ muted: !petSettings.muted })}
+              title={petSettings.muted ? t('companion.quickUnmute') : t('companion.quickMute')}
+              aria-label={
+                petSettings.muted ? t('companion.quickUnmute') : t('companion.quickMute')
+              }
+            >
+              {petSettings.muted ? '🔇' : '💬'}
+            </button>
+
+            <button
+              type="button"
+              className={`pet-quick-btn ${!petSettings.visible ? 'pet-quick-btn-off' : ''}`}
+              onClick={() => void updatePetSettings({ visible: !petSettings.visible })}
+              title={petSettings.visible ? t('companion.quickHide') : t('companion.quickShow')}
+              aria-label={
+                petSettings.visible ? t('companion.quickHide') : t('companion.quickShow')
+              }
+            >
+              {petSettings.visible ? '🪐' : '👁️'}
+            </button>
+          </div>
         </div>
 
         <div className="chat-status-badges">
           {!isOnline && (
-            <span className="status-badge status-badge-offline">
-              غير متصل بالإنترنت (الوضع المحلي)
-            </span>
+            <span className="status-badge status-badge-offline">{t('chat.offlineBadge')}</span>
           )}
           {isOnline && !hasConfiguredProvider && (
             <button
@@ -96,11 +140,11 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
               className="status-badge status-badge-warn"
               onClick={onOpenSettings}
             >
-              ⚠️ أضف مفتاح API للبدء
+              {t('chat.addKeyBadge')}
             </button>
           )}
           {isOnline && hasConfiguredProvider && (
-            <span className="status-badge status-badge-ok">جاهز للمحادثة 🪐</span>
+            <span className="status-badge status-badge-ok">{t('chat.readyBadge')}</span>
           )}
         </div>
       </div>
@@ -110,21 +154,20 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
             <div className="chat-welcome-emoji">🪐</div>
-            <h2>مرحبًا! أنا Zack</h2>
-            <p>مساعدك الذكي على سطح المكتب. كيف أقدر أساعدك اليوم؟</p>
+            <h2>{t('chat.welcomeTitle')}</h2>
+            <p>{t('chat.welcomeSubtitle')}</p>
 
             {!isOnline && (
               <div className="welcome-notice welcome-notice-offline">
-                أنت غير متصل بالإنترنت حالياً. يمكنك تصفح محادثاتك المحفوظة في الشريط الجانبي،
-                وتحتاج لاتصال بالإنترنت لاستخدام النماذج السحابية.
+                {t('chat.offlineNotice')}
               </div>
             )}
 
             {isOnline && !hasConfiguredProvider && (
               <div className="welcome-notice">
-                <p>للبدء بالتحدث مع Zack، أضف مفتاح Google Gemini API من الإعدادات.</p>
+                <p>{t('chat.missingKeyNotice')}</p>
                 <button type="button" className="btn-primary" onClick={onOpenSettings}>
-                  🔑 فتح إعدادات مفتاح API
+                  {t('chat.openApiSettings')}
                 </button>
               </div>
             )}
@@ -140,7 +183,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             <div className="chat-bubble-content">
               <p>{msg.content}</p>
               <span className="chat-timestamp">
-                {new Date(msg.timestamp).toLocaleTimeString('ar-SA', {
+                {new Date(msg.timestamp).toLocaleTimeString(locale, {
                   hour: '2-digit',
                   minute: '2-digit',
                 })}
@@ -149,7 +192,6 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         ))}
 
-        {/* Streaming message or typing dots */}
         {isStreaming && (
           <div className="chat-bubble chat-bubble-assistant">
             <span className="chat-avatar">🪐</span>
@@ -170,12 +212,11 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
-        {/* Inline error alert */}
         {error && (
           <div className="chat-error" role="alert">
             <span>⚠️ {error}</span>
             <button type="button" className="chat-error-dismiss" onClick={clearError}>
-              إغلاق
+              {t('chat.dismissError')}
             </button>
           </div>
         )}
@@ -187,7 +228,11 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
       <div className="chat-input-bar">
         {lastUsage && !isStreaming && (
           <div className="chat-usage-hint">
-            آخر رد: {lastUsage.inputTokens} إدخال · {lastUsage.outputTokens} إخراج (الإجمالي {lastUsage.totalTokens} رمز)
+            {t('chat.usageHint', {
+              input: lastUsage.inputTokens,
+              output: lastUsage.outputTokens,
+              total: lastUsage.totalTokens,
+            })}
           </div>
         )}
         <div className="chat-input-wrapper">
@@ -198,10 +243,10 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             onKeyDown={handleKeyDown}
             placeholder={
               !isOnline
-                ? 'غير متصل بالإنترنت — النماذج السحابية غير متاحة حالياً'
+                ? t('chat.placeholderOffline')
                 : !hasConfiguredProvider
-                  ? 'أضف مفتاح API من الإعدادات أولاً...'
-                  : 'اكتب رسالتك هنا...'
+                  ? t('chat.placeholderNoKey')
+                  : t('chat.placeholderReady')
             }
             rows={1}
             disabled={isStreaming}
@@ -211,8 +256,8 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
               type="button"
               className="chat-cancel-btn"
               onClick={cancelStream}
-              aria-label="إيقاف الرد"
-              title="إيقاف التوليد"
+              aria-label={t('chat.stopStream')}
+              title={t('chat.stopStream')}
             >
               ■
             </button>
@@ -222,7 +267,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
               className="chat-send-btn"
               onClick={() => void handleSend()}
               disabled={!input.trim()}
-              aria-label="إرسال"
+              aria-label={t('chat.send')}
             >
               <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
