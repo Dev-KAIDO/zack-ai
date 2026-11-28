@@ -74,12 +74,16 @@ export class ProviderRegistry {
   async getProviderInfos(): Promise<ProviderInfo[]> {
     const infos: ProviderInfo[] = [];
     for (const provider of this.providers.values()) {
+      const configured = await provider.isConfigured();
+      if (configured && provider.refreshModels) {
+        await provider.refreshModels().catch(() => {});
+      }
       infos.push({
         id: provider.id,
         name: provider.name,
         nameAr: provider.nameAr,
         description: provider.description,
-        isConfigured: await provider.isConfigured(),
+        isConfigured: configured,
         website: provider.website,
         models: provider.getModels(),
         isLocal: Boolean(provider.isLocal),

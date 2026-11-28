@@ -1,5 +1,6 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { describe, expect, it } from 'vitest';
 
@@ -17,62 +18,72 @@ describe('Electron Production Startup E2E', () => {
       const env = { ...process.env };
       delete env.ELECTRON_RUN_AS_NODE;
 
+      // Isolate userData so E2E test never conflicts with a live running Zack AI window
+      const isolatedUserData = fs.mkdtempSync(path.join(os.tmpdir(), 'zack-e2e-'));
       const startMs = Date.now();
       let combinedOutput = '';
 
-      await new Promise<void>((resolve, reject) => {
-        const proc = spawn(electronExe, [root], {
-          cwd: root,
-          env,
-          stdio: ['ignore', 'pipe', 'pipe'],
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const proc = spawn(electronExe, [root, `--user-data-dir=${isolatedUserData}`], {
+            cwd: root,
+            env,
+            stdio: ['ignore', 'pipe', 'pipe'],
+          });
+
+          const requiredMarkers = [
+            'Zack AI fully initialized',
+            'Pet window ready',
+            'Main window ready',
+          ];
+          let settled = false;
+
+          const finish = (err?: Error) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timeout);
+            try {
+              proc.kill('SIGTERM');
+            } catch {
+              // ignore already-exited
+            }
+            if (err) reject(err);
+            else resolve();
+          };
+
+          const checkReady = () => {
+            if (requiredMarkers.every((m) => combinedOutput.includes(m))) {
+              finish();
+            }
+          };
+
+          proc.stdout.on('data', (chunk: Buffer) => {
+            combinedOutput += chunk.toString('utf8');
+            checkReady();
+          });
+
+          proc.stderr.on('data', (chunk: Buffer) => {
+            combinedOutput += chunk.toString('utf8');
+            checkReady();
+          });
+
+          proc.on('error', (err) => finish(err));
+
+          const timeout = setTimeout(() => {
+            finish(
+              new Error(
+                `Electron E2E startup timed out after 15s.\nCaptured output:\n${combinedOutput}`
+              )
+            );
+          }, 15_000);
         });
-
-        const requiredMarkers = [
-          'Zack AI fully initialized',
-          'Pet window ready',
-          'Main window ready',
-        ];
-        let settled = false;
-
-        const finish = (err?: Error) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timeout);
-          try {
-            proc.kill('SIGTERM');
-          } catch {
-            // ignore already-exited
-          }
-          if (err) reject(err);
-          else resolve();
-        };
-
-        const checkReady = () => {
-          if (requiredMarkers.every((m) => combinedOutput.includes(m))) {
-            finish();
-          }
-        };
-
-        proc.stdout.on('data', (chunk: Buffer) => {
-          combinedOutput += chunk.toString('utf8');
-          checkReady();
-        });
-
-        proc.stderr.on('data', (chunk: Buffer) => {
-          combinedOutput += chunk.toString('utf8');
-          checkReady();
-        });
-
-        proc.on('error', (err) => finish(err));
-
-        const timeout = setTimeout(() => {
-          finish(
-            new Error(
-              `Electron E2E startup timed out after 15s.\nCaptured output:\n${combinedOutput}`
-            )
-          );
-        }, 15_000);
-      });
+      } finally {
+        try {
+          fs.rmSync(isolatedUserData, { recursive: true, force: true });
+        } catch {
+          // Windows Chromium processes may release lock asynchronously after SIGTERM
+        }
+      }
 
       const elapsedMs = Date.now() - startMs;
       expect(elapsedMs).toBeLessThan(15_000);

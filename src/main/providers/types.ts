@@ -53,6 +53,9 @@ export interface AIProvider {
   /** Return all supported models and their capability metadata. */
   getModels(): AIModelInfo[];
 
+  /** Optional hook to refresh live model catalog from the provider API. */
+  refreshModels?(): Promise<void>;
+
   /** Non-streaming completion. */
   chat(request: ProviderChatRequest): Promise<ProviderChatResponse>;
 

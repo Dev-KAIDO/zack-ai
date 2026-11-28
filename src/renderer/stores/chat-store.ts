@@ -111,7 +111,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   routingMode: 'auto',
   routingPolicy: null,
   selectedProviderId: 'auto',
-  selectedModelId: 'gemini-2.5-flash',
+  selectedModelId: 'gemini-3.8-flash',
   hasConfiguredProvider: false,
   hasLocalProvider: false,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
@@ -400,7 +400,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
         nextModelId =
           currentProvider.models.find((m) => m.isDefault)?.id ??
           currentProvider.models[0]?.id ??
-          'gemini-2.5-flash';
+          'gemini-3.8-flash';
       }
     }
 

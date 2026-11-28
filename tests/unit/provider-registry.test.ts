@@ -12,7 +12,12 @@ vi.mock('electron-store', () => ({
   default: class MockStore {},
 }));
 
-import { mapMessagesToGemini } from '../../src/main/providers/adapters/gemini-adapter';
+import {
+  extractSuggestedModelFromError,
+  formatSafeProviderError,
+  mapMessagesToGemini,
+  parseGeminiListedModels,
+} from '../../src/main/providers/adapters/gemini-adapter';
 import { ProviderRegistry } from '../../src/main/providers/registry';
 import type { AIProvider } from '../../src/main/providers/types';
 import type { AIModelInfo } from '../../src/shared/types';
@@ -86,5 +91,23 @@ describe('ProviderRegistry & Gemini message mapper', () => {
       { role: 'user', parts: [{ text: 'مرحبا زاك' }] },
       { role: 'model', parts: [{ text: 'أهلاً بك!' }] },
     ]);
+  });
+
+  it('parses live Gemini models.list(), extracts 404 suggested model, and unwraps nested error JSON', () => {
+    const listed = parseGeminiListedModels([
+      { name: 'models/embedding-001', supportedActions: ['embedContent'] },
+      { name: 'models/gemini-2.5-flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.8-flash', displayName: 'Gemini 3.8 Flash', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.1-pro-preview', displayName: 'Gemini 3.1 Pro', supportedActions: ['generateContent'] },
+    ]);
+
+    expect(listed.map((m) => m.id)).toEqual(['gemini-3.8-flash', 'gemini-3.1-pro-preview']);
+    expect(listed[0].isDefault).toBe(true);
+    expect(listed[1].capabilities.reasoningTier).toBe('high');
+
+    const raw404 =
+      '{"error":{"message":"{\\"error\\":{\\"code\\":404,\\"message\\":\\"This model models/gemini-2.5-flash is no longer available to new users. Please update your code to use models/gemini-3.8-flash for the latest features.\\",\\"status\\":\\"NOT_FOUND\\"}}"}}';
+    expect(extractSuggestedModelFromError(new Error(raw404))).toBe('gemini-3.8-flash');
+    expect(formatSafeProviderError(new Error(raw404))).toContain('Please update your code to use models/gemini-3.8-flash');
   });
 });
