@@ -16,8 +16,17 @@ import {
   ComputerActionSafetyError,
   validateComputerAction,
 } from '../../src/main/computer-use/automation-adapter';
+import { ComputerInteractionService } from '../../src/main/computer-use/service';
+import { evaluateActionSemanticVerification } from '../../src/main/computer-use/semantic-verifier';
+import { ObservationSessionManager } from '../../src/main/computer-use/session-manager';
 import { sanitizeUIElements } from '../../src/main/computer-use/ui-automation';
+import { ProviderRegistry } from '../../src/main/providers/registry';
+import {
+  PermissionPolicyService,
+  type PermissionsBackend,
+} from '../../src/main/security/permission-policy';
 import { mapMessagesToGemini } from '../../src/main/providers/adapters/gemini-adapter';
+import type { ProposedComputerAction } from '../../src/shared/types';
 
 describe('Computer-Use Safety & Password Redaction', () => {
   it('redacts IsPassword controls and password-like labels in UI Automation output', () => {
@@ -106,5 +115,113 @@ describe('Computer-Use Safety & Password Redaction', () => {
       { text: 'What is on screen?' },
       { inlineData: { mimeType: 'image/png', data: 'AAAA' } },
     ]);
+  });
+
+  it('prevents false-positive verification when wrong window focused, UIA state unchanged, or UIA unavailable (AUD-006)', async () => {
+    const sampleAction: ProposedComputerAction = {
+      id: 'act-1',
+      kind: 'click_element',
+      riskLevel: 'medium',
+      targetSourceId: 'window:setup',
+      targetWindowName: 'Setup Wizard',
+      elementName: 'Next >',
+      elementBounds: { x: 100, y: 100, width: 80, height: 28 },
+      reason: 'Click Next',
+      preview: 'CLICK Next >',
+    };
+
+    const preTree = [
+      { id: 'uia-0', name: 'Next >', controlType: 'Button', bounds: { x: 100, y: 100, width: 80, height: 28 }, isEnabled: true, isPassword: false },
+    ];
+    const changedTree = [
+      { id: 'uia-0', name: 'Finish', controlType: 'Button', bounds: { x: 100, y: 100, width: 80, height: 28 }, isEnabled: true, isPassword: false },
+    ];
+
+    // 1. Wrong foreground window -> NOT verified
+    const wrongWin = evaluateActionSemanticVerification({
+      action: sampleAction,
+      preElements: preTree,
+      postElements: changedTree,
+      foregroundWindowTitle: 'Unrelated Browser Window',
+      postCapturePresent: true,
+    });
+    expect(wrongWin.verified).toBe(false);
+    expect(wrongWin.checks.windowFocusMatched).toBe(false);
+
+    // 2. Identical pre/post UIA state -> NOT verified
+    const frozenState = evaluateActionSemanticVerification({
+      action: sampleAction,
+      preElements: preTree,
+      postElements: preTree,
+      foregroundWindowTitle: 'Setup Wizard v2',
+      postCapturePresent: true,
+    });
+    expect(frozenState.verified).toBe(false);
+    expect(frozenState.checks.uiaTreeDeltaDetected).toBe(false);
+
+    // 3. UIA state changed + window matched -> Verified (high confidence)
+    const verifiedRes = evaluateActionSemanticVerification({
+      action: sampleAction,
+      preElements: preTree,
+      postElements: changedTree,
+      foregroundWindowTitle: 'Setup Wizard v2',
+      postCapturePresent: true,
+    });
+    expect(verifiedRes.verified).toBe(true);
+    expect(verifiedRes.confidence).toBe('high');
+
+    // 4. End-to-end ComputerInteractionService check with mocked adapters rejecting frozen state
+    const memStore = new Map<string, unknown>();
+    const permissions = new PermissionPolicyService({
+      get: (k: string) => memStore.get(k),
+      set: (k: string, v: unknown) => memStore.set(k, v),
+    } as unknown as PermissionsBackend);
+
+    const svc = new ComputerInteractionService({
+      permissions,
+      providers: new ProviderRegistry(),
+      adapters: {
+        captureSourceSnapshot: async () => ({
+          sourceId: 'window:setup',
+          sourceName: 'Setup Wizard',
+          imageDataUrl: 'data:image/png;base64,AA==',
+          imageBase64: 'AA==',
+          width: 800,
+          height: 600,
+        }),
+        inspectWindowAccessibility: async () => ({ elements: preTree, redactedPasswordFieldsCount: 0 }),
+        inspectForegroundWindowTitle: async () => 'Setup Wizard',
+        runBoundedDesktopAction: async () => ({ ok: true, message: 'Clicked' }),
+      },
+    });
+
+    await svc.captureOnce('window:setup', true);
+    const serviceResult = await svc.executeApprovedAction(sampleAction);
+    expect(serviceResult.ok).toBe(true);
+    expect(serviceResult.verified).toBe(false);
+    expect(serviceResult.verification?.checks.uiaTreeDeltaDetected).toBe(false);
+    svc.dispose();
+  });
+
+  it('tracks session intervalSeconds bounds and capture counts cleanly (AUD-005)', () => {
+    const mgr = new ObservationSessionManager();
+    const s = mgr.startSession({
+      sourceId: 'window:1',
+      sourceName: 'Docs',
+      mode: 'window_session',
+      durationMinutes: 10,
+      includeAccessibility: true,
+      intervalSeconds: 30,
+    });
+    expect(s.intervalSeconds).toBe(30);
+    expect(s.capturesCount).toBe(0);
+
+    mgr.recordFrameCaptured();
+    expect(mgr.getState().capturesCount).toBe(1);
+
+    const stopped = mgr.stopSession();
+    expect(stopped.active).toBe(false);
+    expect(stopped.capturesCount).toBe(0);
+    mgr.dispose();
   });
 });

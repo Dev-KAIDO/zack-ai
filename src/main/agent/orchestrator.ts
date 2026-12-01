@@ -18,6 +18,7 @@ import type {
   AgentTask,
   ChatMessage,
 } from '../../shared/types';
+import type { KnowledgeIndexService } from '../knowledge/service';
 import type { MemoryService } from '../memory/service';
 import type { ProviderRegistry } from '../providers/registry';
 import type { ModelRouter } from '../providers/router';
@@ -45,12 +46,37 @@ export interface AgentPlanner {
     model?: string;
     skillGuidance?: string;
     relevantMemoriesText?: string;
+    relevantKnowledgeText?: string;
+  }): Promise<PlannedStepInput[]>;
+
+  replanSteps?(params: {
+    goal: string;
+    approvedRoots: string[];
+    toolsDescription: string;
+    remainingStepsBudget: number;
+    completedSteps: Array<{
+      title: string;
+      toolName?: string;
+      actualOutcome?: string;
+      verified?: boolean;
+    }>;
+    failedStep: {
+      title: string;
+      toolName?: string;
+      args?: Record<string, unknown>;
+      error?: string;
+      actualOutcome?: string;
+    };
+    providerId?: string;
+    model?: string;
+    skillGuidance?: string;
   }): Promise<PlannedStepInput[]>;
 }
 
 const DEFAULT_MAX_STEPS = 8;
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAX_TRANSIENT_RETRIES = 1;
+const MAX_REPLAN_ATTEMPTS = 2;
 
 function extractJsonArrayOrObject(raw: string): unknown {
   const cleaned = raw
@@ -92,6 +118,7 @@ export class ProviderAgentPlanner implements AgentPlanner {
     model?: string;
     skillGuidance?: string;
     relevantMemoriesText?: string;
+    relevantKnowledgeText?: string;
   }): Promise<PlannedStepInput[]> {
     const useExplicit = Boolean(params.providerId && params.providerId !== 'auto');
     let fallbackProvider: Awaited<ReturnType<ProviderRegistry['getDefault']>> | undefined;
@@ -126,7 +153,7 @@ Rules:
 - Use read-only inspection first when helpful, then create/modify/move/delete only as requested.
 - Write step titles and expectedOutcome in the user's language (Arabic if goal is Arabic, English if English).${
       params.relevantMemoriesText ? `\n\nRelevant User/Project Memory:\n${params.relevantMemoriesText}` : ''
-    }${params.skillGuidance ? `\n\n${params.skillGuidance}` : ''}`;
+    }${params.relevantKnowledgeText ? `\n\nRelevant Indexed Local Knowledge:\n${params.relevantKnowledgeText}` : ''}${params.skillGuidance ? `\n\n${params.skillGuidance}` : ''}`;
 
     const messages: ChatMessage[] = [
       {
@@ -185,6 +212,137 @@ Rules:
       };
     });
   }
+
+  async replanSteps(params: {
+    goal: string;
+    approvedRoots: string[];
+    toolsDescription: string;
+    remainingStepsBudget: number;
+    completedSteps: Array<{
+      title: string;
+      toolName?: string;
+      actualOutcome?: string;
+      verified?: boolean;
+    }>;
+    failedStep: {
+      title: string;
+      toolName?: string;
+      args?: Record<string, unknown>;
+      error?: string;
+      actualOutcome?: string;
+    };
+    providerId?: string;
+    model?: string;
+    skillGuidance?: string;
+  }): Promise<PlannedStepInput[]> {
+    if (params.remainingStepsBudget <= 0) return [];
+    const useExplicit = Boolean(params.providerId && params.providerId !== 'auto');
+    let fallbackProvider: Awaited<ReturnType<ProviderRegistry['getDefault']>> | undefined;
+    if (!this.router) {
+      fallbackProvider = useExplicit
+        ? this.registry.get(params.providerId!)
+        : await this.registry.getDefault();
+      if (!fallbackProvider || !(await fallbackProvider.isConfigured())) {
+        return [];
+      }
+    }
+
+    const rootsText =
+      params.approvedRoots.length > 0
+        ? params.approvedRoots.map((r) => `- ${r}`).join('\n')
+        : '(No approved roots)';
+
+    const systemPrompt = `You are Zack AI's iterative task recovery planner (AUD-003).
+A previous step failed during execution. Inspect what succeeded so far and the failure output, then propose a safe recovery sequence within ${params.remainingStepsBudget} remaining steps. If the task cannot recover safely, return { "steps": [] }.
+
+Approved root directories:
+${rootsText}
+
+Available tools:
+${params.toolsDescription}
+
+Return ONLY valid JSON: { "steps": [ { "title": "...", "toolName": "...", "args": {}, "expectedOutcome": "..." } ] }.${params.skillGuidance ? `\n\n${params.skillGuidance}` : ''}`;
+
+    const observedSummary = JSON.stringify(
+      {
+        goal: params.goal,
+        completedSteps: params.completedSteps,
+        failedStep: {
+          title: params.failedStep.title,
+          toolName: params.failedStep.toolName,
+          error: params.failedStep.error,
+          actualOutcome: params.failedStep.actualOutcome?.slice(0, 1500),
+        },
+      },
+      null,
+      2
+    );
+
+    const messages: ChatMessage[] = [
+      {
+        id: crypto.randomUUID(),
+        role: 'user',
+        content: `Observed progress and failure:\n${observedSummary}`,
+        timestamp: Date.now(),
+      },
+    ];
+
+    try {
+      const res = this.router
+        ? (
+            await this.router.executeChat(
+              {
+                messages,
+                model: useExplicit ? params.model : undefined,
+                systemPrompt,
+                temperature: 0.2,
+                maxTokens: 2048,
+              },
+              {
+                taskType: 'tool_planning',
+                requireTools: true,
+                preferredProviderId: useExplicit ? params.providerId : undefined,
+                preferredModelId: useExplicit ? params.model : undefined,
+                modeOverride: useExplicit ? 'manual' : undefined,
+              }
+            )
+          ).response
+        : await fallbackProvider!.chat({
+            messages,
+            model: params.model,
+            systemPrompt,
+            temperature: 0.2,
+            maxTokens: 2048,
+          });
+
+      const parsed = extractJsonArrayOrObject(res.text) as { steps?: unknown };
+      if (!parsed || !Array.isArray(parsed.steps)) return [];
+
+      return parsed.steps
+        .slice(0, params.remainingStepsBudget)
+        .filter((item) => item && typeof (item as Partial<PlannedStepInput>).toolName === 'string')
+        .map((item, idx) => {
+          const s = item as Partial<PlannedStepInput>;
+          return {
+            title:
+              typeof s.title === 'string' && s.title.trim()
+                ? s.title.trim()
+                : `Recovery Step ${idx + 1}`,
+            toolName: String(s.toolName).trim(),
+            args:
+              typeof s.args === 'object' && s.args !== null && !Array.isArray(s.args)
+                ? (s.args as Record<string, unknown>)
+                : {},
+            expectedOutcome:
+              typeof s.expectedOutcome === 'string' && s.expectedOutcome.trim()
+                ? s.expectedOutcome.trim()
+                : 'التحقق من تعافي الخطوة',
+          };
+        });
+    } catch {
+      return [];
+    }
+  }
 }
 
 export class AgentOrchestrator {
@@ -195,6 +353,7 @@ export class AgentOrchestrator {
   private readonly planner: AgentPlanner;
   private readonly skills?: SkillsService;
   private readonly memory?: MemoryService;
+  private readonly knowledge?: KnowledgeIndexService;
   private readonly onTaskUpdated?: (task: AgentTask) => void;
 
   private readonly controllers = new Map<string, AbortController>();
@@ -211,6 +370,7 @@ export class AgentOrchestrator {
     planner: AgentPlanner;
     skills?: SkillsService;
     memory?: MemoryService;
+    knowledge?: KnowledgeIndexService;
     onTaskUpdated?: (task: AgentTask) => void;
   }) {
     this.taskStore = deps.taskStore;
@@ -220,6 +380,7 @@ export class AgentOrchestrator {
     this.planner = deps.planner;
     this.skills = deps.skills;
     this.memory = deps.memory;
+    this.knowledge = deps.knowledge;
     this.onTaskUpdated = deps.onTaskUpdated;
   }
 
@@ -357,9 +518,20 @@ export class AgentOrchestrator {
         ? relevantMemories.map((m) => `- [${m.category}] ${m.title}: ${m.content}`).join('\n')
         : undefined;
 
+      const relevantKnowledge = this.knowledge ? this.knowledge.search(task.goal, 4) : [];
+      const relevantKnowledgeText = relevantKnowledge.length
+        ? relevantKnowledge
+            .map((k) => `- [${k.fileName} ${k.lineRange}] (${k.filePath}): ${k.snippet}`)
+            .join('\n')
+        : undefined;
+
+      const commandEnabled = this.permissions.isCommandExecutionEnabled();
+      const baseTools = this.tools
+        .getAll()
+        .filter((t) => commandEnabled || t.name !== 'run_workspace_command');
       const allowedTools = activeSkill
-        ? this.tools.getAll().filter((t) => activeSkill.requiredTools.includes(t.name))
-        : this.tools.getAll();
+        ? baseTools.filter((t) => activeSkill.requiredTools.includes(t.name))
+        : baseTools;
 
       const toolsDescription = allowedTools
         .map(
@@ -377,6 +549,7 @@ export class AgentOrchestrator {
         model: task.model,
         skillGuidance: activeSkill ? wrapUntrustedSkillInstructions(activeSkill) : undefined,
         relevantMemoriesText,
+        relevantKnowledgeText,
       });
 
       if (controller.signal.aborted) {
@@ -397,9 +570,10 @@ export class AgentOrchestrator {
         };
       });
 
-      task = this.commitTask({ ...task, steps });
+      task = this.commitTask({ ...task, steps, replansUsed: 0 });
+      let replansUsed = 0;
 
-      // ── 2. Step-by-step execution + approval + verification ──
+      // ── 2. Iterative Step Execution -> Observation -> Verification -> Bounded Replan ──
       for (let i = 0; i < task.steps.length; i++) {
         if (controller.signal.aborted) {
           throw new Error(timedOut ? 'انتهت المهلة الزمنية للمهمة.' : 'تم إلغاء المهمة.');
@@ -577,13 +751,89 @@ export class AgentOrchestrator {
             rollbackId: result.rollbackId,
             finishedAt: Date.now(),
           };
-          const nextSteps = task.steps.map((s, idx) => (idx === i ? step : s));
+          const stepsWithFailure = task.steps.map((s, idx) => (idx === i ? step : s));
+
+          const remainingBudget = task.maxSteps - stepsWithFailure.length;
+          if (
+            this.planner.replanSteps &&
+            !controller.signal.aborted &&
+            replansUsed < MAX_REPLAN_ATTEMPTS &&
+            remainingBudget > 0
+          ) {
+            task = this.commitTask({
+              ...task,
+              status: 'planning',
+              steps: stepsWithFailure,
+            });
+
+            const recoveryPlanned = await this.planner.replanSteps({
+              goal: task.goal,
+              approvedRoots: this.permissions.getApprovedRootPaths(),
+              toolsDescription,
+              remainingStepsBudget: remainingBudget,
+              completedSteps: stepsWithFailure
+                .filter((s) => s.status === 'completed')
+                .map((s) => ({
+                  title: s.title,
+                  toolName: s.toolName,
+                  actualOutcome: s.actualOutcome,
+                  verified: s.verified,
+                })),
+              failedStep: {
+                title: step.title,
+                toolName: step.toolName,
+                args: step.args,
+                error: errMsg,
+                actualOutcome: result.output,
+              },
+              providerId: task.providerId,
+              model: task.model,
+              skillGuidance: activeSkill ? wrapUntrustedSkillInstructions(activeSkill) : undefined,
+            });
+
+            if (recoveryPlanned.length > 0 && !controller.signal.aborted) {
+              replansUsed += 1;
+              const appended: AgentStepRecord[] = recoveryPlanned
+                .slice(0, remainingBudget)
+                .map((p, rIdx) => {
+                  const recoveryTool = this.tools.get(p.toolName);
+                  return {
+                    id: crypto.randomUUID(),
+                    index: stepsWithFailure.length + rIdx,
+                    title: p.title,
+                    toolName: p.toolName,
+                    args: p.args,
+                    riskLevel: recoveryTool?.riskLevel ?? 'high',
+                    status: 'pending',
+                    expectedOutcome: p.expectedOutcome,
+                  };
+                });
+
+              this.permissions.logAudit({
+                taskId: task.id,
+                category: 'task',
+                action: 'agent_replan',
+                riskLevel: 'low',
+                outcome: 'allowed',
+                detail: `Replanned ${appended.length} recovery step(s) after "${step.title}" failed`,
+              });
+
+              task = this.commitTask({
+                ...task,
+                status: 'running',
+                replansUsed,
+                steps: [...stepsWithFailure, ...appended],
+              });
+              continue;
+            }
+          }
+
           task = this.commitTask({
             ...task,
             status: 'failed',
-            steps: nextSteps,
+            steps: stepsWithFailure,
             error: errMsg,
-            summaryReport: this.buildTruthfulReport(nextSteps),
+            summaryReport: this.buildTruthfulReport(stepsWithFailure),
           });
           return;
         }

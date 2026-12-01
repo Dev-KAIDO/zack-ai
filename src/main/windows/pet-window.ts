@@ -1,5 +1,5 @@
 /**
- * Pet Overlay Window — Transparent, always-on-top PixiJS character.
+ * Pet Overlay Window — Transparent, always-on-top Three.js celestial companion.
  *
  * Restores persisted screen coordinates clamped to available display bounds
  * and respects initial visibility preferences.

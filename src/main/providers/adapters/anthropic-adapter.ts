@@ -9,6 +9,10 @@
 
 import log from 'electron-log';
 import type { AIModelInfo } from '../../../shared/types';
+import {
+  CURATED_ANTHROPIC_CATALOG,
+  filterCatalogByDiscoveredIds,
+} from '../capability-catalog';
 import type { SecureStorage } from '../secure-storage';
 import type { AIProvider, ProviderChatRequest, ProviderChatResponse } from '../types';
 import {
@@ -20,48 +24,10 @@ import {
 const SECRET_KEY_NAME = 'provider.anthropic.apiKey';
 const ANTHROPIC_API_URL = 'https://api.anthropic.com/v1';
 const ANTHROPIC_VERSION = '2023-06-01';
+const MODEL_CACHE_TTL_MS = 5 * 60_000;
+const DEFAULT_ANTHROPIC_IDS = ['claude-3-5-haiku-latest', 'claude-3-7-sonnet-latest'];
 
-export const ANTHROPIC_MODELS: AIModelInfo[] = [
-  {
-    id: 'claude-3-5-haiku-latest',
-    name: 'Claude 3.5 Haiku',
-    provider: 'anthropic',
-    contextWindow: 200_000,
-    maxOutputTokens: 8_192,
-    capabilities: {
-      chat: true,
-      vision: true,
-      functionCalling: true,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: 'standard',
-      latencyTier: 'fast',
-      costTier: 'economy',
-      estimatedCostPer1MTokensUsd: 1.6,
-      isLocal: false,
-    },
-    isDefault: true,
-  },
-  {
-    id: 'claude-3-7-sonnet-latest',
-    name: 'Claude 3.7 Sonnet',
-    provider: 'anthropic',
-    contextWindow: 200_000,
-    maxOutputTokens: 16_384,
-    capabilities: {
-      chat: true,
-      vision: true,
-      functionCalling: true,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: 'high',
-      latencyTier: 'medium',
-      costTier: 'premium',
-      estimatedCostPer1MTokensUsd: 7.5,
-      isLocal: false,
-    },
-  },
-];
+export const ANTHROPIC_MODELS: AIModelInfo[] = CURATED_ANTHROPIC_CATALOG;
 
 export function buildAnthropicPayload(request: ProviderChatRequest, model: string, stream: boolean) {
   const { systemPrompt, turns } = buildLinearConversation(request.messages, request.systemPrompt);
@@ -114,6 +80,8 @@ export class AnthropicAdapter implements AIProvider {
   readonly requiresApiKey = true;
 
   private readonly storage: SecureStorage;
+  private cachedModels: AIModelInfo[] | null = null;
+  private lastModelsFetchAt = 0;
 
   constructor(storage: SecureStorage) {
     this.storage = storage;
@@ -131,29 +99,62 @@ export class AnthropicAdapter implements AIProvider {
     return this.storage.retrieveSecret(SECRET_KEY_NAME) !== null;
   }
 
+  private async fetchDiscoveredModels(apiKey: string): Promise<AIModelInfo[]> {
+    const res = await fetch(`${ANTHROPIC_API_URL}/models`, {
+      method: 'GET',
+      headers: {
+        'x-api-key': apiKey,
+        'anthropic-version': ANTHROPIC_VERSION,
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(`HTTP_AUTH_${res.status}`);
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`${res.status} ${body}`);
+    }
+
+    const body = (await res.json()) as { data?: Array<{ id?: string }> };
+    const ids = (body.data ?? [])
+      .map((item) => (typeof item.id === 'string' ? item.id.trim() : ''))
+      .filter(Boolean);
+    const resolved = filterCatalogByDiscoveredIds(
+      CURATED_ANTHROPIC_CATALOG,
+      ids,
+      DEFAULT_ANTHROPIC_IDS
+    );
+    this.cachedModels = resolved;
+    this.lastModelsFetchAt = Date.now();
+    return resolved;
+  }
+
+  async refreshModels(): Promise<void> {
+    const key = this.storage.retrieveSecret(SECRET_KEY_NAME);
+    if (!key) return;
+    if (this.cachedModels && Date.now() - this.lastModelsFetchAt < MODEL_CACHE_TTL_MS) {
+      return;
+    }
+    try {
+      await this.fetchDiscoveredModels(key);
+    } catch {
+      // Retain existing fallback/cached model list if discovery fails
+    }
+  }
+
   async configure(apiKey: string): Promise<boolean> {
     const trimmed = apiKey.trim();
     if (!trimmed) return false;
 
     try {
-      const res = await fetch(`${ANTHROPIC_API_URL}/models`, {
-        method: 'GET',
-        headers: {
-          'x-api-key': trimmed,
-          'anthropic-version': ANTHROPIC_VERSION,
-        },
-        signal: AbortSignal.timeout(8000),
-      });
-
-      if (res.status === 401 || res.status === 403) {
+      await this.fetchDiscoveredModels(trimmed);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('HTTP_AUTH_')) {
         log.warn('[AnthropicAdapter] Rejected invalid API key');
         return false;
       }
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`${res.status} ${body}`);
-      }
-    } catch (err) {
       throw new Error(formatHttpProviderError('Anthropic', err));
     }
 
@@ -164,18 +165,22 @@ export class AnthropicAdapter implements AIProvider {
 
   async removeCredentials(): Promise<void> {
     this.storage.removeSecret(SECRET_KEY_NAME);
+    this.cachedModels = null;
+    this.lastModelsFetchAt = 0;
     log.info('[AnthropicAdapter] Credentials removed');
   }
 
   getModels(): AIModelInfo[] {
-    return ANTHROPIC_MODELS;
+    if (this.cachedModels?.length) return this.cachedModels;
+    return filterCatalogByDiscoveredIds(CURATED_ANTHROPIC_CATALOG, [], DEFAULT_ANTHROPIC_IDS);
   }
 
   private resolveModel(requested?: string): string {
-    if (requested && ANTHROPIC_MODELS.some((m) => m.id === requested)) {
+    const models = this.getModels();
+    if (requested && models.some((m) => m.id === requested)) {
       return requested;
     }
-    return ANTHROPIC_MODELS[0].id;
+    return models[0].id;
   }
 
   async chat(request: ProviderChatRequest): Promise<ProviderChatResponse> {

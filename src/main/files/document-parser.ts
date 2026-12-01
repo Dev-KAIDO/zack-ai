@@ -1,0 +1,416 @@
+/**
+ * Main-Process Bounded Document Parser — Safe OOXML (DOCX/PPTX/XLSX),
+ * UTF-8 text/code, PDF, and image buffer ingestion.
+ *
+ * Security safeguards:
+ *  - Uses `zlib.inflateRawSync` directly on Central Directory entries with hard
+ *    decompression bomb caps (max entries, max per-entry & total inflated bytes)
+ *  - Rejects binary null-byte payloads masquerading as text
+ *  - Strips XML tags & decodes standard XML entities cleanly without DTD/XXE evaluation
+ *
+ * @module main/files/document-parser
+ */
+
+import path from 'path';
+import zlib from 'zlib';
+import {
+  classifyFileCapability,
+  type FileAttachmentKind,
+} from '../../shared/files/capability-registry';
+
+const ZIP_EOCD_SIG = 0x06054b50;
+const ZIP_CEN_SIG = 0x02014b50;
+const ZIP_LOC_SIG = 0x04034b50;
+
+const MAX_ZIP_ENTRIES = 250;
+const MAX_ZIP_ENTRY_BYTES = 4 * 1024 * 1024;
+const MAX_ZIP_TOTAL_BYTES = 12 * 1024 * 1024;
+const MAX_EXTRACTED_TEXT_CHARS = 48_000;
+
+export interface ParsedFileResult {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  kind: FileAttachmentKind;
+  status: 'ready' | 'unsupported' | 'error';
+  extractedText?: string;
+  truncated?: boolean;
+  dataBase64?: string;
+  itemCount?: number;
+  warning?: string;
+  error?: string;
+}
+
+function decodeXmlEntities(raw: string): string {
+  return raw
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_m, dec) => {
+      const code = Number(dec);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_m, hex) => {
+      const code = parseInt(hex, 16);
+      return Number.isFinite(code) && code > 0 && code < 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&amp;/g, '&');
+}
+
+function stripXmlToText(xml: string, blockTagsPattern: RegExp): string {
+  const withBreaks = xml
+    .replace(/<w:tab\b[^>]*\/>/gi, '\t')
+    .replace(/<w:br\b[^>]*\/>/gi, '\n')
+    .replace(blockTagsPattern, '\n');
+  const plain = decodeXmlEntities(withBreaks.replace(/<[^>]+>/g, ''));
+  return plain
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .filter(Boolean)
+    .join('\n');
+}
+
+/**
+ * Safe zero-dependency ZIP entry reader enforcing strict uncompressed byte bounds.
+ */
+export function readZipXmlEntriesSafe(buffer: Buffer): Map<string, string> {
+  if (buffer.length < 22) {
+    throw new Error('الملف المضغوط غير صالح أو تالف.');
+  }
+
+  // Locate End of Central Directory (last 64KB tail scan)
+  const minOffset = Math.max(0, buffer.length - 65557);
+  let eocdOffset = -1;
+  for (let pos = buffer.length - 22; pos >= minOffset; pos--) {
+    if (buffer.readUInt32LE(pos) === ZIP_EOCD_SIG) {
+      eocdOffset = pos;
+      break;
+    }
+  }
+  if (eocdOffset === -1) {
+    throw new Error('تعذر قراءة بنية ZIP الداخلية للمستند.');
+  }
+
+  const totalEntries = buffer.readUInt16LE(eocdOffset + 10);
+  const centralDirSize = buffer.readUInt32LE(eocdOffset + 12);
+  const centralDirOffset = buffer.readUInt32LE(eocdOffset + 16);
+
+  if (totalEntries > MAX_ZIP_ENTRIES) {
+    throw new Error(`يتجاوز الملف الحد الأقصى لعدد العناصر الداخلية (${MAX_ZIP_ENTRIES}).`);
+  }
+  if (centralDirOffset + centralDirSize > eocdOffset) {
+    throw new Error('بنية الفهرس المركزي لملف المستند غير صالحة.');
+  }
+
+  const out = new Map<string, string>();
+  let totalInflated = 0;
+  let ptr = centralDirOffset;
+
+  for (let i = 0; i < totalEntries && ptr + 46 <= buffer.length; i++) {
+    if (buffer.readUInt32LE(ptr) !== ZIP_CEN_SIG) break;
+
+    const method = buffer.readUInt16LE(ptr + 10);
+    const compressedSize = buffer.readUInt32LE(ptr + 20);
+    const uncompressedSize = buffer.readUInt32LE(ptr + 24);
+    const nameLen = buffer.readUInt16LE(ptr + 28);
+    const extraLen = buffer.readUInt16LE(ptr + 30);
+    const commentLen = buffer.readUInt16LE(ptr + 32);
+    const localHeaderOffset = buffer.readUInt32LE(ptr + 42);
+
+    const entryName = buffer.toString('utf8', ptr + 46, ptr + 46 + nameLen);
+    ptr += 46 + nameLen + extraLen + commentLen;
+
+    // Only inflate XML files inside safe relative paths
+    if (!entryName.toLowerCase().endsWith('.xml') || entryName.includes('..')) {
+      continue;
+    }
+    if (uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
+      throw new Error(`عنصر داخلي يتجاوز الحد الأقصى المسموح (${entryName}).`);
+    }
+    if (localHeaderOffset + 30 > buffer.length || buffer.readUInt32LE(localHeaderOffset) !== ZIP_LOC_SIG) {
+      continue;
+    }
+
+    const locNameLen = buffer.readUInt16LE(localHeaderOffset + 26);
+    const locExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
+    const dataStart = localHeaderOffset + 30 + locNameLen + locExtraLen;
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > buffer.length) continue;
+
+    const slice = buffer.subarray(dataStart, dataEnd);
+    let inflated: Buffer;
+    if (method === 0) {
+      inflated = slice;
+    } else if (method === 8) {
+      inflated = zlib.inflateRawSync(slice, { maxOutputLength: MAX_ZIP_ENTRY_BYTES });
+    } else {
+      continue;
+    }
+
+    totalInflated += inflated.byteLength;
+    if (totalInflated > MAX_ZIP_TOTAL_BYTES) {
+      throw new Error('حجم المحتوى المستخرج يتجاوز حد الأمان ضد الملفات المضغوطة.');
+    }
+
+    out.set(entryName, inflated.toString('utf8'));
+  }
+
+  return out;
+}
+
+function extractDocxText(entries: Map<string, string>): { text: string; itemCount: number } {
+  const docXml = entries.get('word/document.xml');
+  if (!docXml) {
+    throw new Error('لم يتم العثور على word/document.xml داخل ملف DOCX.');
+  }
+  const body = stripXmlToText(docXml, /<\/(?:w:p|w:tr)>/gi);
+  return {
+    text: body,
+    itemCount: Math.max(1, body.split('\n').filter(Boolean).length),
+  };
+}
+
+function extractPptxText(entries: Map<string, string>): { text: string; itemCount: number } {
+  const slideKeys = Array.from(entries.keys())
+    .filter((k) => /^ppt\/slides\/slide\d+\.xml$/i.test(k))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/slide(\d+)\.xml/i)?.[1] ?? '0', 10);
+      const nb = parseInt(b.match(/slide(\d+)\.xml/i)?.[1] ?? '0', 10);
+      return na - nb;
+    });
+
+  if (slideKeys.length === 0) {
+    throw new Error('لم يتم العثور على شرائح نصية داخل ملف PPTX.');
+  }
+
+  const sections = slideKeys.map((key, idx) => {
+    const slideNum = key.match(/slide(\d+)\.xml/i)?.[1] ?? String(idx + 1);
+    const slideText = stripXmlToText(entries.get(key) ?? '', /<\/(?:a:p|p:txBody)>/gi);
+    return slideText ? `[Slide ${slideNum}]\n${slideText}` : `[Slide ${slideNum}] (empty)`;
+  });
+
+  return {
+    text: sections.join('\n\n'),
+    itemCount: slideKeys.length,
+  };
+}
+
+function extractXlsxText(entries: Map<string, string>): { text: string; itemCount: number } {
+  const sharedStringsXml = entries.get('xl/sharedStrings.xml') ?? '';
+  const sharedStrings: string[] = [];
+  if (sharedStringsXml) {
+    const siMatches = sharedStringsXml.match(/<si\b[^>]*>[\s\S]*?<\/si>/gi) ?? [];
+    for (const si of siMatches) {
+      const texts = Array.from(si.matchAll(/<t(?:\s+[^>]*)?>([\s\S]*?)<\/t>/gi)).map((m) =>
+        decodeXmlEntities(m[1] ?? '')
+      );
+      sharedStrings.push(texts.join(''));
+    }
+  }
+
+  const sheetKeys = Array.from(entries.keys())
+    .filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/i.test(k))
+    .sort((a, b) => {
+      const na = parseInt(a.match(/sheet(\d+)\.xml/i)?.[1] ?? '0', 10);
+      const nb = parseInt(b.match(/sheet(\d+)\.xml/i)?.[1] ?? '0', 10);
+      return na - nb;
+    });
+
+  if (sheetKeys.length === 0) {
+    throw new Error('لم يتم العثور على أوراق عمل صالحة داخل ملف XLSX.');
+  }
+
+  const outputSheets: string[] = [];
+  for (const key of sheetKeys) {
+    const sheetNum = key.match(/sheet(\d+)\.xml/i)?.[1] ?? '?';
+    const xml = entries.get(key) ?? '';
+    const rows = xml.match(/<row\b[^>]*>[\s\S]*?<\/row>/gi) ?? [];
+    const lines: string[] = [];
+
+    for (const row of rows.slice(0, 300)) {
+      const cells = row.match(/<c\b[^>]*>[\s\S]*?<\/c>/gi) ?? [];
+      const rowValues: string[] = [];
+      for (const cell of cells) {
+        const typeMatch = cell.match(/\bt="([^"]+)"/i);
+        const cellType = typeMatch?.[1] ?? '';
+        if (cellType === 'inlineStr') {
+          const tMatch = cell.match(/<t(?:\s+[^>]*)?>([\s\S]*?)<\/t>/i);
+          rowValues.push(decodeXmlEntities(tMatch?.[1] ?? ''));
+          continue;
+        }
+        const vMatch = cell.match(/<v>([\s\S]*?)<\/v>/i);
+        const rawVal = vMatch?.[1] ?? '';
+        if (cellType === 's') {
+          const idx = parseInt(rawVal, 10);
+          rowValues.push(Number.isFinite(idx) && sharedStrings[idx] !== undefined ? sharedStrings[idx] : rawVal);
+        } else {
+          rowValues.push(decodeXmlEntities(rawVal));
+        }
+      }
+      const line = rowValues.join(' | ').trim();
+      if (line) lines.push(line);
+    }
+
+    outputSheets.push(
+      `[Sheet ${sheetNum}]${lines.length ? '\n' + lines.join('\n') : ' (empty)'}`
+    );
+  }
+
+  return {
+    text: outputSheets.join('\n\n'),
+    itemCount: sheetKeys.length,
+  };
+}
+
+function capExtractedText(raw: string): { text: string; truncated: boolean } {
+  const normalized = raw.trim();
+  if (normalized.length <= MAX_EXTRACTED_TEXT_CHARS) {
+    return { text: normalized, truncated: false };
+  }
+  return {
+    text: `${normalized.slice(0, MAX_EXTRACTED_TEXT_CHARS)}\n\n[... truncated at ${MAX_EXTRACTED_TEXT_CHARS} chars ...]`,
+    truncated: true,
+  };
+}
+
+export function parseAttachmentBuffer(input: {
+  id?: string;
+  fileName: string;
+  mimeType?: string;
+  buffer: Buffer;
+  locale?: 'ar' | 'en';
+}): ParsedFileResult {
+  const id = input.id?.trim() || `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const cleanName = path.basename(input.fileName.trim() || 'attachment');
+  const mime = input.mimeType?.trim() || 'application/octet-stream';
+  const byteLength = input.buffer.byteLength;
+  const spec = classifyFileCapability(cleanName, mime, byteLength);
+  const isEn = input.locale === 'en';
+
+  if (spec.status === 'too_large') {
+    return {
+      id,
+      fileName: cleanName,
+      mimeType: mime,
+      byteLength,
+      kind: spec.kind,
+      status: 'error',
+      error: isEn ? spec.reasonEn : spec.reasonAr,
+    };
+  }
+
+  if (spec.status === 'unsupported') {
+    return {
+      id,
+      fileName: cleanName,
+      mimeType: mime,
+      byteLength,
+      kind: 'unsupported',
+      status: 'unsupported',
+      error: isEn ? spec.reasonEn : spec.reasonAr,
+    };
+  }
+
+  try {
+    if (spec.kind === 'pdf') {
+      return {
+        id,
+        fileName: cleanName,
+        mimeType: 'application/pdf',
+        byteLength,
+        kind: 'pdf',
+        status: 'ready',
+        dataBase64: input.buffer.toString('base64'),
+      };
+    }
+
+    if (spec.kind === 'image') {
+      const normalizedMime = /^image\/(png|jpe?g|webp)$/i.test(mime)
+        ? mime.toLowerCase().replace('image/jpg', 'image/jpeg')
+        : spec.ext === '.png'
+          ? 'image/png'
+          : spec.ext === '.webp'
+            ? 'image/webp'
+            : 'image/jpeg';
+
+      return {
+        id,
+        fileName: cleanName,
+        mimeType: normalizedMime,
+        byteLength,
+        kind: 'image',
+        status: 'ready',
+        dataBase64: input.buffer.toString('base64'),
+      };
+    }
+
+    if (spec.kind === 'text') {
+      const sample = input.buffer.subarray(0, Math.min(input.buffer.length, 4096));
+      if (sample.includes(0)) {
+        return {
+          id,
+          fileName: cleanName,
+          mimeType: mime,
+          byteLength,
+          kind: 'unsupported',
+          status: 'unsupported',
+          error: isEn
+            ? 'Binary null bytes detected; file cannot be parsed safely as UTF-8 text.'
+            : 'يحتوي الملف على بيانات ثنائية غير نصية ولا يمكن قراءته كنص UTF-8.',
+        };
+      }
+      const { text, truncated } = capExtractedText(input.buffer.toString('utf8'));
+      const lineCount = text ? text.split(/\r?\n/).length : 0;
+      return {
+        id,
+        fileName: cleanName,
+        mimeType: mime,
+        byteLength,
+        kind: 'text',
+        status: 'ready',
+        extractedText: text,
+        truncated,
+        itemCount: lineCount,
+      };
+    }
+
+    // Office OOXML formats (.docx / .pptx / .xlsx)
+    const xmlEntries = readZipXmlEntriesSafe(input.buffer);
+    const extracted =
+      spec.kind === 'docx'
+        ? extractDocxText(xmlEntries)
+        : spec.kind === 'pptx'
+          ? extractPptxText(xmlEntries)
+          : extractXlsxText(xmlEntries);
+
+    const { text, truncated } = capExtractedText(extracted.text);
+    return {
+      id,
+      fileName: cleanName,
+      mimeType: mime,
+      byteLength,
+      kind: spec.kind,
+      status: 'ready',
+      extractedText: text,
+      truncated,
+      itemCount: extracted.itemCount,
+      warning: truncated
+        ? isEn
+          ? 'Large document excerpted to safe prompt limit.'
+          : 'تم اختصار النص المستخرج إلى الحد الآمن للمحادثة.'
+        : undefined,
+    };
+  } catch (err) {
+    return {
+      id,
+      fileName: cleanName,
+      mimeType: mime,
+      byteLength,
+      kind: spec.kind,
+      status: 'error',
+      error: err instanceof Error ? err.message : isEn ? 'Failed to parse document.' : 'تعذر تحليل الملف.',
+    };
+  }
+}

@@ -3,6 +3,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
+import { Orbit } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 export default function TitleBar() {
@@ -18,7 +19,9 @@ export default function TitleBar() {
   return (
     <div className="title-bar">
       <div className="title-bar-drag">
-        <span className="title-bar-logo">🪐</span>
+        <span className="title-bar-logo" aria-hidden="true">
+          <Orbit size={16} />
+        </span>
         <span className="title-bar-text">{t('app.title')}</span>
       </div>
 

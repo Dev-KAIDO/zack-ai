@@ -8,8 +8,12 @@
  */
 
 import Store from 'electron-store';
-import type { CharacterId } from '../../shared/characters/catalog';
-import type { InteractionMode, PetSettings, VoiceSettings } from '../../shared/types';
+import {
+  DEFAULT_CHARACTER_ID,
+  normalizeCharacterId,
+  type CharacterId,
+} from '../../shared/characters/catalog';
+import type { InteractionMode, PetSettings, QualityTier, VoiceSettings } from '../../shared/types';
 
 export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionMode>([
   'normal',
@@ -20,11 +24,17 @@ export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionM
 ]);
 
 export const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
-  'zack',
   'sun',
   'moon',
   'earth',
   'mars',
+]);
+
+export const VALID_QUALITY_TIERS: ReadonlySet<string> = new Set<QualityTier>([
+  'auto',
+  'high',
+  'balanced',
+  'low',
 ]);
 
 const HHMM_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
@@ -34,7 +44,8 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   mode: 'normal',
   muted: false,
   reducedMotion: false,
-  activeCharacterId: 'zack',
+  activeCharacterId: DEFAULT_CHARACTER_ID,
+  qualityTier: 'auto',
   proactiveEnabled: true,
   humorEnabled: true,
   quietHoursEnabled: false,
@@ -115,8 +126,15 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
   if (typeof patch.reducedMotion === 'boolean') {
     next.reducedMotion = patch.reducedMotion;
   }
-  if (typeof patch.activeCharacterId === 'string' && VALID_CHARACTER_IDS.has(patch.activeCharacterId)) {
-    next.activeCharacterId = patch.activeCharacterId as CharacterId;
+  if (typeof patch.activeCharacterId === 'string') {
+    if ((patch.activeCharacterId as string) === 'zack') {
+      next.activeCharacterId = normalizeCharacterId('zack');
+    } else if (VALID_CHARACTER_IDS.has(patch.activeCharacterId)) {
+      next.activeCharacterId = patch.activeCharacterId as CharacterId;
+    }
+  }
+  if (typeof patch.qualityTier === 'string' && VALID_QUALITY_TIERS.has(patch.qualityTier)) {
+    next.qualityTier = patch.qualityTier as QualityTier;
   }
   if (typeof patch.proactiveEnabled === 'boolean') {
     next.proactiveEnabled = patch.proactiveEnabled;
@@ -203,6 +221,26 @@ export function mergeVoiceSettings(
   }
   if (typeof patch.outputDeviceId === 'string' && patch.outputDeviceId.trim()) {
     next.outputDeviceId = patch.outputDeviceId.trim();
+  }
+  if (patch.characterVoices && typeof patch.characterVoices === 'object') {
+    const mergedMap = { ...(current.characterVoices ?? {}) };
+    for (const [charKey, entry] of Object.entries(patch.characterVoices)) {
+      if (!VALID_CHARACTER_IDS.has(charKey) || !entry || typeof entry !== 'object') continue;
+      const typedKey = charKey as CharacterId;
+      const prev = mergedMap[typedKey] ?? {};
+      mergedMap[typedKey] = {
+        ...prev,
+        ...(typeof entry.voiceIdAr === 'string' ? { voiceIdAr: entry.voiceIdAr } : {}),
+        ...(typeof entry.voiceIdEn === 'string' ? { voiceIdEn: entry.voiceIdEn } : {}),
+        ...(typeof entry.rateMultiplier === 'number' && Number.isFinite(entry.rateMultiplier)
+          ? { rateMultiplier: Math.min(Math.max(Number(entry.rateMultiplier.toFixed(2)), 0.7), 1.4) }
+          : {}),
+        ...(typeof entry.pitch === 'number' && Number.isFinite(entry.pitch)
+          ? { pitch: Math.min(Math.max(Number(entry.pitch.toFixed(2)), 0.7), 1.4) }
+          : {}),
+      };
+    }
+    next.characterVoices = mergedMap;
   }
 
   return next;

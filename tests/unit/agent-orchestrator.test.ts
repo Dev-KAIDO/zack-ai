@@ -24,6 +24,10 @@ import {
 } from '../../src/main/security/permission-policy';
 import { createDefaultToolRegistry } from '../../src/main/tools/registry';
 import { RollbackJournal, type RollbackBackend } from '../../src/main/tools/rollback-journal';
+import {
+  validateWorkspaceCommandArgs,
+  workspaceCommandTool,
+} from '../../src/main/tools/workspace-command-tool';
 import type { AgentTask } from '../../src/shared/types';
 
 function createMemBackend<T = unknown>(): { get(k: string): T | undefined; set(k: string, v: T): void } {
@@ -228,5 +232,126 @@ describe('AgentOrchestrator & TaskStore', () => {
 
     const recovered = store.recoverInterruptedTasks();
     expect(recovered[0].status).toBe('interrupted');
+  });
+
+  it('iteratively observes failed steps and replans bounded recovery without exceeding maxSteps (AUD-003)', async () => {
+    const taskStore = new TaskStore(createMemBackend() as unknown as TaskStoreBackend);
+    const permissions = new PermissionPolicyService(createMemBackend() as unknown as PermissionsBackend);
+    permissions.addApprovedRoot(canonicalRoot);
+    const rollback = new RollbackJournal(createMemBackend() as unknown as RollbackBackend);
+    const tools = createDefaultToolRegistry();
+
+    const actualFile = path.join(canonicalRoot, 'found-notes.txt');
+    fs.writeFileSync(actualFile, 'Verified content inside repo', 'utf8');
+
+    let replanObservedError = '';
+    const planner: AgentPlanner = {
+      planSteps: async () => [
+        {
+          title: 'Read expected notes file',
+          toolName: 'read_file',
+          args: { path: path.join(canonicalRoot, 'missing-notes.txt') },
+          expectedOutcome: 'Read notes',
+        },
+      ],
+      replanSteps: async (params) => {
+        replanObservedError = params.failedStep.error ?? '';
+        return [
+          {
+            title: 'Read discovered notes file',
+            toolName: 'read_file',
+            args: { path: actualFile },
+            expectedOutcome: 'Read found-notes.txt cleanly',
+          },
+        ];
+      },
+    };
+
+    const snapshots: AgentTask[] = [];
+    const orchestrator = new AgentOrchestrator({
+      taskStore,
+      tools,
+      permissions,
+      rollback,
+      planner,
+      onTaskUpdated: (t) => {
+        const idx = snapshots.findIndex((x) => x.id === t.id);
+        if (idx === -1) snapshots.push(t);
+        else snapshots[idx] = t;
+      },
+    });
+
+    const task = orchestrator.startTask('Inspect notes safely', { maxSteps: 4 });
+    const finished = await waitForTerminalStatus(snapshots, task.id);
+
+    expect(finished.status).toBe('completed');
+    expect(finished.replansUsed).toBe(1);
+    expect(replanObservedError.length).toBeGreaterThan(0);
+    expect(finished.steps).toHaveLength(2);
+    expect(finished.steps[0].status).toBe('failed');
+    expect(finished.steps[1].status).toBe('completed');
+    expect(finished.steps[1].actualOutcome).toContain('Verified content inside repo');
+    expect(permissions.getAuditLog().some((e) => e.action === 'agent_replan')).toBe(true);
+  });
+
+  it('keeps workspace command runner disabled by default and enforces allowlist & approved-root cwd (AUD-004)', async () => {
+    const permissions = new PermissionPolicyService(createMemBackend() as unknown as PermissionsBackend);
+    permissions.addApprovedRoot(canonicalRoot);
+    const rollback = new RollbackJournal(createMemBackend() as unknown as RollbackBackend);
+    const ctx = {
+      taskId: 'cmd-test',
+      signal: new AbortController().signal,
+      permissions,
+      rollback,
+    };
+
+    // Disabled by default: preview rejects, execute fails closed
+    expect(permissions.isCommandExecutionEnabled()).toBe(false);
+    await expect(
+      workspaceCommandTool.preview({ executable: 'node', args: ['--version'], cwd: canonicalRoot }, ctx)
+    ).rejects.toThrow();
+    const blockedRes = await workspaceCommandTool.execute(
+      { executable: 'node', args: ['--version'], cwd: canonicalRoot },
+      ctx
+    );
+    expect(blockedRes.ok).toBe(false);
+
+    // Enable explicit opt-in permission scope
+    permissions.setCommandExecutionEnabled(true);
+    expect(permissions.isCommandExecutionEnabled()).toBe(true);
+
+    // Disallowed shell, metacharacters, unsafe git subcommand, node -e, and outside-root cwd must all be rejected
+    expect(() =>
+      validateWorkspaceCommandArgs({ executable: 'powershell', args: ['-c', 'ls'], cwd: canonicalRoot }, [canonicalRoot])
+    ).toThrow();
+    expect(() =>
+      validateWorkspaceCommandArgs({ executable: 'git', args: ['status && whoami'], cwd: canonicalRoot }, [canonicalRoot])
+    ).toThrow();
+    expect(() =>
+      validateWorkspaceCommandArgs({ executable: 'git', args: ['push'], cwd: canonicalRoot }, [canonicalRoot])
+    ).toThrow();
+    expect(() =>
+      validateWorkspaceCommandArgs({ executable: 'node', args: ['-e', 'process.exit(0)'], cwd: canonicalRoot }, [canonicalRoot])
+    ).toThrow();
+    expect(() =>
+      validateWorkspaceCommandArgs(
+        { executable: 'node', args: ['--version'], cwd: path.dirname(canonicalRoot) },
+        [canonicalRoot]
+      )
+    ).toThrow();
+
+    const preview = await workspaceCommandTool.preview(
+      { executable: 'node', args: ['--version'], cwd: canonicalRoot },
+      ctx
+    );
+    expect(preview.riskLevel).toBe('high');
+
+    const runRes = await workspaceCommandTool.execute(
+      { executable: 'node', args: ['--version'], cwd: canonicalRoot },
+      ctx
+    );
+    expect(runRes.ok).toBe(true);
+    expect(runRes.verified).toBe(true);
+    expect(runRes.output).toMatch(/^v\d+\./);
   });
 });

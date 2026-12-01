@@ -6,7 +6,7 @@
 
 <br /><br />
 
-<img src="docs/assets/typing-subtitle-ar.svg" alt="رفيق سطح مكتب ذكي ومحلي • ثنائي اللغة AR / EN • شخصيات PixiJS • وكيل محمي" width="880" />
+<img src="docs/assets/typing-subtitle-ar.svg" alt="رفيق سطح مكتب ذكي ومحلي • ثنائي اللغة AR / EN • محرك Three.js ثلاثي الأبعاد • وكيل محمي" width="880" />
 
 <br /><br />
 
@@ -23,8 +23,8 @@
   <img src="https://img.shields.io/badge/Electron-35.0-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron 35" />
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
-  <img src="https://img.shields.io/badge/PixiJS-8.6-E72264?style=flat-square&logo=pixijs&logoColor=white" alt="PixiJS 8.6" />
-  <img src="https://img.shields.io/badge/الاختبارات-69_ناجح_%2821_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 69 Passing" />
+  <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js 0.187" />
+  <img src="https://img.shields.io/badge/الاختبارات-99_ناجح_%2825_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 99 Passing" />
   <img src="https://img.shields.io/badge/الرخصة-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -49,7 +49,7 @@
 > [!NOTE]
 > **محلي أولاً بالصميم (Local-First):** يعمل **Zack AI** محلياً بنسبة 100% دون اشتراط تسجيل دخول أو حساب سحابي. تبقى محادثاتك وإشاراتك المرجعية وملاحظاتك على جهازك، ولا تغادر مفاتيح API عملية Electron الرئيسية (`safeStorage`)، بينما تبقى المزامنة السحابية ومراقبة الشاشة وتنفيذ المهام اختيارية بالكامل وبموافقتك الصريحة.
 
-**Zack AI** هو رفيق ذكاء اصطناعي تفاعلي لسطح مكتب ويندوز ثنائي اللغة (**العربية / الإنجليزية** مع دعم كامل لاتجاه **RTL / LTR**)، مبني باستخدام **Electron** و **React** و **TypeScript** و **PixiJS**. يجمع بين شخصية فضائية حية 2.5D على سطح المكتب، وتوجيه ذكي متعدد المزودين، ووكيل مهام محمي بصلاحيات محددة، وإرشاد للشاشة، وحلقة صوت تفاعلية، ومساحة دراسة PDF.js، وفهرسة معرفة محلية، ومزامنة سحابية اختيارية مشفرة.
+**Zack AI** هو رفيق ذكاء اصطناعي تفاعلي لسطح مكتب ويندوز ثنائي اللغة (**العربية / الإنجليزية** مع دعم كامل لاتجاه **RTL / LTR**)، مبني باستخدام **Electron** و **React** و **TypeScript** و **Three.js**. يجمع بين مسرح ثلاثي الأبعاد حقيقي داخل المحادثة والنافذة العائمة على سطح المكتب، وتوجيه ذكي متعدد المزودين، ووكيل مهام تكراري محمي بصلاحيات محددة، وإرشاد للشاشة بتحقق UIA، وحلقة صوت تفاعلية، ودراسة مستندات PDF.js، وفهرسة معرفة محلية، ومزامنة سحابية اختيارية مشفرة.
 
 ---
 
@@ -58,22 +58,21 @@
 </div>
 
 <div align="center">
-  <img src="docs/assets/solar-cast.jpg" alt="طاقم المجموعة الشمسية في Zack AI: زاك، الشمس، القمر، الأرض، المريخ" width="100%" />
+  <img src="docs/assets/solar-cast.jpg" alt="طاقم المجموعة الشمسية في Zack AI: الشمس، القمر، الأرض، المريخ" width="100%" />
 </div>
 
 <br />
 
 <div dir="rtl">
 
-تتشاطر الشخصيات الخمس نفس مزودي الذكاء الاصطناعي وصلاحيات الأمان والأدوات، بينما تتميز كل شخصية بتصميم 2.5D في PixiJS ونبرة أسلوب وسرعة صوت فريدة (`src/shared/characters/catalog.ts`):
+تحت مظلة هوية **Zack AI** الموحدة (تنتقل التفضيلات القديمة `'zack'` تلقائياً إلى **الأرض**)، تتشارك الأجرام السماوية الأربعة نفس مزودي الذكاء الاصطناعي والصلاحيات والذاكرة والأدوات، مع مظللات ورسوميات **Three.js** ثلاثية الأبعاد بخرائط CC BY 4.0 وأوامر شخصية بالعربية والإنجليزية وصوت مخصص لكل رفيق (`src/shared/characters/catalog.ts`):
 
 | الشخصية | التصنيف | الدور والتخصص | البصمة البصرية |
 | :---: | :--- | :--- | :--- |
-| 🪐 **زاك (Zack)** | كوكب مرافق | المرافق الرئيسي — توازن بين المساعدة العملية وخفة الظل اللطيفة | كوكب أزرق كهربائي بحلقة ذهبية وقمر صغير |
-| ☀️ **الشمس (Sun)** | نجم | التحفيز، التلخيص السريع، وبث النشاط أثناء العمل والمذاكرة | نواة ذهبية مشرقة مع أشعة شمسية متحركة |
-| 🌙 **القمر (Moon)** | قمر طبيعي | المذاكرة العميقة، القراءة الهادئة، والشرح المتأني قليل الإزعاج | سطح فضي بفوهات قمرية وتعابير هادئة |
-| 🌍 **الأرض (Earth)** | كوكب | الشرح التعليمي الصبور، ربط المفاهيم، وتنظيم المراجعة | محيطات زرقاء وقارات خضراء وغطاء قطبي وقمر |
-| 🔴 **المريخ (Mars)** | كوكب | الاختبارات القصيرة، تحديات الاسترجاع النشط، والإنجاز السريع | كوكب برتقالي محمر بفوهات وغطاء قطبي |
+| 🌍 **الأرض (الرفيق الافتراضي)** | كوكب | المرافق اليومي المتوازن والشرح التعليمي الصبور | محيطات وقارات وغلاف سحابي وأضواء ليلية وهالة جوية |
+| ☀️ **الشمس (Sun)** | نجم | التحفيز، التلخيص السريع، وبث النشاط أثناء العمل والمذاكرة | حبيبات شمسية متحركة وهالة إكليلية GLSL متوهجة |
+| 🌙 **القمر (Moon)** | قمر طبيعي | المذاكرة العميقة، القراءة الهادئة، والشرح المتأني قليل الإزعاج | سطح قمري بفوهات واقعية وتوهج أفقي هادئ |
+| 🔴 **المريخ (Mars)** | كوكب | الاختبارات القصيرة، تحديات الاسترجاع النشط، والإنجاز السريع | تربة أكاسيد حمراء بفوهات وغلاف جوي دافئ خفيف |
 
 <details>
 <summary><b>🎮 سلوكيات الشخصية العائمة والأوضاع والاختصارات</b></summary>
@@ -128,7 +127,7 @@
       <ul>
         <li><b>دعم العربية والإنجليزية:</b> التقاط صوتي بنظام اضغط للتحدث (Push-to-Talk) عبر Gemini STT، ونطق صوتي عبر Windows SAPI أو المتصفح.</li>
         <li><b>المقاطعة الفورية (Barge-In):</b> إيقاف النطق فور مقاطعته، والتحكم في السرعة والصوت، واختيار أجهزة الميكروفون والسماعة.</li>
-        <li><b>مزامنة الفم الحية:</b> بث لحظي لمستوى الصوت (<code>LipSyncFrame</code>) لتحريك فم الشخصية في PixiJS.</li>
+        <li><b>نبض الهالة المتزامن مع الصوت:</b> ربط قياسات النطق أو مستوى الصوت الموثق (<code>speech-telemetry.ts</code>) بتوهج الغلاف الجوي والهالة ثلاثية الأبعاد في كلتا النافذتين.</li>
       </ul>
     </td>
   </tr>
@@ -211,8 +210,8 @@ flowchart TB
   end
 
   subgraph RENDERER["Sandboxed Renderers (contextIsolation: true, sandbox: true)"]
-    UI["⚛️ React 19 + Zustand + Dexie + PDF.js (8 Views)"]
-    PET["🪐 PixiJS 8.6 2.5D Overlay (Zack · Sun · Moon · Earth · Mars)"]
+    UI["⚛️ React 19 + Zustand + Dexie v4 + PDF.js + 3D Showroom"]
+    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars)"]
   end
 
   UI <--> P1
@@ -253,31 +252,31 @@ stateDiagram-v2
 </details>
 
 <details>
-<summary><b>📂 هيكل المشروع والأدوات الآمنة (9) والمهارات المدمجة (8)</b></summary>
+<summary><b>📂 هيكل المشروع والأدوات الآمنة (10) والمهارات المدمجة (8)</b></summary>
 
 <div dir="ltr">
 
 ```text
 zack-ai/
 ├── .github/workflows/ci.yml        # فحص تلقائي على ويندوز (lint, typecheck, test, build)
-├── build/                          # أيقونات التطبيق والمثبّت (icon.ico, icon.png)
+├── build/                          # أيقونات ويندوز ورسوم NSIS (icon.ico, BMPs, installer.nsh)
 ├── docs/
-│   ├── assets/                     # البنر الرئيسي وبنر الشخصيات ورسوم SVG المتحركة
-│   ├── decisions/                  # وثائق القرارات المعمارية ADR 001–003
+│   ├── assets/                     # البنر الرئيسي وسجل مصادر CC BY 4.0 (ASSET_SOURCES.md)
+│   ├── decisions/                  # وثائق القرارات المعمارية ADR 001–004
 │   └── security/                   # دليل الأمان والخصوصية والتعافي
 ├── src/
 │   ├── main/                       # العملية الرئيسية (Providers, Agent, Voice, Sync, Security)
-│   ├── pet/                        # محرك PixiJS 8.6 للشخصيات الفضائية 2.5D
+│   ├── pet/                        # نافذة سطح المكتب الموحدة بمحرك Three.js ثلاثي الأبعاد
 │   ├── preload/                    # جسور contextBridge الآمنة
-│   ├── renderer/                   # واجهة React 19 و Zustand و Dexie و 8 شاشات عمل
-│   └── shared/                     # الأنواع المشتركة وكتالوج الشخصيات وثوابت IPC
+│   ├── renderer/                   # واجهة React 19 و معرض المدار ثلاثي الأبعاد و Dexie v4
+│   └── shared/                     # الأنواع المشتركة ونواة Three.js وكتالوج الشخصيات
 ├── supabase/migrations/            # جداول المزامنة وسياسات Row-Level Security
-└── tests/                          # 21 ملف اختبار (وحدة، أمان، تكامل، E2E)
+└── tests/                          # 25 ملف اختبار / 99 اختباراً (وحدة، أمان، تكامل، E2E)
 ```
 
 </div>
 
-**الأدوات المسموح بها للوكيل (`9`):** `list_directory` · `read_file` · `search_files` · `create_file` · `write_file` · `move_file` · `delete_file` · `get_system_info` · `launch_app`
+**الأدوات المسموح بها للوكيل (`10`):** `list_directory` · `read_file` · `search_files` · `create_file` · `write_file` · `move_file` · `delete_file` · `get_system_info` · `launch_app` · `run_workspace_command` *(معطّل افتراضياً؛ اختياري بأوامر محددة)*
 
 **المهارات المدمجة (`8`):** `windows-admin` · `file-organization` · `python-dev` · `web-dev` · `pdf-analysis` · `research-assistant` · `data-analysis` · `study-revision`
 
@@ -300,7 +299,7 @@ zack-ai/
 | الطبقة | التقنيات |
 | :--- | :--- |
 | **بيئة سطح المكتب** | ![Electron](https://img.shields.io/badge/Electron_35-47848F?style=for-the-badge&logo=electron&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js_22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white) ![Windows](https://img.shields.io/badge/NSIS_Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white) |
-| **الواجهة والرسوميات** | ![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript_5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![PixiJS](https://img.shields.io/badge/PixiJS_8.6-E72264?style=for-the-badge&logo=pixijs&logoColor=white) ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) |
+| **الواجهة والرسوميات ثلاثية الأبعاد** | ![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript_5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Three.js](https://img.shields.io/badge/Three.js_0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white) ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) |
 | **الحالة والبيانات والمستندات** | ![Zustand](https://img.shields.io/badge/Zustand_5-443E38?style=for-the-badge&logo=react&logoColor=white) ![Dexie](https://img.shields.io/badge/Dexie_4_%28IndexedDB%29-0F172A?style=for-the-badge) ![PDF.js](https://img.shields.io/badge/PDF.js-EC1C24?style=for-the-badge&logo=adobeacrobatreader&logoColor=white) ![i18next](https://img.shields.io/badge/i18next_AR%2FEN-26A69A?style=for-the-badge&logo=i18next&logoColor=white) |
 | **الذكاء الاصطناعي والسحابة** | ![Gemini](https://img.shields.io/badge/Google_Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white) ![OpenAI](https://img.shields.io/badge/OpenAI_Compatible-412991?style=for-the-badge&logo=openai&logoColor=white) ![Anthropic](https://img.shields.io/badge/Anthropic_Claude-191919?style=for-the-badge&logo=anthropic&logoColor=white) ![Ollama](https://img.shields.io/badge/Ollama_Local-000000?style=for-the-badge&logo=ollama&logoColor=white) ![Supabase](https://img.shields.io/badge/Supabase_RLS-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white) |
 | **الجودة والبناء** | ![Vite](https://img.shields.io/badge/Electron--Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white) ![Vitest](https://img.shields.io/badge/Vitest_3-6E9F18?style=for-the-badge&logo=vitest&logoColor=white) ![ESLint](https://img.shields.io/badge/ESLint_9-4B32C3?style=for-the-badge&logo=eslint&logoColor=white) |
@@ -360,16 +359,16 @@ npm run dev
 | `npm run dev` | تشغيل بيئة التطوير الفورية لـ Electron + Vite |
 | `npm run lint` | فحص الكود باستخدام ESLint v9 عبر `src/` |
 | `npm run typecheck` | التحقق الصارم من الأنواع (`tsc --noEmit`) |
-| `npm run test` | تشغيل جميع الاختبارات (**21 ملف اختبار / 69 اختباراً**: وحدة، أمان، تكامل، E2E) |
+| `npm run test` | تشغيل جميع الاختبارات (**25 ملف اختبار / 99 اختباراً**: وحدة، أمان، تكامل، E2E) |
 | `npm run build` | بناء حزم الإنتاج في `dist/` و `dist-electron/` |
 | `npm run package:dir` | إنشاء نسخة ويندوز غير مضغوطة في `release/win-unpacked/` |
 | `npm run package` | إنشاء مثبّت ويندوز NSIS (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (21 ملفاً · 69 اختباراً)</b></summary>
+<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (25 ملفاً · 99 اختباراً)</b></summary>
 
 - **اختبارات الأمان (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **اختبارات الوحدة (`13`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`
+- **اختبارات الوحدة (`17`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`
 - **اختبارات التكامل والتشغيل (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
 - **التكامل المستمر (CI):** يعمل تلقائياً مع كل `push` أو `pull_request` على `main` و `develop` عبر [`.github/workflows/ci.yml`](.github/workflows/ci.yml) على `windows-latest`.
 
@@ -381,6 +380,9 @@ npm run dev
 - 🏛️ **[ADR-001: معمارية التطبيق](docs/decisions/001-architecture.md)** — الفصل بين العمليات وجسور Preload وتنظيم الوحدات
 - 🔌 **[ADR-002: تجريد مزودي الذكاء](docs/decisions/002-provider-abstraction.md)** — واجهة `AIProvider` والبث المباشر وعزل المفاتيح
 - 💾 **[ADR-003: التخزين المحلي الدائم](docs/decisions/003-local-persistence.md)** — مخطط Dexie v4 / IndexedDB وإدارة الحالة عبر Zustand
+- 🪟 **[ADR-004: مثبّت ويندوز NSIS ودعم العربية](docs/decisions/004-windows-installer.md)** — الهوية البصرية، معالجة RTL، وحفظ بيانات المستخدم عند الإزالة
+- 🎨 **[سجل مصادر الأصول الفلكية](docs/assets/ASSET_SOURCES.md)** — تراخيص CC BY 4.0 وبصمات SHA-256 لجميع الخرائط والرسوم
+- 📝 **[سجل التغييرات](CHANGELOG.md)** — ملخص التطويرات والتحقق عبر المراحل الثماني
 - 🗄️ **[مخطط مزامنة Supabase RLS](supabase/migrations/0001_initial_sync_schema.sql)** — الجداول السحابية وسياسات Row-Level Security
 
 ---

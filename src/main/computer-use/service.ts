@@ -21,8 +21,19 @@ import type { ModelRouter } from '../providers/router';
 import type { PermissionPolicyService } from '../security/permission-policy';
 import { runBoundedDesktopAction, validateComputerAction } from './automation-adapter';
 import { captureSourceSnapshot, listCaptureSources } from './screen-capture';
+import {
+  evaluateActionSemanticVerification,
+  inspectForegroundWindowTitle,
+} from './semantic-verifier';
 import { ObservationSessionManager } from './session-manager';
-import { inspectWindowAccessibility } from './ui-automation';
+import { inspectWindowAccessibility, type UIAInspectionResult } from './ui-automation';
+
+export interface ComputerAdapterOverrides {
+  captureSourceSnapshot?: typeof captureSourceSnapshot;
+  inspectWindowAccessibility?: (windowTitleHint?: string) => Promise<UIAInspectionResult>;
+  inspectForegroundWindowTitle?: () => Promise<string | null>;
+  runBoundedDesktopAction?: typeof runBoundedDesktopAction;
+}
 
 interface StoredCapture {
   context: CapturedScreenContext;
@@ -140,16 +151,26 @@ export class ComputerInteractionService {
   private readonly providers: ProviderRegistry;
   private readonly router?: ModelRouter;
   private readonly captures = new Map<string, StoredCapture>();
+  private readonly adapters: Required<ComputerAdapterOverrides>;
 
   constructor(deps: {
     permissions: PermissionPolicyService;
     providers: ProviderRegistry;
     router?: ModelRouter;
     onSessionChanged?: (state: ObservationSessionState) => void;
+    adapters?: ComputerAdapterOverrides;
   }) {
     this.permissions = deps.permissions;
     this.providers = deps.providers;
     this.router = deps.router;
+    this.adapters = {
+      captureSourceSnapshot: deps.adapters?.captureSourceSnapshot ?? captureSourceSnapshot,
+      inspectWindowAccessibility:
+        deps.adapters?.inspectWindowAccessibility ?? inspectWindowAccessibility,
+      inspectForegroundWindowTitle:
+        deps.adapters?.inspectForegroundWindowTitle ?? inspectForegroundWindowTitle,
+      runBoundedDesktopAction: deps.adapters?.runBoundedDesktopAction ?? runBoundedDesktopAction,
+    };
     this.sessionManager = new ObservationSessionManager((state) => {
       if (!state.active) {
         // Keep only non-session captures or clear stale frame state on stop
@@ -175,9 +196,9 @@ export class ComputerInteractionService {
   }
 
   async captureOnce(sourceId: string, includeAccessibility: boolean): Promise<CapturedScreenContext> {
-    const snap = await captureSourceSnapshot(sourceId);
+    const snap = await this.adapters.captureSourceSnapshot(sourceId);
     const uia = includeAccessibility
-      ? await inspectWindowAccessibility(snap.sourceName)
+      ? await this.adapters.inspectWindowAccessibility(snap.sourceName)
       : undefined;
 
     const context: CapturedScreenContext = {
@@ -210,6 +231,7 @@ export class ComputerInteractionService {
     mode: 'window_session' | 'screen_session';
     durationMinutes: number;
     includeAccessibility: boolean;
+    intervalSeconds?: number;
   }): ObservationSessionState {
     const state = this.sessionManager.startSession(params);
     this.permissions.logAudit({
@@ -268,9 +290,9 @@ export class ComputerInteractionService {
       throw new Error('لا يوجد مصدر محدد للجلسة.');
     }
 
-    const snap = await captureSourceSnapshot(session.sourceId);
+    const snap = await this.adapters.captureSourceSnapshot(session.sourceId);
     const uia = session.includeAccessibility
-      ? await inspectWindowAccessibility(snap.sourceName)
+      ? await this.adapters.inspectWindowAccessibility(snap.sourceName)
       : undefined;
 
     this.sessionManager.recordFrameCaptured();
@@ -407,9 +429,11 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
   async executeApprovedAction(action: ProposedComputerAction): Promise<ComputerActionResult> {
     // Verify authorization: either active unpaused session OR matching captured source in memory
     const session = this.sessionManager.getState();
-    const hasRecentMatchingCapture = Array.from(this.captures.values()).some(
+    const matchingCaptures = Array.from(this.captures.values()).filter(
       (c) => c.context.sourceId === action.targetSourceId
     );
+    const latestPreCapture = matchingCaptures[matchingCaptures.length - 1]?.context;
+    const hasRecentMatchingCapture = Boolean(latestPreCapture);
 
     if (session.active) {
       this.sessionManager.assertActiveCaptureAllowed(action.targetSourceId);
@@ -429,9 +453,20 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
       };
     }
 
+    // Obtain pre-action UIA snapshot when enabled or available for semantic comparison (AUD-006)
+    let preElements = latestPreCapture?.accessibilityElements;
+    if (!preElements || preElements.length === 0) {
+      try {
+        const preUia = await this.adapters.inspectWindowAccessibility(action.targetWindowName);
+        if (preUia.elements.length > 0) preElements = preUia.elements;
+      } catch {
+        // Proceed cleanly without UIA when unsupported
+      }
+    }
+
     let execResult: { ok: boolean; message: string };
     try {
-      execResult = await runBoundedDesktopAction(action);
+      execResult = await this.adapters.runBoundedDesktopAction(action);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'تم رفض الإجراء أمنياً.';
       this.permissions.logAudit({
@@ -452,25 +487,40 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
       detail: `${action.targetWindowName}${action.elementName ? ` -> ${action.elementName}` : ''}`,
     });
 
-    // Post-action verification snapshot
+    // Post-action capture + UIA semantic state verification (AUD-006)
     let postActionCapture: CapturedScreenContext | undefined;
+    let foregroundTitle: string | null = null;
     if (execResult.ok) {
       try {
         postActionCapture = await this.captureOnce(
           action.targetSourceId,
-          session.includeAccessibility
+          session.includeAccessibility || Boolean(preElements?.length)
         );
       } catch (err) {
         log.warn('[ComputerUse] Post-action verification capture failed', err);
       }
+      try {
+        foregroundTitle = await this.adapters.inspectForegroundWindowTitle();
+      } catch {
+        foregroundTitle = null;
+      }
     }
+
+    const semantic = evaluateActionSemanticVerification({
+      action,
+      preElements,
+      postElements: postActionCapture?.accessibilityElements,
+      foregroundWindowTitle: foregroundTitle,
+      postCapturePresent: Boolean(postActionCapture),
+    });
 
     return {
       actionId: action.id,
       ok: execResult.ok,
-      verified: execResult.ok && Boolean(postActionCapture),
-      message: execResult.message,
+      verified: execResult.ok && semantic.verified,
+      message: execResult.ok ? semantic.reason : execResult.message,
       postActionCapture,
+      verification: execResult.ok ? semantic : undefined,
     };
   }
 

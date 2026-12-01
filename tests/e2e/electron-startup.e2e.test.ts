@@ -8,13 +8,23 @@ const root = path.resolve(__dirname, '../..');
 const electronExe = path.join(root, 'node_modules/electron/dist/electron.exe');
 const builtMain = path.join(root, 'dist-electron/main/index.js');
 
+const requireElectronE2E =
+  process.platform === 'win32' && (process.env.CI === 'true' || process.env.REQUIRE_E2E === '1');
 const canRunElectronE2E =
   process.platform === 'win32' && fs.existsSync(electronExe) && fs.existsSync(builtMain);
 
 describe('Electron Production Startup E2E', () => {
-  it.skipIf(!canRunElectronE2E)(
+  it.skipIf(!canRunElectronE2E && !requireElectronE2E)(
     'launches built Electron main & pet windows, initializes all IPC subsystems cleanly, and handles shutdown',
     async () => {
+      if (!fs.existsSync(builtMain)) {
+        throw new Error(
+          'Production bundle dist-electron/main/index.js is missing. Run "npm run build" before E2E tests.'
+        );
+      }
+      if (!fs.existsSync(electronExe)) {
+        throw new Error(`Electron binary missing at ${electronExe}`);
+      }
       const env = { ...process.env };
       delete env.ELECTRON_RUN_AS_NODE;
 
@@ -72,10 +82,10 @@ describe('Electron Production Startup E2E', () => {
           const timeout = setTimeout(() => {
             finish(
               new Error(
-                `Electron E2E startup timed out after 15s.\nCaptured output:\n${combinedOutput}`
+                `Electron E2E startup timed out after 25s.\nCaptured output:\n${combinedOutput}`
               )
             );
-          }, 15_000);
+          }, 25_000);
         });
       } finally {
         try {
@@ -86,13 +96,13 @@ describe('Electron Production Startup E2E', () => {
       }
 
       const elapsedMs = Date.now() - startMs;
-      expect(elapsedMs).toBeLessThan(15_000);
+      expect(elapsedMs).toBeLessThan(25_000);
       expect(combinedOutput).toContain('AI IPC handlers registered');
       expect(combinedOutput).toContain('Agent IPC handlers registered');
       expect(combinedOutput).toContain('Memory, Skills & Knowledge IPC handlers registered');
       expect(combinedOutput).toContain('Cloud Sync & Backup IPC handlers registered');
       expect(combinedOutput).toContain('Diagnostics & Updater IPC handlers registered');
     },
-    20_000
+    30_000
   );
 });

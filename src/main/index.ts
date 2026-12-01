@@ -147,6 +147,7 @@ if (!gotSingleInstanceLock) {
       planner: new ProviderAgentPlanner(providerRegistry, modelRouter),
       skills: skillsService,
       memory: memoryService,
+      knowledge: knowledgeService,
       onTaskUpdated: (task) => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC.AGENT_TASK_UPDATED, task);

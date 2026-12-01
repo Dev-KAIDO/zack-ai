@@ -7,6 +7,8 @@
 import { BrowserWindow, ipcMain } from 'electron';
 import log from 'electron-log';
 import { IPC } from '../../shared/constants/ipc-channels';
+import { VALID_CHARACTER_IDS } from '../storage/preferences-store';
+import type { CharacterId } from '../../shared/characters/catalog';
 import type {
   VoiceSettings,
   VoiceSynthesisRequest,
@@ -76,6 +78,11 @@ export function setupVoiceIPC(deps: {
       language: data.language === 'ar' || data.language === 'en' ? data.language : undefined,
       voiceId: typeof data.voiceId === 'string' ? data.voiceId : undefined,
       speed: typeof data.speed === 'number' ? data.speed : undefined,
+      pitch: typeof data.pitch === 'number' ? data.pitch : undefined,
+      characterId:
+        typeof data.characterId === 'string' && VALID_CHARACTER_IDS.has(data.characterId)
+          ? (data.characterId as CharacterId)
+          : undefined,
       providerId: typeof data.providerId === 'string' ? data.providerId : undefined,
     });
   });

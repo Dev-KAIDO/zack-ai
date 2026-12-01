@@ -15,6 +15,8 @@ export const OFF_SESSION_STATE: ObservationSessionState = {
   paused: false,
   mode: 'off',
   includeAccessibility: false,
+  intervalSeconds: 0,
+  capturesCount: 0,
 };
 
 export class ObservationSessionError extends Error {
@@ -60,6 +62,7 @@ export class ObservationSessionManager {
     mode: 'window_session' | 'screen_session';
     durationMinutes: number;
     includeAccessibility: boolean;
+    intervalSeconds?: number;
   }): ObservationSessionState {
     if (!params.sourceId.trim()) {
       throw new ObservationSessionError('يجب اختيار نافذة أو شاشة لبدء المشاركة.');
@@ -70,6 +73,10 @@ export class ObservationSessionManager {
       Math.max(Math.round(params.durationMinutes), MIN_DURATION_MINUTES),
       MAX_DURATION_MINUTES
     );
+    const intervalSec =
+      typeof params.intervalSeconds === 'number' && params.intervalSeconds > 0
+        ? Math.min(Math.max(Math.round(params.intervalSeconds), 5), 120)
+        : 0;
     const now = Date.now();
     const durationMs = clampedMins * 60_000;
 
@@ -80,6 +87,8 @@ export class ObservationSessionManager {
       sourceId: params.sourceId,
       sourceName: params.sourceName,
       includeAccessibility: Boolean(params.includeAccessibility),
+      intervalSeconds: intervalSec,
+      capturesCount: 0,
       startedAt: now,
       expiresAt: now + durationMs,
     };
@@ -117,7 +126,11 @@ export class ObservationSessionManager {
 
   recordFrameCaptured(): void {
     if (this.state.active) {
-      this.state = { ...this.state, lastCaptureAt: Date.now() };
+      this.state = {
+        ...this.state,
+        lastCaptureAt: Date.now(),
+        capturesCount: (this.state.capturesCount ?? 0) + 1,
+      };
       this.emit();
     }
   }

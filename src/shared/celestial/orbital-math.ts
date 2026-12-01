@@ -1,0 +1,97 @@
+/**
+ * Pure Orbital Showroom Carousel Kinematics & Angle Math
+ *
+ * Keeps camera and UI stationary while positioning celestial catalog entries
+ * along an inclined 3D elliptical orbit with shortest-path angular wrapping.
+ *
+ * @module shared/celestial/orbital-math
+ */
+
+export interface OrbitalLayoutConfig {
+  radiusX: number;
+  radiusZ: number;
+  centerZ: number;
+  elevationY: number;
+  minScale: number;
+  maxScale: number;
+}
+
+export const DEFAULT_ORBITAL_LAYOUT: OrbitalLayoutConfig = {
+  radiusX: 2.75,
+  radiusZ: 2.05,
+  centerZ: -0.65,
+  elevationY: 0.24,
+  minScale: 0.44,
+  maxScale: 1.32,
+};
+
+export interface OrbitalSlotPose {
+  x: number;
+  y: number;
+  z: number;
+  scale: number;
+  frontFactor: number;
+  brightness: number;
+  angleOffsetRad: number;
+}
+
+/**
+ * Compute the shortest signed angular delta from `currentRad` to `targetRad` in [-PI, PI].
+ */
+export function wrapAngleDelta(targetRad: number, currentRad: number): number {
+  let diff = (targetRad - currentRad) % (Math.PI * 2);
+  if (diff > Math.PI) diff -= Math.PI * 2;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+/**
+ * Wrap any index circularly across a non-empty catalog length.
+ */
+export function stepCatalogIndex(currentIndex: number, delta: number, totalCount: number): number {
+  if (totalCount <= 0) return 0;
+  return (((currentIndex + delta) % totalCount) + totalCount) % totalCount;
+}
+
+/**
+ * Canonical resting orbital slot angle (in radians) for catalog item `index`.
+ */
+export function getSlotBaseAngle(index: number, totalCount: number): number {
+  if (totalCount <= 0) return 0;
+  return (index / totalCount) * Math.PI * 2;
+}
+
+/**
+ * Compute 3D world position, perspective scale, and depth attenuation for item `index`
+ * when the orbital wheel is currently rotated to `wheelAngleRad`.
+ */
+export function computeOrbitalSlotPose(
+  index: number,
+  totalCount: number,
+  wheelAngleRad: number,
+  bodyBaseScale = 1.0,
+  layout: OrbitalLayoutConfig = DEFAULT_ORBITAL_LAYOUT
+): OrbitalSlotPose {
+  const baseAngle = getSlotBaseAngle(index, totalCount);
+  const theta = wrapAngleDelta(baseAngle, wheelAngleRad);
+  const frontFactor = (Math.cos(theta) + 1) * 0.5;
+  const scaleCurve = Math.pow(frontFactor, 1.55);
+
+  const x = Math.sin(theta) * layout.radiusX;
+  const z = Math.cos(theta) * layout.radiusZ + layout.centerZ;
+  // Slightly elevate distant bodies along the tilted orbital plane so siblings remain visible
+  const y = (1 - frontFactor) * layout.elevationY - 0.04;
+  const scale =
+    (layout.minScale + (layout.maxScale - layout.minScale) * scaleCurve) * bodyBaseScale;
+  const brightness = 0.58 + frontFactor * 0.42;
+
+  return {
+    x,
+    y,
+    z,
+    scale,
+    frontFactor,
+    brightness,
+    angleOffsetRad: theta,
+  };
+}

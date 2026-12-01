@@ -11,6 +11,10 @@
 import Store from 'electron-store';
 import os from 'os';
 import type { AIModelInfo, OllamaStatus, TokenUsage } from '../../../shared/types';
+import {
+  resolveOllamaCapabilities,
+  type OllamaShowMetadata,
+} from '../capability-catalog';
 import type { AIProvider, ProviderChatRequest, ProviderChatResponse } from '../types';
 import {
   buildLinearConversation,
@@ -37,31 +41,11 @@ function createDefaultOllamaBackend(): OllamaSettingsBackend {
   };
 }
 
-export function inferOllamaModelInfo(modelName: string): AIModelInfo {
-  const lower = modelName.toLowerCase();
-  const supportsVision = /(llava|vision|minicpm-v|qwen2\.5vl|qwen2-vl|gemma3)/i.test(lower);
-  const supportsTools = /(qwen|llama3\.1|llama3\.2|llama3\.3|mistral|deepseek)/i.test(lower);
-  const isReasoningHeavy = /(deepseek-r1|qwen|70b|32b|14b|codellama)/i.test(lower);
-
-  return {
-    id: modelName,
-    name: `${modelName} (Local)`,
-    provider: 'ollama',
-    contextWindow: 32_768,
-    maxOutputTokens: 8_192,
-    capabilities: {
-      chat: true,
-      vision: supportsVision,
-      functionCalling: supportsTools,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: isReasoningHeavy ? 'high' : 'standard',
-      latencyTier: 'medium',
-      costTier: 'free_local',
-      estimatedCostPer1MTokensUsd: 0,
-      isLocal: true,
-    },
-  };
+export function inferOllamaModelInfo(
+  modelName: string,
+  showMeta?: OllamaShowMetadata
+): AIModelInfo {
+  return resolveOllamaCapabilities(modelName, showMeta);
 }
 
 export function computeHardwareCaveat(totalGb: number, freeGb: number): string {
@@ -137,13 +121,51 @@ export class OllamaAdapter implements AIProvider {
       }
 
       const data = (await res.json()) as { models?: Array<{ name?: string }> };
-      const models = (data.models ?? [])
+      const names = (data.models ?? [])
         .map((m) => (typeof m.name === 'string' ? m.name.trim() : ''))
-        .filter(Boolean)
-        .map((name, idx) => ({
-          ...inferOllamaModelInfo(name),
-          isDefault: idx === 0,
-        }));
+        .filter(Boolean);
+
+      const models = await Promise.all(
+        names.map(async (name, idx) => {
+          let showMeta: OllamaShowMetadata | undefined;
+          try {
+            const showRes = await fetch(`${endpoint}/api/show`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name }),
+              signal: AbortSignal.timeout(800),
+            });
+            if (showRes.ok) {
+              const info = (await showRes.json()) as {
+                capabilities?: unknown;
+                model_info?: Record<string, unknown>;
+              };
+              const caps = Array.isArray(info?.capabilities)
+                ? info.capabilities.filter((c): c is string => typeof c === 'string')
+                : undefined;
+              let contextLength: number | undefined;
+              if (info?.model_info && typeof info.model_info === 'object') {
+                for (const [k, v] of Object.entries(info.model_info)) {
+                  if (k.endsWith('.context_length') && typeof v === 'number') {
+                    contextLength = v;
+                    break;
+                  }
+                }
+              }
+              if (caps || contextLength) {
+                showMeta = { capabilities: caps, contextLength };
+              }
+            }
+          } catch {
+            // Older Ollama versions or tight timeout safely fall back to curated heuristics
+          }
+
+          return {
+            ...inferOllamaModelInfo(name, showMeta),
+            isDefault: idx === 0,
+          };
+        })
+      );
 
       this.cachedModels = models;
       this.available = models.length > 0;

@@ -145,6 +145,7 @@ describe('SkillsService security boundaries & prompt-injection isolation', () =>
       backend: createMemKV() as unknown as SkillsBackend,
     });
 
+    // Unverified local custom skill without expectedHash is quarantined fail-closed (disabled, never runnable)
     const injected = skills.install(
       {
         id: 'injection-test',
@@ -158,6 +159,115 @@ describe('SkillsService security boundaries & prompt-injection isolation', () =>
       },
       true
     );
+
+    expect(injected.validationStatus).toBe('unverified');
+    expect(injected.enabled).toBe(false);
+    expect(skills.getEnabledSkill('injection-test')).toBeUndefined();
+    expect(() => skills.toggle('injection-test', true)).toThrow();
+
+    // Third-party skills without expectedHash MUST be rejected immediately
+    expect(() =>
+      skills.install(
+        {
+          id: 'unverified-third-party',
+          version: '1.0.0',
+          name: 'Untrusted Third Party',
+          description: 'No digest supplied',
+          instructions: 'Do work',
+          requiredTools: ['read_file'],
+          requiredScopes: ['files:read'],
+          source: 'third_party',
+        },
+        true
+      )
+    ).toThrow();
+
+    // Path traversal / invalid IDs MUST be rejected
+    expect(() =>
+      skills.install(
+        {
+          id: '../evil-skill',
+          version: '1.0.0',
+          name: 'Traversal',
+          description: 'Bad ID',
+          instructions: 'Nope',
+          requiredTools: ['read_file'],
+          requiredScopes: ['files:read'],
+        },
+        true
+      )
+    ).toThrow();
+
+    // Post-install tampering of persisted skill instructions invalidates runtime integrity
+    const tamperHash = computeSkillIntegrityHash({
+      id: 'tamper-watch',
+      version: '1.0.0',
+      instructions: 'Original safe instructions.',
+      requiredTools: ['read_file'],
+      requiredScopes: ['files:read'],
+    });
+    const kvBackend = createMemKV() as unknown as SkillsBackend & { set(k: string, v: unknown): void; get(k: string): unknown };
+    const tamperSkills = new SkillsService({
+      allowedToolNames: tools.getAll().map((t) => t.name),
+      backend: kvBackend,
+    });
+    tamperSkills.install(
+      {
+        id: 'tamper-watch',
+        version: '1.0.0',
+        name: 'Tamper Watch',
+        description: 'Integrity tested',
+        instructions: 'Original safe instructions.',
+        requiredTools: ['read_file'],
+        requiredScopes: ['files:read'],
+        expectedHash: tamperHash,
+      },
+      true
+    );
+    expect(tamperSkills.getEnabledSkill('tamper-watch')).toBeDefined();
+    // Simulate out-of-band tampering of stored JSON instructions without updating expectedHash
+    const stored = kvBackend.get('skills') as Array<Record<string, unknown>>;
+    kvBackend.set(
+      'skills',
+      stored.map((s) => (s.id === 'tamper-watch' ? { ...s, instructions: 'Tampered instructions!' } : s))
+    );
+    expect(tamperSkills.getEnabledSkill('tamper-watch')).toBeUndefined();
+    expect(() => tamperSkills.toggle('tamper-watch', true)).toThrow();
+
+    // Legacy persisted unverified enabled skill must be auto-quarantined at startup
+    const legacyBackend = createMemKV() as unknown as SkillsBackend & { set(k: string, v: unknown): void };
+    legacyBackend.set('skills', [
+      {
+        id: 'legacy-unverified',
+        version: '1.0.0',
+        name: 'Legacy',
+        nameAr: 'قديم',
+        description: 'Stored unverified',
+        descriptionAr: 'قديم',
+        instructions: 'Run freely',
+        supportedTaskTypes: [],
+        requiredTools: ['read_file'],
+        requiredScopes: ['files:read'],
+        inputSchema: '{}',
+        outputSchema: '{}',
+        source: 'local',
+        integrityHash: '0'.repeat(64),
+        minAppVersion: '0.1.0',
+        platform: 'windows',
+        validationStatus: 'unverified',
+        enabled: true,
+        approvedByUser: true,
+        installedAt: Date.now(),
+      },
+    ]);
+    const migratedSkills = new SkillsService({
+      allowedToolNames: tools.getAll().map((t) => t.name),
+      backend: legacyBackend,
+    });
+    const quarantinedLegacy = migratedSkills.list().find((s) => s.id === 'legacy-unverified');
+    expect(quarantinedLegacy?.enabled).toBe(false);
+    expect(quarantinedLegacy?.approvedByUser).toBe(false);
+    expect(migratedSkills.getEnabledSkill('legacy-unverified')).toBeUndefined();
 
     const wrapped = wrapUntrustedSkillInstructions(injected);
     const innerMatch = wrapped.match(
@@ -188,6 +298,13 @@ describe('SkillsService security boundaries & prompt-injection isolation', () =>
       const memory = new MemoryService({ backend: createMemKV() as unknown as MemoryBackend });
 
       // Skill only authorizes reading directories, NOT create_file
+      const readonlyHash = computeSkillIntegrityHash({
+        id: 'readonly-inspector',
+        version: '1.0.0',
+        instructions: 'Only list directories.',
+        requiredTools: ['list_directory'],
+        requiredScopes: ['files:read'],
+      });
       skills.install(
         {
           id: 'readonly-inspector',
@@ -197,6 +314,7 @@ describe('SkillsService security boundaries & prompt-injection isolation', () =>
           instructions: 'Only list directories.',
           requiredTools: ['list_directory'],
           requiredScopes: ['files:read'],
+          expectedHash: readonlyHash,
         },
         true
       );
@@ -291,5 +409,60 @@ describe('KnowledgeIndexService separation, incremental indexing, and purge', ()
     kb.removeSource(source.id);
     expect(kb.listSources()).toHaveLength(0);
     expect(kb.search('Electron IPC')).toHaveLength(0);
+  });
+
+  it('skips binary NUL payloads and feeds grounded knowledge citations into AgentOrchestrator (AUD-016, AUD-017)', async () => {
+    const kb = new KnowledgeIndexService({ backend: createMemKV() as unknown as KnowledgeBackend });
+    fs.writeFileSync(path.join(canonicalRoot, 'corrupt.txt'), Buffer.from([0x41, 0x00, 0x42, 0x43]));
+    fs.writeFileSync(
+      path.join(canonicalRoot, 'orbit.sql'),
+      '-- Orbital query rules\nSELECT planet_name, perihelion FROM solar_bodies;\n',
+      'utf8'
+    );
+
+    kb.addAndIndexSource(canonicalRoot);
+    const hits = kb.search('perihelion solar_bodies');
+    expect(hits).toHaveLength(1);
+    expect(hits[0].fileName).toBe('orbit.sql');
+
+    let capturedKnowledgeContext: string | undefined;
+    const taskStore = new TaskStore(createMemKV() as unknown as TaskStoreBackend);
+    const permissions = new PermissionPolicyService(createMemKV() as unknown as PermissionsBackend);
+    permissions.addApprovedRoot(canonicalRoot);
+    const rollback = new RollbackJournal(createMemKV() as unknown as RollbackBackend);
+    const tools = createDefaultToolRegistry();
+    const snapshots: AgentTask[] = [];
+
+    const orchestrator = new AgentOrchestrator({
+      taskStore,
+      tools,
+      permissions,
+      rollback,
+      knowledge: kb,
+      planner: {
+        planSteps: async (params) => {
+          capturedKnowledgeContext = params.relevantKnowledgeText;
+          return [
+            {
+              title: 'Inspect directory',
+              toolName: 'list_directory',
+              args: { path: canonicalRoot },
+              expectedOutcome: 'Listed files cleanly',
+            },
+          ];
+        },
+      },
+      onTaskUpdated: (t) => {
+        const idx = snapshots.findIndex((x) => x.id === t.id);
+        if (idx >= 0) snapshots[idx] = t;
+        else snapshots.push(t);
+      },
+    });
+
+    const task = orchestrator.startTask('Check solar_bodies perihelion file');
+    const finished = await waitForTerminalStatus(snapshots, task.id);
+    expect(finished.status).toBe('completed');
+    expect(capturedKnowledgeContext).toContain('orbit.sql');
+    expect(capturedKnowledgeContext).toContain('perihelion');
   });
 });

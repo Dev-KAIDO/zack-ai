@@ -10,7 +10,7 @@ import type { AIModelInfo } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
 
 export default function ApiKeySettings() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const {
     providers,
     selectedProviderId,
@@ -18,6 +18,7 @@ export default function ApiKeySettings() {
     refreshProviders,
     setSelectedModel,
   } = useChatStore();
+  const isEn = i18n.language === 'en';
 
   const [keyInputs, setKeyInputs] = useState<Record<string, string>>({});
   const [showKey, setShowKey] = useState<Record<string, boolean>>({});
@@ -111,7 +112,7 @@ export default function ApiKeySettings() {
             <div className="api-key-card-header">
               <div>
                 <div className="api-key-title-row">
-                  <h4>{provider.name}</h4>
+                  <h4>{isEn ? provider.name : provider.nameAr}</h4>
                   <span
                     className={`api-key-status ${
                       provider.isConfigured ? 'api-key-status-ok' : 'api-key-status-missing'
@@ -207,37 +208,70 @@ export default function ApiKeySettings() {
               </div>
             )}
 
-            <div className="model-catalog-section">
-              <h5>{t('apiKeys.activeModelTitle')}</h5>
-              <div className="model-list">
-                {provider.models.map((model: AIModelInfo) => {
-                  const isSelected =
-                    selectedProviderId === provider.id && selectedModelId === model.id;
-                  return (
-                    <button
-                      key={model.id}
-                      type="button"
-                      className={`model-card ${isSelected ? 'model-card-active' : ''}`}
-                      onClick={() => setSelectedModel(provider.id, model.id)}
-                    >
-                      <div className="model-card-top">
-                        <span className="model-name">{model.name}</span>
-                        <span className="model-context">
-                          {formatContextWindow(model.contextWindow)}
-                        </span>
+            {provider.isConfigured ? (
+              <div className="model-catalog-section">
+                <div className="task-card-header">
+                  <h5>{t('apiKeys.activeModelTitle')}</h5>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={isBusy}
+                    onClick={() => void refreshProviders()}
+                  >
+                    {t('apiKeys.refreshModelsBtn')}
+                  </button>
+                </div>
+                <div className="model-list">
+                  {provider.models.map((model: AIModelInfo) => {
+                    const isSelected =
+                      selectedProviderId === provider.id && selectedModelId === model.id;
+                    return (
+                      <div
+                        key={model.id}
+                        className={`model-card ${isSelected ? 'model-card-active' : ''}`}
+                      >
+                        <button
+                          type="button"
+                          className="model-card-select-area"
+                          onClick={() => setSelectedModel(provider.id, model.id)}
+                        >
+                          <div className="model-card-top">
+                            <span className="model-name">{model.name}</span>
+                            <span className="model-context">
+                              {formatContextWindow(model.contextWindow)}
+                            </span>
+                          </div>
+                          <div className="model-caps">
+                            {model.capabilities.isLocal && <span className="cap-badge">Local</span>}
+                            {model.capabilities.streaming && <span className="cap-badge">Streaming</span>}
+                            {model.capabilities.vision && <span className="cap-badge">Vision</span>}
+                            {model.capabilities.functionCalling && <span className="cap-badge">Tools</span>}
+                            {model.capabilities.codeExecution && <span className="cap-badge">Code</span>}
+                            {model.capabilities.reasoningTier === 'high' && (
+                              <span className="cap-badge">High Reasoning</span>
+                            )}
+                            {!model.capabilities.isLocal &&
+                              typeof model.capabilities.estimatedCostPer1MTokensUsd === 'number' && (
+                                <span className="cap-badge" dir="ltr">
+                                  {t('apiKeys.costEstLabel', {
+                                    usd: model.capabilities.estimatedCostPer1MTokensUsd.toFixed(2),
+                                  })}
+                                </span>
+                              )}
+                          </div>
+                        </button>
+                        <details className="model-tech-details">
+                          <summary>{t('apiKeys.techDetails')}</summary>
+                          <code dir="ltr">{model.id}</code>
+                        </details>
                       </div>
-                      <div className="model-caps">
-                        {model.capabilities.isLocal && <span className="cap-badge">Local</span>}
-                        {model.capabilities.streaming && <span className="cap-badge">Streaming</span>}
-                        {model.capabilities.vision && <span className="cap-badge">Vision</span>}
-                        {model.capabilities.functionCalling && <span className="cap-badge">Tools</span>}
-                        {model.capabilities.codeExecution && <span className="cap-badge">Code</span>}
-                      </div>
-                    </button>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="api-key-desc">{t('apiKeys.configureToViewModels')}</p>
+            )}
           </div>
         );
       })}

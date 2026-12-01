@@ -61,16 +61,7 @@ export default function RoutingAndLocalSettings() {
   }, []);
 
   const isEn = i18n.language === 'en';
-  const allCatalogModels = providers.flatMap((p) =>
-    p.models.map((m) => ({
-      key: `${p.id}::${m.id}`,
-      providerId: p.id,
-      providerName: isEn ? p.name : p.nameAr,
-      modelId: m.id,
-      modelName: m.name,
-      configured: p.isConfigured,
-    }))
-  );
+  const configuredProviders = providers.filter((p) => p.isConfigured && p.models.length > 0);
 
   const patchPolicy = async (patch: Partial<RoutingPolicy>) => {
     const ai = window.electronAPI?.ai;
@@ -336,11 +327,14 @@ export default function RoutingAndLocalSettings() {
                   onChange={(e) => handleSetPerTask(task, e.target.value)}
                 >
                   <option value="">{t('routing.autoByCapability')}</option>
-                  {allCatalogModels.map((opt) => (
-                    <option key={opt.key} value={opt.key}>
-                      {opt.providerName} — {opt.modelName}
-                      {opt.configured ? '' : ' (!)'}
-                    </option>
+                  {configuredProviders.map((prov) => (
+                    <optgroup key={prov.id} label={isEn ? prov.name : prov.nameAr}>
+                      {prov.models.map((m) => (
+                        <option key={`${prov.id}::${m.id}`} value={`${prov.id}::${m.id}`}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </label>
@@ -449,7 +443,11 @@ export default function RoutingAndLocalSettings() {
             ) : (
               <span>
                 <strong>
-                  {previewResult.providerId} / {previewResult.modelId}
+                  {(() => {
+                    const p = providers.find((x) => x.id === previewResult.providerId);
+                    const pLabel = p ? (isEn ? p.name : p.nameAr) : previewResult.providerId;
+                    return `${pLabel} / ${previewResult.modelName || previewResult.modelId}`;
+                  })()}
                 </strong>{' '}
                 — {previewResult.reason}
               </span>

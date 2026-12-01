@@ -17,6 +17,21 @@ import type { PermissionPolicyService } from '../security/permission-policy';
 import { BUILTIN_SKILL_DEFINITIONS } from './builtin-skills';
 
 const SKILL_ID_RE = /^[a-z0-9][a-z0-9-_]{1,48}$/;
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
+
+export function verifySkillManifestIntegrity(skill: SkillManifest): boolean {
+  if (!skill || typeof skill.integrityHash !== 'string' || !SHA256_HEX_RE.test(skill.integrityHash)) {
+    return false;
+  }
+  const recomputed = computeSkillIntegrityHash({
+    id: skill.id,
+    version: skill.version,
+    instructions: skill.instructions,
+    requiredTools: skill.requiredTools ?? [],
+    requiredScopes: skill.requiredScopes ?? [],
+  });
+  return skill.integrityHash.toLowerCase() === recomputed.toLowerCase();
+}
 
 const INJECTION_PATTERNS: RegExp[] = [
   /ignore\s+(all\s+)?(previous|prior|system)\s+instructions?/gi,
@@ -104,8 +119,27 @@ export class SkillsService {
 
   private ensureBuiltinsSeeded(): void {
     const existing = this.getStored();
-    const byId = new Map(existing.map((s) => [s.id, s]));
+    const byId = new Map<string, SkillManifest>();
     let changed = false;
+
+    for (const stored of existing) {
+      // Fail-closed quarantine on startup if legacy unverified or tampered skill was stored as enabled
+      if (
+        stored.source !== 'builtin' &&
+        stored.enabled &&
+        (stored.validationStatus !== 'verified' || !verifySkillManifestIntegrity(stored))
+      ) {
+        byId.set(stored.id, {
+          ...stored,
+          validationStatus: 'unverified',
+          enabled: false,
+          approvedByUser: false,
+        });
+        changed = true;
+      } else {
+        byId.set(stored.id, stored);
+      }
+    }
 
     for (const def of BUILTIN_SKILL_DEFINITIONS) {
       if (!byId.has(def.id)) {
@@ -155,6 +189,18 @@ export class SkillsService {
   getEnabledSkill(skillId: string): SkillManifest | undefined {
     const found = this.getStored().find((s) => s.id === skillId);
     if (!found || !found.enabled || !found.approvedByUser) return undefined;
+
+    if (found.validationStatus !== 'verified' || !verifySkillManifestIntegrity(found)) {
+      this.permissions?.logAudit({
+        category: 'permission',
+        action: 'skill_integrity_tampered',
+        riskLevel: 'high',
+        outcome: 'denied',
+        detail: `Blocked execution of unverified or tampered skill: ${found.id}`,
+      });
+      return undefined;
+    }
+
     return found;
   }
 
@@ -163,6 +209,17 @@ export class SkillsService {
     const target = skills.find((s) => s.id === skillId);
     if (!target) {
       throw new Error(`المهارة "${skillId}" غير موجودة.`);
+    }
+
+    if (enabled && (target.validationStatus !== 'verified' || !verifySkillManifestIntegrity(target))) {
+      this.permissions?.logAudit({
+        category: 'permission',
+        action: 'skill_enable_unverified_denied',
+        riskLevel: 'high',
+        outcome: 'denied',
+        detail: `Denied enabling unverified/tampered skill: ${skillId}`,
+      });
+      throw new Error('لا يمكن تفعيل مهارة غير متحقق من بصمتها (SHA-256).');
     }
 
     const updated = skills.map((s) => (s.id === skillId ? { ...s, enabled } : s));
@@ -213,7 +270,21 @@ export class SkillsService {
       requiredScopes: safeScopes,
     });
 
-    if (input.expectedHash && input.expectedHash.trim().toLowerCase() !== hash.toLowerCase()) {
+    const source = input.source === 'third_party' ? 'third_party' : 'local';
+    const expectedHash = input.expectedHash?.trim().toLowerCase() ?? '';
+
+    if (source === 'third_party' && !expectedHash) {
+      this.permissions?.logAudit({
+        category: 'permission',
+        action: 'skill_integrity_missing',
+        riskLevel: 'high',
+        outcome: 'denied',
+        detail: `Rejected third-party skill without expectedHash: ${id}`,
+      });
+      throw new Error('تثبيت مهارات الطرف الثالث يتطلب بصمة النزاهة SHA-256 (expectedHash).');
+    }
+
+    if (expectedHash && (!SHA256_HEX_RE.test(expectedHash) || expectedHash !== hash.toLowerCase())) {
       this.permissions?.logAudit({
         category: 'permission',
         action: 'skill_integrity_mismatch',
@@ -223,6 +294,8 @@ export class SkillsService {
       });
       throw new Error('فشل التحقق من بصمة النزاهة (SHA-256) للمهارة.');
     }
+
+    const isVerified = Boolean(expectedHash) && expectedHash === hash.toLowerCase();
 
     const manifest: SkillManifest = {
       id,
@@ -237,13 +310,13 @@ export class SkillsService {
       requiredScopes: safeScopes,
       inputSchema: input.inputSchema ?? '{}',
       outputSchema: input.outputSchema ?? '{}',
-      source: input.source === 'third_party' ? 'third_party' : 'local',
+      source,
       integrityHash: hash,
       minAppVersion: '0.1.0',
       platform: 'windows',
-      validationStatus: input.expectedHash ? 'verified' : 'unverified',
-      enabled: true,
-      approvedByUser: true,
+      validationStatus: isVerified ? 'verified' : 'unverified',
+      enabled: isVerified,
+      approvedByUser: isVerified,
       installedAt: Date.now(),
     };
 
@@ -252,10 +325,12 @@ export class SkillsService {
 
     this.permissions?.logAudit({
       category: 'permission',
-      action: 'skill_installed',
+      action: isVerified ? 'skill_installed' : 'skill_quarantined_unverified',
       riskLevel: 'medium',
-      outcome: 'allowed',
-      detail: `${id} (${manifest.source}, sha256=${hash.slice(0, 12)})`,
+      outcome: isVerified ? 'allowed' : 'denied',
+      detail: isVerified
+        ? `${id} (${manifest.source}, sha256=${hash.slice(0, 12)})`
+        : `${id} (${manifest.source}, quarantined: missing expectedHash)`,
     });
 
     return manifest;

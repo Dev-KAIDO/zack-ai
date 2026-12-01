@@ -140,6 +140,8 @@ const agentAPI: AgentAPI = {
   getRollbacks: () => ipcRenderer.invoke(IPC.AGENT_GET_ROLLBACKS),
   undoRollback: (rollbackId) => ipcRenderer.invoke(IPC.AGENT_UNDO_ROLLBACK, rollbackId),
   getAuditLog: () => ipcRenderer.invoke(IPC.AGENT_GET_AUDIT_LOG),
+  getCommandPolicy: () => ipcRenderer.invoke(IPC.AGENT_GET_COMMAND_POLICY),
+  setCommandPolicy: (enabled) => ipcRenderer.invoke(IPC.AGENT_SET_COMMAND_POLICY, enabled),
 };
 
 const computerAPI: ComputerUseAPI = {
@@ -181,6 +183,8 @@ const voiceAPI: VoiceAPI = {
 
 const docsAPI: DocsAPI = {
   pickPdf: () => ipcRenderer.invoke(IPC.DOCS_PICK_PDF),
+  pickFiles: (locale) => ipcRenderer.invoke(IPC.DOCS_PICK_FILES, locale),
+  parseBuffer: (input) => ipcRenderer.invoke(IPC.DOCS_PARSE_FILE, input),
 };
 
 const memoryAPI: MemoryAPI = {

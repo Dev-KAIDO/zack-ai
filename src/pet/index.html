@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;" />
-  <title>Zack Pet</title>
+  <title>Zack AI Companion</title>
   <style>
-    /* Pet overlay must be fully transparent */
+    /* Overlay remains strictly transparent with stationary Obsidian/Brass bubble */
     html, body {
       margin: 0;
       padding: 0;
@@ -13,15 +13,86 @@
       background: transparent !important;
       width: 100%;
       height: 100%;
+      user-select: none;
+    }
+    #pet-stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
     }
     #pet-canvas {
       width: 100%;
       height: 100%;
     }
+    #pet-bubble {
+      position: absolute;
+      top: 6px;
+      left: 50%;
+      transform: translateX(-50%);
+      max-width: 210px;
+      padding: 6px 10px;
+      border-radius: 10px;
+      background: rgba(11, 14, 23, 0.92);
+      border: 1px solid rgba(216, 166, 87, 0.55);
+      color: #f4f1ea;
+      font-family: 'Cairo', 'Segoe UI', sans-serif;
+      font-size: 11.5px;
+      line-height: 1.35;
+      text-align: center;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 160ms ease;
+      word-wrap: break-word;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+    }
+    #pet-bubble.visible {
+      opacity: 1;
+    }
+    #pet-fallback {
+      position: absolute;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+    #pet-fallback.visible {
+      display: flex;
+    }
+    .pet-fallback-orb {
+      position: relative;
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1px solid rgba(216, 166, 87, 0.45);
+      box-shadow: 0 0 24px rgba(0, 0, 0, 0.5);
+    }
+    .pet-fallback-orb img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scale(1.1);
+    }
+    .pet-fallback-shade {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.08) 0%, rgba(6,9,17,0.25) 56%, rgba(3,5,10,0.88) 100%);
+    }
   </style>
 </head>
 <body>
-  <div id="pet-canvas"></div>
+  <div id="pet-stage">
+    <div id="pet-canvas"></div>
+    <div id="pet-fallback">
+      <div class="pet-fallback-orb">
+        <img id="pet-fallback-img" alt="" draggable="false" />
+        <span class="pet-fallback-shade" aria-hidden="true"></span>
+      </div>
+    </div>
+    <div id="pet-bubble" role="status" aria-live="polite"></div>
+  </div>
   <script type="module" src="./main.ts"></script>
 </body>
 </html>

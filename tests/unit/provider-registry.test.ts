@@ -110,4 +110,31 @@ describe('ProviderRegistry & Gemini message mapper', () => {
     expect(extractSuggestedModelFromError(new Error(raw404))).toBe('gemini-3.8-flash');
     expect(formatSafeProviderError(new Error(raw404))).toContain('Please update your code to use models/gemini-3.8-flash');
   });
+
+  it('assigns accurate negative capabilities per Gemini/Gemma model instead of blanket true (AUD-001)', () => {
+    const listed = parseGeminiListedModels([
+      { name: 'models/gemma-2-9b-it', displayName: 'Gemma 2 9B', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.5-flash-lite', supportedActions: ['generateContent'] },
+      { name: 'models/gemini-3.1-pro-preview', supportedActions: ['generateContent'] },
+    ]);
+    // When only legacy/experimental thinking models exist in a list, retired filter keeps them so capabilities still apply accurately.
+    const thinkingOnly = parseGeminiListedModels([
+      { name: 'models/gemini-2.0-flash-thinking-exp', supportedActions: ['generateContent'] },
+    ]);
+
+    const gemma = listed.find((m) => m.id === 'gemma-2-9b-it');
+    const thinking = thinkingOnly.find((m) => m.id === 'gemini-2.0-flash-thinking-exp');
+    const lite = listed.find((m) => m.id === 'gemini-3.5-flash-lite');
+    const pro = listed.find((m) => m.id === 'gemini-3.1-pro-preview');
+
+    expect(gemma?.capabilities.vision).toBe(false);
+    expect(gemma?.capabilities.functionCalling).toBe(false);
+    expect(gemma?.capabilities.codeExecution).toBe(false);
+    expect(thinking?.capabilities.functionCalling).toBe(false);
+    expect(thinking?.capabilities.codeExecution).toBe(false);
+    expect(lite?.capabilities.codeExecution).toBe(false);
+    expect(pro?.capabilities.vision).toBe(true);
+    expect(pro?.capabilities.functionCalling).toBe(true);
+    expect(pro?.capabilities.codeExecution).toBe(true);
+  });
 });

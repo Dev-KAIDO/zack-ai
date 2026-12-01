@@ -23,6 +23,7 @@ const EXAMPLE_CUSTOM_MANIFEST = JSON.stringify(
     requiredTools: ['list_directory', 'read_file'],
     requiredScopes: ['files:read'],
     source: 'local',
+    expectedHash: '1b5b8c3155f820311a80e0a91bd1178d61bafb7a9a312daf63e2a0c43d651358',
   },
   null,
   2
@@ -270,9 +271,19 @@ export default function SkillsView() {
                   <button
                     type="button"
                     className={skill.enabled ? 'btn-primary' : 'btn-secondary'}
+                    disabled={!skill.enabled && skill.validationStatus !== 'verified'}
+                    title={
+                      !skill.enabled && skill.validationStatus !== 'verified'
+                        ? t('skills.quarantinedHint')
+                        : undefined
+                    }
                     onClick={() => void toggleSkill(skill.id, !skill.enabled)}
                   >
-                    {skill.enabled ? t('skills.enabledLabel') : t('skills.disabledLabel')}
+                    {skill.enabled
+                      ? t('skills.enabledLabel')
+                      : skill.validationStatus !== 'verified'
+                        ? t('skills.quarantinedLabel')
+                        : t('skills.disabledLabel')}
                   </button>
                   <button
                     type="button"

@@ -27,6 +27,7 @@ import {
 import { VoiceService } from '../../src/main/voice/service';
 import { GeminiSTTProvider } from '../../src/main/voice/stt-gemini';
 import { computeWavLipSyncFrames } from '../../src/main/voice/tts-windows';
+import { resolveSpeechTelemetrySample } from '../../src/shared/celestial/speech-telemetry';
 
 function createMemBackend<T = unknown>(): { get(k: string): T | undefined; set(k: string, v: T): void } {
   const m = new Map<string, T>();
@@ -150,5 +151,73 @@ describe('Voice Service, WAV Lip-Sync, and Gemini STT', () => {
     const res = await service.transcribe({ audioBase64: 'AAAA', mimeType: 'audio/webm' });
     expect(res.text).toBe('Hello Zack');
     expect(permissions.getAuditLog().some((e) => e.action === 'voice_transcribe')).toBe(true);
+  });
+
+  it('applies per-character TTS voice overrides, rate scaling, missing-locale notices, and telemetry labels (AUD-011, AUD-012)', async () => {
+    const registry = new ProviderRegistry();
+    const preferences = new PreferencesStore(createMemBackend() as unknown as PreferencesBackend);
+    const permissions = new PermissionPolicyService(
+      createMemBackend() as unknown as PermissionsBackend
+    );
+    const service = new VoiceService({ providerRegistry: registry, preferences, permissions });
+
+    let capturedReq: Record<string, unknown> | null = null;
+    service.registerTTS({
+      id: 'mock-sapi',
+      name: 'Mock SAPI',
+      isCloud: false,
+      description: 'Mock',
+      isAvailable: async () => true,
+      listVoices: async () => [
+        { id: 'Microsoft George', name: 'Microsoft George', locale: 'en-GB', providerId: 'mock-sapi' },
+      ],
+      synthesize: async (req) => {
+        capturedReq = req as unknown as Record<string, unknown>;
+        return {
+          providerId: 'mock-sapi',
+          mimeType: 'audio/wav',
+          audioBase64: 'QQ==',
+          frames: [{ timeMs: 0, amplitude: 0.72 }],
+          syncStrategy: 'rms-envelope-approx',
+          voiceLocaleMissing: req.language === 'ar' ? 'ar' : undefined,
+        };
+      },
+    });
+
+    service.updateSettings({
+      ttsProviderId: 'mock-sapi',
+      speed: 1.0,
+      characterVoices: {
+        moon: { voiceIdEn: 'Microsoft George', rateMultiplier: 0.85, pitch: 0.92 },
+      },
+    });
+
+    const moonEn = await service.synthesize({
+      text: 'Focus calmly on this theorem.',
+      language: 'en',
+      characterId: 'moon',
+    });
+
+    expect(capturedReq?.voiceId).toBe('Microsoft George');
+    expect(moonEn.resolvedVoiceId).toBe('Microsoft George');
+    expect(moonEn.effectiveSpeed).toBe(0.85);
+    expect(moonEn.effectivePitch).toBe(0.92);
+    expect(moonEn.syncStrategy).toBe('rms-envelope-approx');
+
+    const arFallback = await service.synthesize({
+      text: 'مرحباً بالقمر',
+      language: 'ar',
+      characterId: 'moon',
+    });
+    expect(arFallback.voiceLocaleMissing).toBe('ar');
+
+    // Speech telemetry strategy labeling
+    const visemeSample = resolveSpeechTelemetrySample({ amplitude: 0.4, viseme: 'aa' });
+    expect(visemeSample.syncStrategy).toBe('viseme');
+    expect(visemeSample.luminescenceBoost).toBeGreaterThan(0.5);
+
+    const rmsSample = resolveSpeechTelemetrySample({ amplitude: 0.8 }, 'rms-envelope-approx');
+    expect(rmsSample.syncStrategy).toBe('rms-envelope-approx');
+    expect(rmsSample.amplitude).toBe(0.8);
   });
 });

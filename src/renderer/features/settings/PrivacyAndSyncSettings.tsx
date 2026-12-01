@@ -25,7 +25,16 @@ import { useComputerStore } from '../../stores/computer-store';
 import { useMemorySkillsStore } from '../../stores/memory-skills-store';
 import { useVoiceStore } from '../../stores/voice-store';
 
-export default function PrivacyAndSyncSettings() {
+export interface PrivacyAndSyncSettingsProps {
+  section?: 'all' | 'privacy' | 'sync' | 'diagnostics';
+}
+
+export default function PrivacyAndSyncSettings({
+  section = 'all',
+}: PrivacyAndSyncSettingsProps) {
+  const showPrivacy = section === 'all' || section === 'privacy';
+  const showSync = section === 'all' || section === 'sync';
+  const showDiagnostics = section === 'all' || section === 'diagnostics';
   const { t, i18n } = useTranslation();
   const { providers, loadConversations, loadPetSettings, refreshRoutingPolicy } = useChatStore();
   const { approvedRoots, auditLog, refreshAll: refreshAgent } = useAgentStore();
@@ -242,46 +251,50 @@ export default function PrivacyAndSyncSettings() {
       )}
 
       {/* 1. Privacy & Security Overview (§14.5) */}
-      <div className="settings-info-card">
-        <h3>{t('settings.privacyTitle')}</h3>
-        <div className="memory-chips">
-          <span className="cap-badge">
-            {t('sync.cloudProvidersCount', { count: configuredCloudCount })}
-          </span>
-          <span className="cap-badge">
-            {t('sync.approvedFoldersCount', { count: approvedRoots.length })}
-          </span>
-          <span className="cap-badge">
-            {t('sync.excludedConvsCount', { count: memorySettings.excludedConversationIds.length })}
-          </span>
-          <span className="cap-badge">
-            {t('sync.auditEventsCount', { count: auditLog.length })}
-          </span>
-          <span
-            className={`api-key-status ${
-              status?.safeStorageAvailable ? 'api-key-status-ok' : 'api-key-status-missing'
-            }`}
-          >
-            {status?.safeStorageAvailable ? t('sync.safeStorageOk') : t('sync.safeStorageWarn')}
-          </span>
-        </div>
-
-        {screenSession.active && (
-          <div className="settings-feedback settings-feedback-err">
-            <span>{t('sync.screenActiveWarn', { name: screenSession.sourceName })}</span>
-            <button type="button" className="btn-danger" onClick={() => void stopSession()}>
-              {t('computer.stopBtn')}
-            </button>
+      {showPrivacy && (
+        <div className="settings-info-card">
+          <h3>{t('settings.privacyTitle')}</h3>
+          <div className="memory-chips">
+            <span className="cap-badge">
+              {t('sync.cloudProvidersCount', { count: configuredCloudCount })}
+            </span>
+            <span className="cap-badge">
+              {t('sync.approvedFoldersCount', { count: approvedRoots.length })}
+            </span>
+            <span className="cap-badge">
+              {t('sync.excludedConvsCount', { count: memorySettings.excludedConversationIds.length })}
+            </span>
+            <span className="cap-badge">
+              {t('sync.auditEventsCount', { count: auditLog.length })}
+            </span>
+            <span
+              className={`api-key-status ${
+                status?.safeStorageAvailable ? 'api-key-status-ok' : 'api-key-status-missing'
+              }`}
+            >
+              {status?.safeStorageAvailable ? t('sync.safeStorageOk') : t('sync.safeStorageWarn')}
+            </span>
           </div>
-        )}
 
-        <ul>
-          {Array.isArray(privacyPoints) &&
-            privacyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
-        </ul>
-      </div>
+          {screenSession.active && (
+            <div className="settings-feedback settings-feedback-err">
+              <span>{t('sync.screenActiveWarn', { name: screenSession.sourceName })}</span>
+              <button type="button" className="btn-danger" onClick={() => void stopSession()}>
+                {t('computer.stopBtn')}
+              </button>
+            </div>
+          )}
+
+          <ul>
+            {Array.isArray(privacyPoints) &&
+              privacyPoints.map((point, idx) => <li key={idx}>{point}</li>)}
+          </ul>
+        </div>
+      )}
 
       {/* 2. Backup, Export & Restore (§14.5 & Phase 9) */}
+      {showSync && (
+      <>
       <div className="api-key-card">
         <div>
           <h4>{t('sync.backupTitle')}</h4>
@@ -498,8 +511,11 @@ export default function PrivacyAndSyncSettings() {
           </div>
         </div>
       )}
+      </>
+      )}
 
       {/* 5. Runtime Profiling, Updates & Redacted Crash Reports (§17 Phase 10) */}
+      {showDiagnostics && (
       <div className="api-key-card">
         <div className="task-card-header">
           <div>
@@ -617,6 +633,7 @@ export default function PrivacyAndSyncSettings() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

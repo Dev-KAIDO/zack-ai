@@ -11,12 +11,33 @@ import Dexie, { type Table } from 'dexie';
 import type {
   ChatMessage,
   Conversation,
+  ParsedAttachmentKind,
   PersonalityMode,
   StudyBookmark,
   StudyNote,
   SyncRecordSnapshot,
   ZackBackupBundle,
 } from '../../shared/types';
+
+export interface AttachedDocumentRecord {
+  id: string;
+  conversationId: string;
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  kind: ParsedAttachmentKind;
+  status: 'ready' | 'unsupported' | 'error';
+  extractedText?: string;
+  truncated?: boolean;
+  dataBase64?: string;
+  itemCount?: number;
+  numPages?: number;
+  pages?: Array<{ pageNumber: number; text: string }>;
+  ocrPages?: number[];
+  warning?: string;
+  error?: string;
+  updatedAt: number;
+}
 
 export interface ConversationRecord {
   id: string;
@@ -41,6 +62,7 @@ class ZackDatabase extends Dexie {
   messages!: Table<MessageRecord, string>;
   studyBookmarks!: Table<StudyBookmark, string>;
   studyNotes!: Table<StudyNote, string>;
+  attachedDocs!: Table<AttachedDocumentRecord, string>;
 
   constructor() {
     super('zack-ai-db');
@@ -59,6 +81,13 @@ class ZackDatabase extends Dexie {
       messages: 'id, conversationId, timestamp, deletedAt',
       studyBookmarks: 'id, docKey, pageNumber',
       studyNotes: 'id, docKey, pageNumber',
+    });
+    this.version(4).stores({
+      conversations: 'id, updatedAt, deletedAt',
+      messages: 'id, conversationId, timestamp, deletedAt',
+      studyBookmarks: 'id, docKey, pageNumber',
+      studyNotes: 'id, docKey, pageNumber',
+      attachedDocs: 'id, conversationId, updatedAt',
     });
   }
 }
@@ -169,8 +198,9 @@ export async function addMessage(conversationId: string, message: ChatMessage): 
 
 export async function deleteConversation(id: string): Promise<void> {
   const existing = await db.conversations.get(id);
-  await db.transaction('rw', db.messages, db.conversations, async () => {
+  await db.transaction('rw', db.messages, db.conversations, db.attachedDocs, async () => {
     await db.messages.where('conversationId').equals(id).delete();
+    await db.attachedDocs.where('conversationId').equals(id).delete();
     await db.conversations.delete(id);
   });
   enqueueSyncSafe({
@@ -179,6 +209,20 @@ export async function deleteConversation(id: string): Promise<void> {
     operation: 'delete',
     payload: existing ? { ...existing } : { id },
   });
+}
+
+export async function getAttachedDocsForConversation(
+  conversationId: string
+): Promise<AttachedDocumentRecord[]> {
+  return db.attachedDocs.where('conversationId').equals(conversationId).sortBy('updatedAt');
+}
+
+export async function upsertAttachedDoc(doc: AttachedDocumentRecord): Promise<void> {
+  await db.attachedDocs.put(doc);
+}
+
+export async function deleteAttachedDoc(id: string): Promise<void> {
+  await db.attachedDocs.delete(id);
 }
 
 export async function getBookmarksForDoc(docKey: string): Promise<StudyBookmark[]> {

@@ -18,6 +18,7 @@ export default function ComputerAssistView() {
     selectedSourceId,
     includeAccessibility,
     durationMinutes,
+    intervalSeconds,
     session,
     latestCapture,
     guidance,
@@ -29,6 +30,7 @@ export default function ComputerAssistView() {
     setSelectedSourceId,
     setIncludeAccessibility,
     setDurationMinutes,
+    setIntervalSeconds,
     captureOnce,
     startSession,
     pauseSession,
@@ -127,6 +129,12 @@ export default function ComputerAssistView() {
             />
           </label>
 
+          {sources.find((s) => s.id === selectedSourceId)?.type === 'screen' && (
+            <div className="settings-feedback" role="note">
+              {t('computer.fullScreenWarning')}
+            </div>
+          )}
+
           <div className="computer-controls-row">
             {!session.active ? (
               <>
@@ -149,6 +157,20 @@ export default function ComputerAssistView() {
                     <option value={5}>5 {t('computer.minutesUnit')}</option>
                     <option value={10}>10 {t('computer.minutesUnit')}</option>
                     <option value={15}>15 {t('computer.minutesUnit')}</option>
+                  </select>
+                </div>
+
+                <div className="duration-picker">
+                  <span className="chat-model-label">{t('computer.intervalLabel')}</span>
+                  <select
+                    className="chat-model-select"
+                    value={intervalSeconds}
+                    onChange={(e) => setIntervalSeconds(Number(e.target.value))}
+                  >
+                    <option value={0}>{t('computer.intervalManual')}</option>
+                    <option value={15}>{t('computer.intervalEvery', { sec: 15 })}</option>
+                    <option value={30}>{t('computer.intervalEvery', { sec: 30 })}</option>
+                    <option value={60}>{t('computer.intervalEvery', { sec: 60 })}</option>
                   </select>
                 </div>
 
@@ -379,9 +401,20 @@ export default function ComputerAssistView() {
                       : 'settings-feedback-err'
                   }`}
                 >
-                  {actionResult.ok && actionResult.verified
-                    ? `${t('computer.actionVerified')} (${actionResult.message})`
-                    : `${t('computer.actionUnverified')} ${actionResult.message}`}
+                  <div>
+                    {actionResult.ok && actionResult.verified
+                      ? `${t('computer.actionVerified')} (${actionResult.message})`
+                      : `${t('computer.actionUnverified')} ${actionResult.message}`}
+                  </div>
+                  {actionResult.verification && (
+                    <div className="sidebar-conv-time" dir="ltr">
+                      confidence={actionResult.verification.confidence}
+                      {actionResult.verification.checks.windowFocusMatched !== null &&
+                        ` · focusMatch=${actionResult.verification.checks.windowFocusMatched}`}
+                      {actionResult.verification.checks.uiaTreeDeltaDetected !== null &&
+                        ` · uiaDelta=${actionResult.verification.checks.uiaTreeDeltaDetected}`}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

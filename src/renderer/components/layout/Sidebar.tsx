@@ -1,26 +1,32 @@
 /**
- * Sidebar — Navigation panel with Chat history, Tasks, Screen Assist, Study/PDF,
- * Solar Cast Gallery, and Settings.
+ * Sidebar — Simplified conversation-first navigation (Phase 1, §5).
+ *
+ * Keeps permanent navigation focused on:
+ *  - New conversation
+ *  - Conversation search & history
+ *  - Active companion showroom shortcut
+ *  - Settings entry
+ *
+ * Tasks, Screen Assist, and PDF/Study open as contextual drawers from Chat;
+ * Memory and Skills live inside Settings.
  *
  * @module renderer/components/layout/Sidebar
  */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import {
+  Menu,
+  Orbit,
+  Plus,
+  Search,
+  Settings,
+  Trash2,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getCharacterProfile } from '../../../shared/characters/catalog';
-import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
-import { useComputerStore } from '../../stores/computer-store';
 
-export type AppView =
-  | 'chat'
-  | 'tasks'
-  | 'computer'
-  | 'study'
-  | 'characters'
-  | 'memory'
-  | 'skills'
-  | 'settings';
+export type AppView = 'chat' | 'characters' | 'settings';
 
 interface SidebarProps {
   currentView: AppView;
@@ -28,8 +34,10 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+
   const {
     conversations,
     currentConversationId,
@@ -39,11 +47,14 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
     deleteConversation,
   } = useChatStore();
 
-  const pendingApprovalCount = useAgentStore(
-    (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
-  );
-  const isScreenActive = useComputerStore((s) => s.session.active);
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
+  const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
+
+  const filteredConversations = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter((c) => c.title.toLowerCase().includes(q));
+  }, [conversations, searchQuery]);
 
   const formatRelativeTime = (timestamp: number): string => {
     const diffMin = Math.floor((Date.now() - timestamp) / 60_000);
@@ -79,11 +90,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
         onClick={() => setIsCollapsed(!isCollapsed)}
         aria-label={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
       >
-        <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-          <rect x="3" y="4" width="14" height="1.5" rx="0.75" />
-          <rect x="3" y="9.25" width="14" height="1.5" rx="0.75" />
-          <rect x="3" y="14.5" width="14" height="1.5" rx="0.75" />
-        </svg>
+        <Menu size={18} />
       </button>
 
       <button
@@ -91,76 +98,37 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
         className="sidebar-btn sidebar-btn-new"
         onClick={() => void handleNewChat()}
       >
-        <span className="sidebar-icon">✨</span>
+        <span className="sidebar-icon" aria-hidden="true">
+          <Plus size={16} />
+        </span>
         {!isCollapsed && <span className="sidebar-label">{t('sidebar.newChat')}</span>}
       </button>
 
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'tasks' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('tasks')}
-      >
-        <span className="sidebar-icon">🤖</span>
-        {!isCollapsed && (
-          <span className="sidebar-label">
-            {t('sidebar.tasksTab')}
-            {pendingApprovalCount > 0 ? ` (${pendingApprovalCount})` : ''}
-          </span>
-        )}
-      </button>
-
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'computer' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('computer')}
-      >
-        <span className="sidebar-icon">{isScreenActive ? '🔴' : '🖥️'}</span>
-        {!isCollapsed && <span className="sidebar-label">{t('sidebar.computerTab')}</span>}
-      </button>
-
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'study' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('study')}
-      >
-        <span className="sidebar-icon">📚</span>
-        {!isCollapsed && <span className="sidebar-label">{t('sidebar.studyTab')}</span>}
-      </button>
-
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'characters' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('characters')}
-      >
-        <span className="sidebar-icon">{activeChar.emoji}</span>
-        {!isCollapsed && <span className="sidebar-label">{t('sidebar.charactersTab')}</span>}
-      </button>
-
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'memory' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('memory')}
-      >
-        <span className="sidebar-icon">🧠</span>
-        {!isCollapsed && <span className="sidebar-label">{t('sidebar.memoryTab')}</span>}
-      </button>
-
-      <button
-        type="button"
-        className={`sidebar-btn ${currentView === 'skills' ? 'sidebar-btn-active' : ''}`}
-        onClick={() => onNavigate('skills')}
-      >
-        <span className="sidebar-icon">🧩</span>
-        {!isCollapsed && <span className="sidebar-label">{t('sidebar.skillsTab')}</span>}
-      </button>
+      {!isCollapsed && conversations.length > 0 && (
+        <div className="sidebar-search-wrap">
+          <Search size={14} className="sidebar-search-icon" aria-hidden="true" />
+          <input
+            type="search"
+            className="sidebar-search-input"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder={t('sidebar.searchPlaceholder')}
+            aria-label={t('sidebar.searchPlaceholder')}
+          />
+        </div>
+      )}
 
       <div className="sidebar-chats">
         {!isCollapsed && conversations.length === 0 && (
           <p className="sidebar-empty">{t('sidebar.empty')}</p>
         )}
 
+        {!isCollapsed && conversations.length > 0 && filteredConversations.length === 0 && (
+          <p className="sidebar-empty">{t('sidebar.noSearchResults')}</p>
+        )}
+
         {!isCollapsed &&
-          conversations.map((conv) => {
+          filteredConversations.map((conv) => {
             const isActive = currentView === 'chat' && conv.id === currentConversationId;
             return (
               <div
@@ -187,7 +155,7 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
                   aria-label={`${t('sidebar.deleteChat')} ${conv.title}`}
                   title={t('sidebar.deleteChat')}
                 >
-                  ×
+                  <Trash2 size={14} />
                 </button>
               </div>
             );
@@ -197,10 +165,29 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
       <div className="sidebar-bottom">
         <button
           type="button"
+          className={`sidebar-btn ${currentView === 'characters' ? 'sidebar-btn-active' : ''}`}
+          onClick={() => onNavigate('characters')}
+          title={t('sidebar.companionShortcut')}
+        >
+          <span className="sidebar-icon" aria-hidden="true">
+            <Orbit size={16} />
+          </span>
+          {!isCollapsed && (
+            <span className="sidebar-label">
+              {activeCharName}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           className={`sidebar-btn ${currentView === 'settings' ? 'sidebar-btn-active' : ''}`}
           onClick={() => onNavigate('settings')}
+          title={t('sidebar.settings')}
         >
-          <span className="sidebar-icon">⚙️</span>
+          <span className="sidebar-icon" aria-hidden="true">
+            <Settings size={16} />
+          </span>
           {!isCollapsed && <span className="sidebar-label">{t('sidebar.settings')}</span>}
         </button>
       </div>

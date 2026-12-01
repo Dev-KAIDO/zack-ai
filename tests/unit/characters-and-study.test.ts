@@ -8,40 +8,115 @@ import {
   buildCharacterSystemPrompt,
   CHARACTER_CATALOG,
   getCharacterProfile,
+  normalizeCharacterId,
+  validateCelestialDefinition,
+  type CelestialCharacterDefinition,
 } from '../../src/shared/characters/catalog';
+import {
+  evaluateCompanionBehavior,
+  resolveAnimationForEmotion,
+} from '../../src/shared/celestial';
 import {
   DEFAULT_PET_SETTINGS,
   isProactiveBehaviorAllowed,
   mergePetSettings,
 } from '../../src/main/storage/preferences-store';
 
-describe('Solar System Character Catalog & Proactive Policy', () => {
-  it('defines Zack, Sun, Moon, Earth, and Mars with accurate celestial classifications', () => {
+describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
+  it('defines Sun, Moon, Earth (default), and Mars with complete data-driven celestial specs (AUD-014)', () => {
     const ids = CHARACTER_CATALOG.map((c) => c.id);
-    expect(ids).toEqual(['zack', 'sun', 'moon', 'earth', 'mars']);
+    expect(ids).toEqual(['sun', 'moon', 'earth', 'mars']);
 
-    expect(getCharacterProfile('sun').classification).toBe('star');
-    expect(getCharacterProfile('moon').classification).toBe('moon');
-    expect(getCharacterProfile('earth').classification).toBe('planet');
-    expect(getCharacterProfile('mars').classification).toBe('planet');
-    expect(getCharacterProfile('unknown').id).toBe('zack');
+    expect(getCharacterProfile('sun').category).toBe('star');
+    expect(getCharacterProfile('moon').category).toBe('moon');
+    expect(getCharacterProfile('earth').category).toBe('planet');
+    expect(getCharacterProfile('mars').category).toBe('planet');
+
+    // Option A brand migration: legacy 'zack' and unknown IDs normalize cleanly to 'earth'
+    expect(normalizeCharacterId('zack')).toBe('earth');
+    expect(getCharacterProfile('zack').id).toBe('earth');
+    expect(getCharacterProfile('unknown').id).toBe('earth');
 
     for (const c of CHARACTER_CATALOG) {
+      expect(validateCelestialDefinition(c)).toBe(true);
       expect(c.greetingAr.length).toBeGreaterThan(5);
       expect(c.greetingEn.length).toBeGreaterThan(5);
+      expect(c.emotionVisuals.speaking).toBeDefined();
+      expect(c.emotionVisuals.concerned).toBeDefined();
     }
+
+    // Extensibility contract check: a ringed planet like Saturn/Neptune validates cleanly as catalog data
+    const sampleExtensibleBody: CelestialCharacterDefinition = {
+      ...getCharacterProfile('earth'),
+      id: 'mars',
+      localizedName: { ar: 'نبتون', en: 'Neptune' },
+      visual: {
+        ...getCharacterProfile('earth').visual,
+        textureSet: 'neptune',
+        rings: {
+          innerRadius: 1.35,
+          outerRadius: 1.75,
+          color: '#7da5d9',
+          opacity: 0.35,
+          tiltRad: 0.49,
+        },
+      },
+    };
+    expect(validateCelestialDefinition(sampleExtensibleBody)).toBe(true);
   });
 
-  it('builds honest character prompts respecting humor setting', () => {
-    const withHumor = buildCharacterSystemPrompt('zack', { allowHumor: true });
-    const focused = buildCharacterSystemPrompt('moon', { allowHumor: false });
+  it('builds distinct localized AR and EN character prompts respecting humor setting (AUD-010)', () => {
+    const arWithHumor = buildCharacterSystemPrompt('earth', { allowHumor: true, language: 'ar' });
+    const arFocused = buildCharacterSystemPrompt('moon', { allowHumor: false, language: 'ar' });
+    const enEarth = buildCharacterSystemPrompt('earth', { allowHumor: true, language: 'en' });
+    const enMars = buildCharacterSystemPrompt('mars', { allowHumor: false, language: 'en' });
 
-    expect(withHumor).toContain('لا تتظاهر بأنك إنسان');
-    expect(focused).toContain('تجنب النكات');
-    expect(focused).not.toContain('دعابة لطيفة');
+    expect(arWithHumor).toContain('لا تتظاهر بأنك إنسان');
+    expect(arWithHumor).toContain('دعابة لطيفة');
+    expect(arFocused).toContain('تجنب النكات');
+    expect(arFocused).not.toContain('دعابة لطيفة');
+
+    expect(enEarth).toContain('You are Earth');
+    expect(enEarth).toContain('grounded humor');
+    expect(enMars).toContain('You are Mars');
+    expect(enMars).toContain('avoid unrequested jokes');
   });
 
-  it('enforces focus/quiet modes, mute, and overnight quiet hours for proactive behavior', () => {
+  it('separates emotion, animation, and opt-in behavior policies cleanly (§8)', () => {
+    const appOpenNormal = evaluateCompanionBehavior({
+      event: 'app-opened',
+      settings: DEFAULT_PET_SETTINGS,
+      language: 'en',
+    });
+    expect(appOpenNormal.emotion).toBe('happy');
+    expect(appOpenNormal.animation).toBe('celebrate-gleam');
+    expect(appOpenNormal.shouldShowBubble).toBe(true);
+    expect(appOpenNormal.bubbleText).toContain('Earth');
+
+    const studyFocus = evaluateCompanionBehavior({
+      event: 'study-started',
+      settings: { ...DEFAULT_PET_SETTINGS, mode: 'focus' },
+      language: 'ar',
+    });
+    expect(studyFocus.emotion).toBe('focused');
+    expect(studyFocus.animation).toBe('drift');
+    expect(studyFocus.shouldShowBubble).toBe(false);
+
+    expect(resolveAnimationForEmotion('celebrating', true)).toBe('rest');
+    expect(resolveAnimationForEmotion('speaking', false)).toBe('speak-pulse');
+  });
+
+  it('migrates legacy activeCharacterId=zack, validates qualityTier, and enforces quiet hours', () => {
+    expect(DEFAULT_PET_SETTINGS.activeCharacterId).toBe('earth');
+    expect(DEFAULT_PET_SETTINGS.qualityTier).toBe('auto');
+
+    const migrated = mergePetSettings(DEFAULT_PET_SETTINGS, {
+      activeCharacterId: 'zack' as unknown as 'earth',
+      qualityTier: 'high',
+    });
+    expect(migrated.activeCharacterId).toBe('earth');
+    expect(migrated.qualityTier).toBe('high');
+
     expect(isProactiveBehaviorAllowed(DEFAULT_PET_SETTINGS)).toBe(true);
     expect(isProactiveBehaviorAllowed({ ...DEFAULT_PET_SETTINGS, mode: 'focus' })).toBe(false);
     expect(isProactiveBehaviorAllowed({ ...DEFAULT_PET_SETTINGS, mode: 'quiet' })).toBe(false);

@@ -1,7 +1,7 @@
 {
   "name": "zack-ai",
   "version": "0.1.0",
-  "description": "Zack AI — Your Interactive Desktop AI Companion 🪐",
+  "description": "Zack AI - Interactive Windows Desktop AI Companion",
   "main": "dist-electron/main/index.js",
   "author": "Zack AI Team",
   "license": "MIT",
@@ -21,16 +21,18 @@
   "dependencies": {
     "@google/genai": "^1.0.0",
     "@supabase/supabase-js": "^2.45.0",
+    "@types/three": "^0.187.0",
     "dexie": "^4.4.7",
     "electron-log": "^5.2.0",
     "electron-store": "^10.0.0",
     "electron-updater": "^6.3.0",
     "i18next": "^24.0.0",
+    "lucide-react": "^1.84.0",
     "pdfjs-dist": "^6.5.438",
-    "pixi.js": "^8.6.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-i18next": "^15.1.0",
+    "three": "^0.187.0",
     "zustand": "^5.0.0"
   },
   "devDependencies": {
@@ -53,6 +55,7 @@
   "build": {
     "appId": "com.zackai.app",
     "productName": "Zack AI",
+    "electronDist": "node_modules/electron/dist",
     "win": {
       "target": [
         "nsis"
@@ -64,6 +67,19 @@
       "allowToChangeInstallationDirectory": true,
       "installerIcon": "build/icon.ico",
       "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/uninstallerSidebar.bmp",
+      "include": "build/installer.nsh",
+      "unicode": true,
+      "multiLanguageInstaller": true,
+      "installerLanguages": [
+        "en",
+        "ar"
+      ],
+      "displayLanguageSelector": true,
+      "deleteAppDataOnUninstall": false,
+      "warningsAsErrors": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "Zack AI"

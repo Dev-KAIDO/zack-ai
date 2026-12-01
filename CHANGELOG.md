@@ -1,0 +1,103 @@
+# Changelog
+
+All notable changes to **Zack AI** are documented in this file.
+
+## [Unreleased] — Phase 8: Branded NSIS Installer, Arabic RTL Localization & Release Quality
+
+### Branded Windows Installer & Localization (`AUD-021`, `docs/decisions/004-windows-installer.md`)
+- **Space-Themed NSIS Artwork & Multi-Res Icons (`build/`):** Generated uncompressed 24-bit `BI_RGB` installer bitmaps (`installerSidebar.bmp` & `uninstallerSidebar.bmp` 164×314, `installerHeader.bmp` & mirrored `installerHeaderRtl.bmp` 150×57) and updated multi-resolution `build/icon.ico` (`16–256px`) + `build/icon.png` (`512×512`) derived from bundled Solar System Scope CC BY 4.0 textures (`docs/assets/ASSET_SOURCES.md`).
+- **Bilingual Arabic RTL / English LTR Setup (`package.json`, `build/installer.nsh`):** Enabled `installerLanguages: ["en", "ar"]`, `displayLanguageSelector: true`, `unicode: true`, and `multiLanguageInstaller: true` with `electronDist: "node_modules/electron/dist"`. Authored UTF-8 BOM `build/installer.nsh` mapping `MUI_HEADERIMAGE_BITMAP_RTL` / `MUI_HEADERIMAGE_UNBITMAP_RTL` and deterministic `ZackInstallModeShow` / `un.ZackInstallModeShow` NSIS page callbacks for LCID `1025` (resolving upstream `assistedMessages.yml` missing Arabic translations without triggering compiler warning `6030`).
+- **Safe User-Data Preservation on Uninstall:** Explicitly enforced `deleteAppDataOnUninstall: false` and added an interactive `customUnInstall` `MessageBox` (`MB_DEFBUTTON2`, defaulting to **No**) in English and Arabic so local chats, preferences, and encrypted keys in `%APPDATA%` remain preserved during upgrades, silent uninstalls, and standard uninstalls unless explicitly requested.
+- **Verification & Release Hygiene (`tests/unit/installer-and-release.test.ts`, `tests/e2e/electron-startup.e2e.test.ts`, `README.md`, `README.ar.md`):** Added release asset/BOM/config verification unit tests, compiled `release/Zack AI Setup 0.1.0.exe` (114.5 MB) with `warningsAsErrors: true` (`--config.win.signAndEditExecutable=false`), stabilized cold parallel startup E2E timeout headroom (`25s`), and updated bilingual documentation to reflect Three.js 3D companions, Option A catalog alignment, and current suite coverage.
+
+## [Unreleased] — Phase 7: Iterative Agent Replan Loop, Bounded Command Runner & Semantic Computer-Use Verification
+
+### Iterative Agent & Bounded Command Security (`AUD-003`, `AUD-004`)
+- **Iterative Observe/Verify/Replan Loop (`src/main/agent/orchestrator.ts`):** Added bounded recovery replanning (`replanSteps`, up to `MAX_REPLAN_ATTEMPTS = 2` within `maxSteps`), logging `agent_replan` audit events cleanly while never bypassing security denials or user approval rejections.
+- **Policy-Gated Bounded Command Runner (`src/main/tools/workspace-command-tool.ts`, `permission-policy.ts`, `TasksView.tsx`):** Added `run_workspace_command` disabled by default (`commandExecutionEnabled = false`), requiring explicit opt-in toggle + interactive `high`-risk confirmation, strict allowlist (`npm`, `npx`, read-only `git`, `node --version`, `pytest`, `python`, `cargo`, `dotnet`), `shell: false`, `path-guard` approved `cwd`, stripped secrets env, `32 KB` output limit, and `[2s, 30s]` timeout with abort termination.
+
+### Controlled Observation HUD & Pre/Post UIA Semantic Verification (`AUD-005`, `AUD-006`)
+- **Semantic Verification Engine (`src/main/computer-use/semantic-verifier.ts`, `service.ts`):** Verifies post-action foreground window focus and pre/post UI Automation control deltas, preventing false positives when the wrong window is focused or UI controls stay unchanged and reporting structured fallback when UIA is unavailable.
+- **Controlled Interval Observation (`session-manager.ts`, `ComputerAssistView.tsx`, `App.tsx`):** Added bounded `intervalSeconds` observation modes (`Manual`, `15s`, `30s`, `60s`), window-preferred warnings for full-screen sources, live capture counters in the persistent Stop/Pause HUD banner, and semantic check details under `actionResult`.
+
+## [Unreleased] — Phase 6: Character Emotion, Localized Prompts, Voice & Desktop 3D Unification
+
+### Personality Prompts, Voice & Speech Telemetry (`AUD-010`, `AUD-011`, `AUD-012`)
+- **Localized Character Prompts (`src/shared/characters/catalog.ts`, `chat-store.ts`, `StudyView.tsx`):** `buildCharacterSystemPrompt` now selects Arabic or English personality instructions based on active UI language while preserving conversation history across companion switches.
+- **Per-Character TTS Voice Wiring & Fallback (`service.ts`, `tts-windows.ts`, `voice-handlers.ts`, `VoiceSettings.tsx`, `voice-store.ts`):** Connected character rate/pitch defaults and per-character AR/EN voice overrides across synthesis and Orbital Showroom previews, plus an explicit notice when Windows SAPI lacks Arabic voices (`browser-speech` OneCore fallback).
+- **Speech Luminescence Telemetry (`speech-telemetry.ts`, `audio-engine.ts`, `ChatView.tsx`):** Maps viseme timing or explicitly labeled approximate RMS/speech-boundary envelopes (`'rms-envelope-approx'`, `'speech-boundary-approx'`) directly onto 3D atmosphere & corona luminescence.
+
+### Separated Behavior Layers & Unified `petWindow` (`§8`, `AUD-013`)
+- **Behavior Layer (`src/shared/celestial/behavior-engine.ts`):** Clean separation between `CompanionEmotion`, `CelestialAnimationState`, and policy-gated `evaluateCompanionBehavior` honoring `Focus`, `Quiet`, `Hidden`, `Muted`, and Quiet Hours rules.
+- **Desktop Companion 3D Unification (`src/pet/main.ts`, `src/pet/index.html`, `package.json`):** Migrated the transparent always-on-top desktop overlay window onto the shared Three.js `CelestialSceneEngine` (with 2D fallback, click-through transparency outside the globe hit circle, drag clamping, Obsidian/Brass speech bubble) and retired/uninstalled `pixi.js` cleanly.
+
+## [Unreleased] — Phase 5: Orbital Character Showroom Carousel
+
+### 3D Orbital Carousel, Kinematics & Accessibility (`§4`)
+- **Shared 3D Body Builder & Orbital Kinematics (`body-builder.ts`, `orbital-math.ts`):** Extracted unified mesh/shader/texture construction so `CelestialSceneEngine` and `OrbitalShowroomEngine` share PBR materials with zero duplication, plus circular shortest-path slot wrapping and elliptical perspective scaling.
+- **Multi-Body 3D Carousel Engine (`src/shared/celestial/OrbitalShowroomEngine.ts`):** Renders the focused companion prominently in foreground depth while siblings orbit calmly behind/beside it along a curved orbital track, supporting 3D raycast click picking, horizontal drag snapping, context-loss recovery, and WebGL fallback.
+- **Accessible Orbital Showroom UI (`OrbitalShowroom.tsx`, `CharactersView.tsx`):** Replaced static companion grid cards with a curved interactive carousel, Stationary HUD controls, hover/focus dock tabs, emotion & voice previews, horizontal trackpad / `Shift+Wheel` rotation (without hijacking vertical scroll), ARIA live status announcements, and a full 2D perspective arc fallback.
+
+## [Unreleased] — Phase 4: True 3D Celestial Scene Engine & Licensed Asset Pipeline
+
+### 3D Engine, Custom Shaders & Option A Brand Migration (`AUD-013`, `AUD-014`)
+- **Option A Brand Migration (`src/shared/characters/catalog.ts`, `preferences-store.ts`):** Zack AI is the overarching companion brand carried by **Sun**, **Moon**, **Earth** (primary default), and **Mars**; legacy `'zack'` preferences migrate cleanly to `'earth'`, and each celestial body uses a decoupled data-driven `CelestialCharacterDefinition` schema (ready for future Solar System additions such as Neptune or ringed planets with zero UI/engine rewrites).
+- **Licensed CC-BY-4.0 Asset Pipeline (`src/renderer/assets/celestial/`, `docs/assets/ASSET_SOURCES.md`):** Bundled local `2K` / `1K` / `512px` equirectangular WebP surface maps for Sun, Moon, Earth (including cloud alpha layer, city night map, calibrated PBR roughness & continental normal map), and Mars from Solar System Scope (NASA-derived data, CC BY 4.0) with recorded SHA-256 checksums.
+- **Reusable Three.js Kernel (`src/shared/celestial/`):** Added framework-agnostic `CelestialSceneEngine`, deep-space `DeepSpaceStarfield`, GLSL shaders (Fresnel atmospheric limb scattering + aurora rim, animated solar photosphere convection granulation & coronal halo), quality tier resolver (`Auto / High / Balanced / Low`), WebGL context-loss recovery, lifecycle pause, and clean `dispose()`.
+- **Accessible 3D Companion Viewports & Fallbacks (`CelestialViewport.tsx`, `ChatView.tsx`, `CharactersView.tsx`, `SettingsView.tsx`):** Integrated real 3D spheres into the chat welcome hero, collapsible active companion header strip, and companion inspection stage with automatic 2D textured spherical fallback if WebGL is unavailable, plus live Quality Tier settings under Appearance & Performance.
+
+## [Unreleased] — Phase 3: Provider-First Settings, Capability Accuracy & Model Routing
+
+### Provider Capabilities & Model Routing (`AUD-001`)
+- **Centralized Capability Catalog (`src/main/providers/capability-catalog.ts`):** Eliminated blanket `true` capability assumptions in Gemini (`parseGeminiListedModels`), Ollama (`inferOllamaModelInfo`), OpenAI, and Anthropic adapters.
+- **Discovery & Live Probing (`gemini-adapter.ts`, `openai-adapter.ts`, `anthropic-adapter.ts`, `ollama-adapter.ts`):** Added `/models` catalog intersection for OpenAI/Anthropic during `configure()` and `refreshModels()`, plus `/api/show` probing for Ollama real capabilities & context lengths.
+- **Capability Guards & Plain-Language Explanations (`router.ts`):** Added `RoutingDecision.modelName`, plain-language selection explanations, and capability mismatch protection when manual models lack required vision/tool support.
+
+### Provider-Scoped Model Pickers (`AUD-002`)
+- **Custom Provider-Scoped Picker (`src/renderer/components/chat/ModelPicker.tsx`, `ChatView.tsx`):** Replaced flat cross-provider `<select>` with a searchable, keyboard-accessible popover showing ONLY configured providers in distinct sections, friendly model names, and expandable technical IDs.
+- **Provider-First Settings (`ApiKeySettings.tsx`, `RoutingAndLocalSettings.tsx`):** Conceals model catalogs behind unconfigured provider cards until configured, scopes per-task dropdowns to `<optgroup>` configured providers only, and uses `<details>` for raw model IDs.
+
+## [Unreleased] — Phase 2: Unified Chat Composer, File Capabilities & PDF/Knowledge RAG
+
+### Composer, Attachments & Vision Pipeline
+- **File Capability Registry (`src/shared/files/capability-registry.ts`):** Honest size-bounded classification across PDF (50 MB), PNG/JPG/WEBP images (10 MB), Office OOXML `.docx`/`.pptx`/`.xlsx` (15 MB), and UTF-8 text/code files (2 MB), with clear localized limitations for legacy binary or unsupported files.
+- **Bounded Main-Process Document Parser (`src/main/files/document-parser.ts`, `src/main/ipc/docs-handlers.ts`, `main-preload.ts`):** Added zero-dependency decompression-bounded OOXML ZIP/XML extractor, NUL-byte binary rejection, and `docs:pickFiles` / `docs:parseFile` IPC handlers supporting OS dialogs, drag & drop, and clipboard image paste.
+- **Vision Attachment Routing & Consent (`src/main/ipc/ai-handlers.ts`, `ChatView.tsx`):** Enabled validated base64 `images` passthrough across Gemini/OpenAI/Anthropic/Ollama adapters with explicit user consent prompt before sending attached images.
+- **Per-Conversation Document Persistence (`database.ts` Dexie v4, `document-store.ts`):** Added `attachedDocs` table syncing attachments cleanly across conversation switches and deletion.
+
+### PDF Study RAG, OCR Fallback & Citations (`AUD-007`, `AUD-008`, `AUD-009`)
+- **Multi-Page Retrieval (`src/shared/documents/pdf-retrieval.ts`, `StudyView.tsx`):** Replaced single-page ~5k truncation with full-document chunking & IDF/phrase retrieval (`Whole Document` vs `Current Page` scope), plus Flashcards & Definitions study modes.
+- **Scanned Page Detection & Vision OCR (`AUD-008`):** Flags empty-text pages (`< 25` chars) and provides user-triggered Vision OCR extraction (`canvas` -> PNG via configured vision model) or honest offline/unavailable fallback notice.
+- **Citation Grounding (`AUD-009`):** Validates returned page citations against extracted page bounds & text tokens, rendering clickable verified page jump pills and warning badges for unverified references.
+
+### Knowledge Base Hybrid RAG & Opt-In Memory Curation (`AUD-015`, `AUD-016`, `AUD-017`)
+- **Hybrid BM25/IDF Knowledge Index (`src/main/knowledge/service.ts`):** Added overlapping chunking (`40` lines / `8` overlap), binary NUL-byte skipping, expanded safe code/config extensions, and BM25/IDF + phrase + filename scoring while remaining isolated from Personal Memory.
+- **End-to-End Chat & Agent Integration (`chat-store.ts`, `orchestrator.ts`, `src/main/index.ts`):** Wired opt-in Local Knowledge RAG into Chat replies (with clickable source provenance pills) and `AgentOrchestrator` planning (`relevantKnowledgeText`).
+- **Opt-In Memory Suggestions (`src/shared/memory/candidate-extractor.ts`, `ChatView.tsx`):** Extracts preference/project candidates after chat turns (skipping secrets & excluded chats) into user-approved Save/Edit/Dismiss cards without silent persistence.
+
+## [Unreleased] — Phase 1: Information Architecture & P0 Security/CI Gates
+
+### Security & Trust (`P0`)
+- **`AUD-018` Fail-Closed Skill Integrity (`src/main/skills/service.ts`, `src/renderer/features/skills/SkillsView.tsx`):**
+  - Rejects `third_party` skills missing a valid 64-char SHA-256 `expectedHash` with audit log denial (`skill_integrity_missing`).
+  - Quarantines `local` custom manifests lacking `expectedHash` (`validationStatus: 'unverified'`, `enabled: false`, `approvedByUser: false`).
+  - Re-verifies stored `integrityHash` and `'verified'` status on both `SkillsService.toggle(id, true)` and `getEnabledSkill(id)` plus startup migration quarantine (`ensureBuiltinsSeeded`), catching post-install tampering.
+  - Added genuine SHA-256 example manifest digest and quarantined toggle guard in `SkillsView`.
+- **`AUD-019` Honest Privacy & Cloud Data Disclosures (`src/renderer/i18n/locales/en.ts`, `ar.ts`, `ChatView.tsx`):**
+  - Removed stale Phase-1 copy claiming microphone capture, screen monitoring, and computer assistance were disabled.
+  - Added clear 4-tier privacy boundaries contrasting Main-only OS `safeStorage` secrets, unencrypted local IndexedDB persistence, cloud provider prompt/attachment/screen payload transmission, and opt-in permissions.
+  - Added dismissible first-use Cloud AI disclosure banner (`zack.cloudDisclosureAck.v1`) in `ChatView`.
+- **`AUD-020` Build-Before-E2E CI Enforcement (`.github/workflows/ci.yml`, `tests/e2e/electron-startup.e2e.test.ts`):**
+  - Reordered CI workflow to execute `npm run build` before `npm test`.
+  - Updated E2E harness so `CI=true` / `REQUIRE_E2E=1` on Windows fails loudly instead of silently skipping when `dist-electron/main/index.js` is absent.
+
+### Information Architecture & Design System (`Phase 1 Track 1B`)
+- **Deep-Space Obsidian & Celestial Brass Tokens:** Created `src/renderer/styles/tokens.css`, refined contrast and surface hierarchy in `src/renderer/styles/globals.css`, enforced `focus-visible` rings, and wired `[data-reduced-motion]` + `prefers-reduced-motion` support.
+- **Icon Consistency:** Installed `lucide-react` and replaced emoji icons in `TitleBar`, `Sidebar`, `ChatView`, `App` capture/mic banners, and `SettingsView`.
+- **Conversation-First Sidebar (`Sidebar.tsx`, `App.tsx`):** Consolidated permanent navigation to New Conversation, Conversation Search + History, Companion Cast shortcut, and Settings.
+- **Contextual Chat Drawers:** Exposed PDF & Study (`StudyView`), Agent Tasks (`TasksView`), and Screen Assistance (`ComputerAssistView`) as contextual side-by-side drawers triggered directly from `ChatView` with live pending-approval and active-capture indicators.
+- **9-Group Settings Architecture (`SettingsView.tsx`, `PrivacyAndSyncSettings.tsx`, `CompanionSettings.tsx`):** Reorganized Settings into 9 groups: Providers & Models (+ Routing), Voice & Language, Companion & Characters, Memory & Knowledge, Skills & Extensions, Privacy & Permissions, Appearance & Performance, Storage/Sync & Backup, and About/Diagnostics & Updates.
+
+## [0.1.0-phase0] — Phase 0: Repository Audit & Design Contract
+- Established executed baseline on commit `940eaaf`.
+- Created `docs/audit/REMEDIATION_REGISTER.md`, `docs/product/PRODUCT_VISION.md`, and `docs/product/REDESIGN_DECISIONS.md`.

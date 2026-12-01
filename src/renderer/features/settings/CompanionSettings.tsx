@@ -11,9 +11,17 @@ import type { InteractionMode } from '../../../shared/types';
 import { setAppLanguage, type SupportedLanguage } from '../../i18n';
 import { useChatStore } from '../../stores/chat-store';
 
+interface CompanionSettingsProps {
+  showLanguagePicker?: boolean;
+  onOpenCast?: () => void;
+}
+
 const INTERACTION_MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
 
-export default function CompanionSettings() {
+export default function CompanionSettings({
+  showLanguagePicker = true,
+  onOpenCast,
+}: CompanionSettingsProps) {
   const { t, i18n } = useTranslation();
   const { petSettings, updatePetSettings, resetPetPosition } = useChatStore();
   const [resetNotice, setResetNotice] = useState(false);
@@ -29,31 +37,42 @@ export default function CompanionSettings() {
   return (
     <div className="companion-settings">
       {/* Language / RTL-LTR Switcher */}
-      <div className="settings-info-card">
-        <h3>{t('settings.languageTitle')}</h3>
-        <p className="api-key-desc">{t('settings.languageDesc')}</p>
-        <div className="language-picker">
-          <button
-            type="button"
-            className={`lang-btn ${activeLang === 'ar' ? 'lang-btn-active' : ''}`}
-            onClick={() => void setAppLanguage('ar')}
-          >
-            {t('settings.langArabic')}
-          </button>
-          <button
-            type="button"
-            className={`lang-btn ${activeLang === 'en' ? 'lang-btn-active' : ''}`}
-            onClick={() => void setAppLanguage('en')}
-          >
-            {t('settings.langEnglish')}
-          </button>
+      {showLanguagePicker && (
+        <div className="settings-info-card">
+          <h3>{t('settings.languageTitle')}</h3>
+          <p className="api-key-desc">{t('settings.languageDesc')}</p>
+          <div className="language-picker">
+            <button
+              type="button"
+              className={`lang-btn ${activeLang === 'ar' ? 'lang-btn-active' : ''}`}
+              onClick={() => void setAppLanguage('ar')}
+            >
+              {t('settings.langArabic')}
+            </button>
+            <button
+              type="button"
+              className={`lang-btn ${activeLang === 'en' ? 'lang-btn-active' : ''}`}
+              onClick={() => void setAppLanguage('en')}
+            >
+              {t('settings.langEnglish')}
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Companion Overlay, Proactive Behavior & Quiet Hours */}
       <div className="settings-info-card">
-        <h3>{t('companion.sectionTitle')}</h3>
-        <p className="api-key-desc">{t('companion.sectionDesc')}</p>
+        <div className="task-card-header">
+          <div>
+            <h3>{t('companion.sectionTitle')}</h3>
+            <p className="api-key-desc">{t('companion.sectionDesc')}</p>
+          </div>
+          {onOpenCast && (
+            <button type="button" className="btn-secondary" onClick={onOpenCast}>
+              {t('settings.about.companionAction')}
+            </button>
+          )}
+        </div>
 
         <div className="toggle-list">
           <label className="toggle-row">

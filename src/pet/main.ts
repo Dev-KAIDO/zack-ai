@@ -1,141 +1,62 @@
 /**
- * Zack Pet — PixiJS Runtime Entry Point
+ * Zack AI Desktop Companion Overlay — Unified Three.js Runtime
  *
- * Supports hot-swapping between Solar System characters (Zack, Sun, Moon,
- * Earth, Mars), click-vs-drag, companion settings, reduced motion, and lip sync.
+ * Shares the exact same `CelestialSceneEngine` kernel used in `mainWindow`,
+ * rendering transparent-background 3D celestial bodies with speech-reactive
+ * atmospheric luminescence, click-to-focus, drag bounds clamping, reduced motion,
+ * and automatic 2D spherical fallback (replaces legacy PixiJS cartoon rig).
+ *
+ * @module pet/main
  */
 
-import { Application, Container, Graphics, Text, TextStyle } from 'pixi.js';
-import type { CharacterId } from '../shared/characters/catalog';
-import type { CharacterState, PetSettings } from '../shared/types';
-import { createCharacterRig, updateZackRig, type ZackRig } from './characters/zack-rig';
+import {
+  getCelestialPreviewImageUrl,
+  resolveCelestialTextures,
+} from '../renderer/celestial/texture-manifest';
+import {
+  CelestialSceneEngine,
+  mapCharacterStateToEmotion,
+} from '../shared/celestial';
+import {
+  getCharacterProfile,
+  normalizeCharacterId,
+} from '../shared/characters/catalog';
+import type { CompanionEmotion, PetSettings } from '../shared/types';
 
 const DRAG_THRESHOLD_PX = 5;
+const PET_HIT_RADIUS_PX = 68;
 
-let currentState: CharacterState = 'idle';
+let currentEmotion: CompanionEmotion = 'idle';
 let petSettings: PetSettings = {
   visible: true,
   mode: 'normal',
   muted: false,
   reducedMotion: false,
-  activeCharacterId: 'zack',
+  activeCharacterId: 'earth',
+  qualityTier: 'auto',
 };
 
 let isPointerDown = false;
 let isDragging = false;
+let isInsideHitArea = false;
 let dragStartWin = { x: 0, y: 0 };
 let dragStartScreen = { x: 0, y: 0 };
-let time = 0;
-let lipSyncAmplitude: number | undefined;
-let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let moodTimeout: ReturnType<typeof setTimeout> | null = null;
 let bubbleTimeout: ReturnType<typeof setTimeout> | null = null;
+let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
+
+function isPointInsideSphere(clientX: number, clientY: number): boolean {
+  const cx = window.innerWidth / 2;
+  const cy = window.innerHeight / 2;
+  return Math.hypot(clientX - cx, clientY - cy) <= PET_HIT_RADIUS_PX;
+}
 
 async function init(): Promise<void> {
-  const app = new Application();
-
-  await app.init({
-    backgroundAlpha: 0,
-    resizeTo: window,
-    antialias: true,
-    resolution: window.devicePixelRatio || 1,
-    autoDensity: true,
-  });
-
-  const container = document.getElementById('pet-canvas');
-  if (!container) return;
-  container.appendChild(app.canvas);
-
-  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
-  let osReducedMotion = reducedMotionQuery.matches;
-  reducedMotionQuery.addEventListener('change', (e) => {
-    osReducedMotion = e.matches;
-  });
-
-  const getBaseCenter = () => ({
-    x: app.screen.width / 2,
-    y: app.screen.height / 2 + 18,
-  });
-
-  // ── Speech Bubble (kept in separate wrapper so rig swaps cleanly) ──
-  const bubbleContainer = new Container();
-  bubbleContainer.visible = false;
-  bubbleContainer.y = -70;
-
-  const bubbleBg = new Graphics();
-  bubbleContainer.addChild(bubbleBg);
-
-  const bubbleText = new Text({
-    text: '',
-    style: new TextStyle({
-      fontFamily: 'Cairo, Segoe UI, sans-serif',
-      fontSize: 12,
-      fill: 0xffffff,
-      align: 'center',
-      wordWrap: true,
-      wordWrapWidth: 165,
-    }),
-  });
-  bubbleText.anchor.set(0.5, 0.5);
-  bubbleContainer.addChild(bubbleText);
-
-  let rig: ZackRig;
-
-  const attachInteractionToRig = (targetRig: ZackRig) => {
-    targetRig.root.eventMode = 'static';
-    targetRig.root.cursor = 'grab';
-    targetRig.root.hitArea = {
-      contains: (x: number, y: number) => Math.sqrt(x * x + y * y) < 58,
-    };
-
-    targetRig.root.on('pointerover', () => {
-      window.petAPI?.setIgnoreMouseEvents(false);
-    });
-
-    targetRig.root.on('pointerout', () => {
-      if (!isPointerDown) {
-        window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
-      }
-    });
-
-    targetRig.root.on('pointerdown', async (e) => {
-      isPointerDown = true;
-      isDragging = false;
-
-      const nativeEvent = e.nativeEvent as PointerEvent | undefined;
-      dragStartScreen = {
-        x: nativeEvent?.screenX ?? e.screen.x,
-        y: nativeEvent?.screenY ?? e.screen.y,
-      };
-
-      const pos = await window.petAPI?.getPosition();
-      if (pos) {
-        dragStartWin = { x: pos[0], y: pos[1] };
-      }
-    });
-  };
-
-  const mountRig = (characterId: CharacterId) => {
-    if (rig) {
-      rig.root.removeChild(bubbleContainer);
-      app.stage.removeChild(rig.root);
-      rig.root.destroy({ children: true });
-    }
-    rig = createCharacterRig(characterId);
-    rig.root.addChild(bubbleContainer);
-    app.stage.addChild(rig.root);
-    attachInteractionToRig(rig);
-  };
-
-  const syncTickerState = () => {
-    const shouldRun = petSettings.visible && petSettings.mode !== 'hidden';
-    if (shouldRun) {
-      if (!app.ticker.started) app.ticker.start();
-    } else {
-      if (app.ticker.started) app.ticker.stop();
-      bubbleContainer.visible = false;
-    }
-  };
+  const canvasHost = document.getElementById('pet-canvas');
+  const bubbleEl = document.getElementById('pet-bubble');
+  const fallbackEl = document.getElementById('pet-fallback');
+  const fallbackImg = document.getElementById('pet-fallback-img') as HTMLImageElement | null;
+  if (!canvasHost) return;
 
   try {
     const initial = await window.petAPI?.getSettings();
@@ -146,22 +67,116 @@ async function init(): Promise<void> {
     // Keep defaults
   }
 
-  mountRig((petSettings.activeCharacterId as CharacterId) ?? 'zack');
-  syncTickerState();
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let osReducedMotion = reducedMotionQuery.matches;
 
+  const updateFallbackImage = () => {
+    const profile = getCharacterProfile(petSettings.activeCharacterId);
+    const url = getCelestialPreviewImageUrl(profile.visual.textureSet);
+    if (fallbackImg && url) {
+      fallbackImg.src = url;
+      fallbackImg.alt = profile.localizedName.en;
+    }
+  };
+
+  const applyEffectiveEmotion = () => {
+    const effective: CompanionEmotion =
+      petSettings.mode === 'quiet' && currentEmotion === 'idle'
+        ? 'sleepy'
+        : petSettings.mode === 'focus' && currentEmotion === 'idle'
+          ? 'focused'
+          : currentEmotion;
+    engine.setEmotion(effective);
+  };
+
+  const syncEngineLifecycle = () => {
+    const hidden = !petSettings.visible || petSettings.mode === 'hidden' || document.hidden;
+    engine.setPaused(hidden);
+    if (hidden && bubbleEl) {
+      bubbleEl.classList.remove('visible');
+    }
+  };
+
+  const engine = new CelestialSceneEngine({
+    characterId: normalizeCharacterId(petSettings.activeCharacterId),
+    emotion: currentEmotion,
+    qualityTier: petSettings.qualityTier ?? 'balanced',
+    reducedMotion: osReducedMotion || petSettings.reducedMotion,
+    compact: true,
+    transparentBackground: true,
+    resolveTextures: resolveCelestialTextures,
+    onStatusChange: (status) => {
+      const showFallback = status === 'fallback-2d' || status === 'context-lost';
+      if (fallbackEl) {
+        fallbackEl.classList.toggle('visible', showFallback);
+      }
+      if (showFallback) updateFallbackImage();
+    },
+  });
+
+  if (!engine.mount(canvasHost)) {
+    updateFallbackImage();
+    fallbackEl?.classList.add('visible');
+  }
+
+  applyEffectiveEmotion();
+  syncEngineLifecycle();
+
+  const onReducedChange = (e: MediaQueryListEvent) => {
+    osReducedMotion = e.matches;
+    engine.setQuality(
+      petSettings.qualityTier ?? 'balanced',
+      osReducedMotion || petSettings.reducedMotion
+    );
+  };
+  reducedMotionQuery.addEventListener('change', onReducedChange);
+
+  const onVisChange = () => syncEngineLifecycle();
+  document.addEventListener('visibilitychange', onVisChange);
+
+  const onResize = () => engine.resize(window.innerWidth, window.innerHeight);
+  window.addEventListener('resize', onResize);
+
+  // Pointer hit-testing + click-through transparency + smooth desktop drag
   window.addEventListener('pointermove', (e: PointerEvent) => {
-    if (!isPointerDown) return;
-    const dx = e.screenX - dragStartScreen.x;
-    const dy = e.screenY - dragStartScreen.y;
+    if (isPointerDown) {
+      const dx = e.screenX - dragStartScreen.x;
+      const dy = e.screenY - dragStartScreen.y;
 
-    if (!isDragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
-      isDragging = true;
-      currentState = 'dragging';
-      rig.root.cursor = 'grabbing';
+      if (!isDragging && Math.hypot(dx, dy) >= DRAG_THRESHOLD_PX) {
+        isDragging = true;
+        engine.setEmotion('focused');
+        document.body.style.cursor = 'grabbing';
+      }
+
+      if (isDragging) {
+        window.petAPI?.setPosition(dragStartWin.x + dx, dragStartWin.y + dy);
+      }
+      return;
     }
 
-    if (isDragging) {
-      window.petAPI?.setPosition(dragStartWin.x + dx, dragStartWin.y + dy);
+    const inside = isPointInsideSphere(e.clientX, e.clientY);
+    if (inside !== isInsideHitArea) {
+      isInsideHitArea = inside;
+      if (inside) {
+        window.petAPI?.setIgnoreMouseEvents(false);
+        document.body.style.cursor = 'grab';
+      } else {
+        window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+        document.body.style.cursor = 'default';
+      }
+    }
+  });
+
+  window.addEventListener('pointerdown', async (e: PointerEvent) => {
+    if (!isPointInsideSphere(e.clientX, e.clientY)) return;
+    isPointerDown = true;
+    isDragging = false;
+    dragStartScreen = { x: e.screenX, y: e.screenY };
+
+    const pos = await window.petAPI?.getPosition();
+    if (pos) {
+      dragStartWin = { x: pos[0], y: pos[1] };
     }
   });
 
@@ -170,12 +185,12 @@ async function init(): Promise<void> {
     const wasClick = !isDragging;
     isPointerDown = false;
     isDragging = false;
-    rig.root.cursor = 'grab';
-    if (currentState === 'dragging') {
-      currentState = 'idle';
-    }
-    window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+    document.body.style.cursor = isInsideHitArea ? 'grab' : 'default';
+    applyEffectiveEmotion();
 
+    if (!isInsideHitArea) {
+      window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+    }
     if (wasClick) {
       window.petAPI?.focusMainWindow();
     }
@@ -188,9 +203,15 @@ async function init(): Promise<void> {
     const prevChar = petSettings.activeCharacterId;
     petSettings = next;
     if (next.activeCharacterId && next.activeCharacterId !== prevChar) {
-      mountRig(next.activeCharacterId as CharacterId);
+      engine.setCharacter(normalizeCharacterId(next.activeCharacterId));
+      updateFallbackImage();
     }
-    syncTickerState();
+    engine.setQuality(
+      next.qualityTier ?? 'balanced',
+      osReducedMotion || next.reducedMotion
+    );
+    applyEffectiveEmotion();
+    syncEngineLifecycle();
   });
 
   const unsubState = window.petAPI?.onStateChanged((state: string) => {
@@ -198,54 +219,48 @@ async function init(): Promise<void> {
       clearTimeout(moodTimeout);
       moodTimeout = null;
     }
-    currentState = state as CharacterState;
+    currentEmotion = mapCharacterStateToEmotion(state);
+    applyEffectiveEmotion();
   });
 
   const unsubMood = window.petAPI?.onMoodChanged((mood: string) => {
-    currentState = mood as CharacterState;
+    currentEmotion = mapCharacterStateToEmotion(mood);
+    applyEffectiveEmotion();
     if (moodTimeout) clearTimeout(moodTimeout);
     moodTimeout = setTimeout(() => {
-      if (currentState === mood) currentState = 'idle';
+      currentEmotion = 'idle';
+      applyEffectiveEmotion();
       moodTimeout = null;
     }, 3000);
   });
 
   const unsubBubble = window.petAPI?.onBubbleText((text: string) => {
-    if (petSettings.muted || petSettings.mode === 'quiet' || petSettings.mode === 'focus') {
+    if (
+      !bubbleEl ||
+      petSettings.muted ||
+      petSettings.mode === 'quiet' ||
+      petSettings.mode === 'focus' ||
+      petSettings.mode === 'hidden'
+    ) {
       return;
     }
-
-    bubbleText.text = text;
-    bubbleBg.clear();
-    const paddingX = 12;
-    const paddingY = 8;
-    const w = Math.min(Math.max(bubbleText.width + paddingX * 2, 64), 210);
-    const h = Math.min(bubbleText.height + paddingY * 2, 76);
-    bubbleBg
-      .roundRect(-w / 2, -h / 2, w, h, 10)
-      .fill({ color: 0x1a1a3e, alpha: 0.92 })
-      .stroke({ color: rig.profile.visual.auraColor, width: 1.2, alpha: 0.65 });
-    bubbleContainer.y = -Math.max(66, 48 + h / 2);
-    bubbleContainer.visible = true;
-
+    bubbleEl.textContent = text;
+    bubbleEl.classList.add('visible');
     if (bubbleTimeout) clearTimeout(bubbleTimeout);
     bubbleTimeout = setTimeout(() => {
-      bubbleContainer.visible = false;
+      bubbleEl.classList.remove('visible');
       bubbleTimeout = null;
     }, 4000);
   });
 
   const unsubLipSync = window.petAPI?.onLipSync?.((amplitude: number) => {
     if (lipSyncTimeout) clearTimeout(lipSyncTimeout);
-    if (amplitude <= 0.01) {
-      lipSyncAmplitude = undefined;
-      return;
-    }
-    lipSyncAmplitude = amplitude;
+    engine.setAudioAmplitude(amplitude);
+    if (amplitude <= 0.01) return;
     lipSyncTimeout = setTimeout(() => {
-      lipSyncAmplitude = undefined;
+      engine.setAudioAmplitude(0);
       lipSyncTimeout = null;
-    }, 250);
+    }, 260);
   });
 
   window.addEventListener('beforeunload', () => {
@@ -254,23 +269,10 @@ async function init(): Promise<void> {
     unsubMood?.();
     unsubBubble?.();
     unsubLipSync?.();
-  });
-
-  app.ticker.add((ticker) => {
-    time += ticker.deltaTime * 0.02;
-    const base = getBaseCenter();
-    const effectiveState: CharacterState =
-      petSettings.mode === 'quiet' && currentState === 'idle' ? 'sleeping' : currentState;
-
-    updateZackRig(rig, {
-      baseX: base.x,
-      baseY: base.y,
-      state: effectiveState,
-      mode: petSettings.mode,
-      time,
-      reducedMotion: osReducedMotion || petSettings.reducedMotion,
-      lipSyncAmplitude,
-    });
+    reducedMotionQuery.removeEventListener('change', onReducedChange);
+    document.removeEventListener('visibilitychange', onVisChange);
+    window.removeEventListener('resize', onResize);
+    engine.dispose();
   });
 }
 

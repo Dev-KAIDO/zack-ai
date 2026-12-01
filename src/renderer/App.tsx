@@ -1,21 +1,24 @@
 /**
- * Zack AI — Root App Component
+ * Zack AI — Root App Component (Phase 1 Conversation-First Workspace)
+ *
+ * Simplifies top-level navigation to Conversation History, Companion Cast,
+ * and 9-group Settings, while keeping Study/PDF, Agent Tasks, and Screen
+ * Assistance accessible side-by-side inside contextual drawers.
  *
  * Includes persistent visible indicators & immediate stop controls whenever
  * screen sharing or microphone capture is active.
  */
 
 import React, { useEffect, useState } from 'react';
+import { BookOpen, Bot, Mic, Monitor, Pause, Radio, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import ChatView from './components/chat/ChatView';
+import ChatView, { type WorkspaceDrawer } from './components/chat/ChatView';
 import Sidebar, { type AppView } from './components/layout/Sidebar';
 import TitleBar from './components/layout/TitleBar';
 import CharactersView from './features/characters/CharactersView';
 import ComputerAssistView from './features/computer-use/ComputerAssistView';
 import StudyView from './features/documents/StudyView';
-import MemoryView from './features/memory/MemoryView';
-import SettingsView from './features/settings/SettingsView';
-import SkillsView from './features/skills/SkillsView';
+import SettingsView, { type SettingsTab } from './features/settings/SettingsView';
 import TasksView from './features/tasks/TasksView';
 import { useAgentStore } from './stores/agent-store';
 import { useChatStore } from './stores/chat-store';
@@ -33,17 +36,21 @@ function formatCountdown(expiresAt?: number, now = Date.now()): string {
 export default function App() {
   const { t, i18n } = useTranslation();
   const [currentView, setCurrentView] = useState<AppView>('chat');
+  const [activeDrawer, setActiveDrawer] = useState<WorkspaceDrawer>('none');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('providers');
   const [now, setNow] = useState(() => Date.now());
 
   const initializeChat = useChatStore((state) => state.initialize);
   const initializeAgent = useAgentStore((state) => state.initialize);
   const initializeComputer = useComputerStore((state) => state.initialize);
   const initializeVoice = useVoiceStore((state) => state.initialize);
+  const reducedMotion = useChatStore((state) => state.petSettings.reducedMotion);
 
   const session = useComputerStore((state) => state.session);
   const pauseSession = useComputerStore((state) => state.pauseSession);
   const resumeSession = useComputerStore((state) => state.resumeSession);
   const stopSession = useComputerStore((state) => state.stopSession);
+  const captureSessionFrame = useComputerStore((state) => state.captureSessionFrame);
 
   const isMicRecording = useVoiceStore((state) => state.isRecording);
   const stopMicAndTranscribe = useVoiceStore((state) => state.stopRecordingAndTranscribe);
@@ -62,6 +69,17 @@ export default function App() {
     return () => clearInterval(timer);
   }, [session.active]);
 
+  useEffect(() => {
+    const intervalSec = session.intervalSeconds ?? 0;
+    if (!session.active || session.paused || intervalSec <= 0) return;
+    const timer = setInterval(() => {
+      if (!useComputerStore.getState().isBusy) {
+        void captureSessionFrame();
+      }
+    }, intervalSec * 1000);
+    return () => clearInterval(timer);
+  }, [session.active, session.paused, session.intervalSeconds, captureSessionFrame]);
+
   const handleGlobalStopMic = async () => {
     const langHint = i18n.language === 'en' ? 'en' : 'ar';
     const text = await stopMicAndTranscribe(langHint);
@@ -70,21 +88,54 @@ export default function App() {
     }
   };
 
+  const handleOpenSettings = (tab: SettingsTab = 'providers') => {
+    setSettingsTab(tab);
+    setCurrentView('settings');
+  };
+
+  const handleToggleDrawer = (drawer: Exclude<WorkspaceDrawer, 'none'>) => {
+    setCurrentView('chat');
+    setActiveDrawer((prev) => (prev === drawer ? 'none' : drawer));
+  };
+
+  const drawerMeta =
+    activeDrawer === 'study'
+      ? { title: t('chat.toolsStudy'), icon: <BookOpen size={15} /> }
+      : activeDrawer === 'tasks'
+        ? { title: t('chat.toolsTasks'), icon: <Bot size={15} /> }
+        : { title: t('chat.toolsScreen'), icon: <Monitor size={15} /> };
+
   return (
-    <div className="app-container">
+    <div className="app-container" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
       <TitleBar />
 
       {session.active && (
         <div className={`capture-banner ${session.paused ? 'capture-banner-paused' : ''}`} role="status">
           <div className="capture-banner-info">
-            <span>{session.paused ? '⏸️' : '🔴'}</span>
+            <span aria-hidden="true">
+              {session.paused ? <Pause size={14} /> : <Radio size={14} />}
+            </span>
             <strong>
               {session.paused ? t('computer.bannerPaused') : t('computer.bannerActive')}
             </strong>
-            <span>{session.sourceName}</span>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => {
+                setCurrentView('chat');
+                setActiveDrawer('computer');
+              }}
+            >
+              {session.sourceName}
+            </button>
             {session.expiresAt && (
               <span className="cap-badge" dir="ltr">
                 {t('computer.bannerRemaining')}: {formatCountdown(session.expiresAt, now)}
+              </span>
+            )}
+            {(session.capturesCount ?? 0) > 0 && (
+              <span className="cap-badge">
+                {t('computer.bannerCaptures', { count: session.capturesCount })}
               </span>
             )}
           </div>
@@ -108,6 +159,7 @@ export default function App() {
       {isMicRecording && (
         <div className="capture-banner" role="status">
           <div className="capture-banner-info">
+            <Mic size={14} aria-hidden="true" />
             <strong>{t('voice.micBanner')}</strong>
           </div>
           <div className="capture-banner-actions">
@@ -127,15 +179,48 @@ export default function App() {
 
         <main className="main-content">
           {currentView === 'chat' && (
-            <ChatView onOpenSettings={() => setCurrentView('settings')} />
+            <div className="workspace-split">
+              <ChatView
+                onOpenSettings={handleOpenSettings}
+                onOpenCast={() => setCurrentView('characters')}
+                activeDrawer={activeDrawer}
+                onToggleDrawer={handleToggleDrawer}
+              />
+
+              {activeDrawer !== 'none' && (
+                <aside className="contextual-drawer" aria-label={drawerMeta.title}>
+                  <div className="contextual-drawer-header">
+                    <span className="contextual-drawer-title">
+                      <span aria-hidden="true">{drawerMeta.icon}</span>
+                      <span>{drawerMeta.title}</span>
+                    </span>
+                    <button
+                      type="button"
+                      className="title-btn"
+                      onClick={() => setActiveDrawer('none')}
+                      aria-label={t('chat.drawerClose')}
+                      title={t('chat.drawerClose')}
+                    >
+                      <X size={15} />
+                    </button>
+                  </div>
+                  <div className="contextual-drawer-body">
+                    {activeDrawer === 'study' && <StudyView />}
+                    {activeDrawer === 'tasks' && <TasksView />}
+                    {activeDrawer === 'computer' && <ComputerAssistView />}
+                  </div>
+                </aside>
+              )}
+            </div>
           )}
-          {currentView === 'tasks' && <TasksView />}
-          {currentView === 'computer' && <ComputerAssistView />}
-          {currentView === 'study' && <StudyView />}
+
           {currentView === 'characters' && <CharactersView />}
-          {currentView === 'memory' && <MemoryView />}
-          {currentView === 'skills' && <SkillsView />}
-          {currentView === 'settings' && <SettingsView />}
+          {currentView === 'settings' && (
+            <SettingsView
+              initialTab={settingsTab}
+              onOpenCast={() => setCurrentView('characters')}
+            />
+          )}
         </main>
       </div>
     </div>

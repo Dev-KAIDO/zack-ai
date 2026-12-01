@@ -1,21 +1,38 @@
 /**
- * Built-in PDF Viewer & Context-Aware Study Workspace.
+ * Built-in PDF Viewer & Context-Aware Study Workspace (Phase 2 Upgraded).
  *
- * Implements Master Plan v3.0 (§4.3 & §13.2):
- *  - Local PDF rendering via `pdfjs-dist` with zoom, page navigation, text selection,
- *    in-document search, persistent bookmarks, and annotations (Dexie v2)
- *  - Explicit document/page/selection context sent to AI with mandatory page citations
- *  - Summaries, explanations, interactive self-check quizzes, and read-aloud support
- *  - Character reactions tied to actual study progress
+ * Implements AUD-007 (document-level chunk RAG beyond 5k truncation),
+ * AUD-008 (scanned/empty-text-layer detection & explicit Vision OCR fallback),
+ * and AUD-009 (verified page citations jumping straight to grounded pages),
+ * synchronized with `useDocumentStore` so PDFs attached in Chat open side-by-side.
  *
  * @module renderer/features/documents/StudyView
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  Bookmark,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  FileText,
+  ScanText,
+  Sparkles,
+  Volume2,
+  Square,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { buildCharacterSystemPrompt, getCharacterProfile } from '../../../shared/characters/catalog';
+import {
+  retrieveRelevantPdfChunks,
+  SCANNED_PAGE_MIN_CHARS,
+  verifyPageCitations,
+  type PdfExtractedPage,
+} from '../../../shared/documents/pdf-retrieval';
 import type {
   ChatMessage,
   StudyBookmark,
@@ -31,18 +48,14 @@ import {
   removeStudyNote,
 } from '../../db/database';
 import { useChatStore } from '../../stores/chat-store';
+import {
+  base64ToUint8Array,
+  DRAFT_CONV_KEY,
+  useDocumentStore,
+} from '../../stores/document-store';
 import { useVoiceStore } from '../../stores/voice-store';
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
-
-function base64ToUint8Array(base64: string): Uint8Array {
-  const bin = atob(base64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    out[i] = bin.charCodeAt(i);
-  }
-  return out;
-}
 
 function parseQuizQuestions(raw: string): StudyQuizQuestion[] {
   const cleaned = raw
@@ -76,9 +89,13 @@ function parseQuizQuestions(raw: string): StudyQuizQuestion[] {
   }
 }
 
+type StudyMode = 'explain' | 'summarize' | 'quiz' | 'flashcards' | 'definitions' | 'ask';
+
 export default function StudyView() {
   const { t, i18n } = useTranslation();
   const {
+    currentConversationId,
+    providers,
     hasConfiguredProvider,
     hasLocalProvider,
     routingMode,
@@ -89,15 +106,37 @@ export default function StudyView() {
   } = useChatStore();
   const { speakText, isSpeaking, stopSpeaking } = useVoiceStore();
 
+  const {
+    byConv,
+    activePdfDocId,
+    registerPickedPdf,
+    applyPdfOcrText,
+    setActivePdfDocId,
+  } = useDocumentStore();
+
+  const convDocs = useMemo(
+    () =>
+      (byConv[currentConversationId || DRAFT_CONV_KEY] ?? []).filter(
+        (d) => d.kind === 'pdf' && d.status === 'ready'
+      ),
+    [byConv, currentConversationId]
+  );
+
+  const syncedAttachment = useMemo(
+    () => convDocs.find((d) => d.id === activePdfDocId) ?? convDocs[0] ?? null,
+    [convDocs, activePdfDocId]
+  );
+
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const textLayerRef = useRef<HTMLDivElement>(null);
+  const loadedSyncIdRef = useRef<string | null>(null);
 
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
   const [docKey, setDocKey] = useState('');
   const [docName, setDocName] = useState('');
   const [numPages, setNumPages] = useState(0);
   const [pageNumber, setPageNumber] = useState(1);
-  const [zoom, setZoom] = useState(1.25);
+  const [zoom, setZoom] = useState(1.15);
 
   const [pageText, setPageText] = useState('');
   const [selectedText, setSelectedText] = useState('');
@@ -105,6 +144,7 @@ export default function StudyView() {
   const [searchHits, setSearchHits] = useState<number[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
+  const [scope, setScope] = useState<'document' | 'page'>('document');
   const [bookmarks, setBookmarks] = useState<StudyBookmark[]>([]);
   const [notes, setNotes] = useState<StudyNote[]>([]);
   const [noteInput, setNoteInput] = useState('');
@@ -114,11 +154,23 @@ export default function StudyView() {
   const [quizQuestions, setQuizQuestions] = useState<StudyQuizQuestion[]>([]);
   const [quizChoices, setQuizChoices] = useState<Record<string, number>>({});
   const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [isRunningOcr, setIsRunningOcr] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
   const allowProactiveReaction =
     petSettings.visible && !petSettings.muted && petSettings.mode !== 'quiet' && petSettings.mode !== 'hidden';
+
+  const hasVisionCapability = useMemo(
+    () =>
+      providers.some(
+        (p) =>
+          p.isConfigured &&
+          (isOnline || Boolean(p.isLocal)) &&
+          p.models.some((m) => m.capabilities.vision)
+      ),
+    [providers, isOnline]
+  );
 
   const loadDocMetadata = useCallback(async (key: string) => {
     const [bms, nts] = await Promise.all([getBookmarksForDoc(key), getNotesForDoc(key)]);
@@ -126,35 +178,56 @@ export default function StudyView() {
     setNotes(nts);
   }, []);
 
+  const openFromAttachment = useCallback(
+    async (id: string, fileName: string, dataBase64: string) => {
+      try {
+        const bytes = base64ToUint8Array(dataBase64);
+        const doc = await getDocument({ data: bytes }).promise;
+        setPdfDoc(doc);
+        setDocKey(id);
+        setDocName(fileName);
+        setNumPages(doc.numPages);
+        setPageNumber(1);
+        setSelectedText('');
+        setSearchHits([]);
+        setStudyAnswer('');
+        setQuizQuestions([]);
+        setQuizChoices({});
+        loadedSyncIdRef.current = id;
+        await loadDocMetadata(id);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : t('study.loadError'));
+      }
+    },
+    [loadDocMetadata, t]
+  );
+
+  // Sync automatically with active PDF attached in current conversation
+  useEffect(() => {
+    if (syncedAttachment?.dataBase64 && syncedAttachment.id !== loadedSyncIdRef.current) {
+      void openFromAttachment(
+        syncedAttachment.id,
+        syncedAttachment.fileName,
+        syncedAttachment.dataBase64
+      );
+    }
+  }, [syncedAttachment, openFromAttachment]);
+
   const handleOpenPdf = async () => {
     setError(null);
     try {
       const picked = await window.electronAPI.docs.pickPdf();
       if (!picked) return;
 
-      const bytes = base64ToUint8Array(picked.dataBase64);
-      const loadingTask = getDocument({ data: bytes });
-      const doc = await loadingTask.promise;
-
-      const key = `${picked.filePath}::${picked.byteLength}`;
-      setPdfDoc(doc);
-      setDocKey(key);
-      setDocName(picked.fileName);
-      setNumPages(doc.numPages);
-      setPageNumber(1);
-      setSelectedText('');
-      setSearchHits([]);
-      setStudyAnswer('');
-      setQuizQuestions([]);
-      setQuizChoices({});
-      await loadDocMetadata(key);
+      const registered = await registerPickedPdf(currentConversationId, picked);
+      if (registered.dataBase64) {
+        await openFromAttachment(registered.id, registered.fileName, registered.dataBase64);
+      }
 
       if (allowProactiveReaction) {
         window.electronAPI.chat.updateMood('curious');
         window.electronAPI.chat.showBubble(
-          i18n.language === 'en'
-            ? `${activeChar.emoji} Opened ${picked.fileName}!`
-            : `${activeChar.emoji} فتحت ${picked.fileName}!`
+          i18n.language === 'en' ? `Opened ${picked.fileName}` : `فتحت ${picked.fileName}`
         );
       }
     } catch (err) {
@@ -189,16 +262,20 @@ export default function StudyView() {
         await renderTask.promise;
         if (cancelled) return;
 
-        // Extract text & populate transparent selectable TextLayer
         const textContent = await page.getTextContent();
         if (cancelled) return;
 
-        const extracted = textContent.items
+        const extractedFromPdf = textContent.items
           .map((item) => ('str' in item ? item.str : ''))
           .join(' ')
           .replace(/\s+/g, ' ')
           .trim();
-        setPageText(extracted);
+
+        const ocrOverride = syncedAttachment?.ocrPages?.includes(pageNumber)
+          ? syncedAttachment.pages?.find((p) => p.pageNumber === pageNumber)?.text
+          : undefined;
+
+        setPageText(ocrOverride && extractedFromPdf.length < SCANNED_PAGE_MIN_CHARS ? ocrOverride : extractedFromPdf);
 
         textLayerDiv.innerHTML = '';
         textLayerDiv.style.width = `${canvas.width}px`;
@@ -231,7 +308,7 @@ export default function StudyView() {
         // Ignore cancel cleanup
       }
     };
-  }, [pdfDoc, pageNumber, zoom, t]);
+  }, [pdfDoc, pageNumber, zoom, t, syncedAttachment]);
 
   const captureSelection = () => {
     const sel = window.getSelection()?.toString().trim() ?? '';
@@ -248,15 +325,22 @@ export default function StudyView() {
     const hits: number[] = [];
 
     try {
-      for (let p = 1; p <= pdfDoc.numPages; p++) {
-        const page = await pdfDoc.getPage(p);
-        const content = await page.getTextContent();
-        const text = content.items
-          .map((item) => ('str' in item ? item.str : ''))
-          .join(' ')
-          .toLowerCase();
-        if (text.includes(q)) {
-          hits.push(p);
+      const indexedPages = syncedAttachment?.pages;
+      if (indexedPages && indexedPages.length === pdfDoc.numPages) {
+        for (const p of indexedPages) {
+          if (p.text.toLowerCase().includes(q)) hits.push(p.pageNumber);
+        }
+      } else {
+        for (let p = 1; p <= pdfDoc.numPages; p++) {
+          const page = await pdfDoc.getPage(p);
+          const content = await page.getTextContent();
+          const text = content.items
+            .map((item) => ('str' in item ? item.str : ''))
+            .join(' ')
+            .toLowerCase();
+          if (text.includes(q)) {
+            hits.push(p);
+          }
         }
       }
       setSearchHits(hits);
@@ -265,6 +349,81 @@ export default function StudyView() {
       }
     } finally {
       setIsSearching(false);
+    }
+  };
+
+  const handleRunVisionOcr = async () => {
+    const canvas = canvasRef.current;
+    if (!canvas || !pdfDoc || isRunningOcr) return;
+    if (!hasVisionCapability) {
+      setError(t('study.ocrUnavailable'));
+      return;
+    }
+
+    setError(null);
+    setIsRunningOcr(true);
+
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
+
+      const extractedText = await new Promise<string>((resolve, reject) => {
+        const requestId = crypto.randomUUID();
+        let accumulated = '';
+        const cleanup = () => {
+          offChunk();
+          offDone();
+          offError();
+        };
+        const offChunk = window.electronAPI.ai.onChunk(({ requestId: rid, chunk }) => {
+          if (rid === requestId) accumulated += chunk;
+        });
+        const offDone = window.electronAPI.ai.onComplete(({ requestId: rid, fullText }) => {
+          if (rid !== requestId) return;
+          cleanup();
+          resolve(fullText.trim() || accumulated.trim());
+        });
+        const offError = window.electronAPI.ai.onError(({ requestId: rid, error: errMsg }) => {
+          if (rid !== requestId) return;
+          cleanup();
+          reject(new Error(errMsg));
+        });
+
+        window.electronAPI.ai.sendMessage(
+          requestId,
+          [
+            {
+              id: crypto.randomUUID(),
+              role: 'user',
+              content:
+                i18n.language === 'en'
+                  ? `Transcribe all readable text from this scanned PDF page (${docName}, Page ${pageNumber}) faithfully without inventing missing lines.`
+                  : `انسخ كل النص المقروء من هذه الصفحة الممسوحة (${docName}، صفحة ${pageNumber}) بدقة وأمانة دون إضافة نص غير موجود.`,
+              timestamp: Date.now(),
+            },
+          ],
+          {
+            providerId: routingMode === 'auto' ? 'auto' : selectedProviderId,
+            model: routingMode === 'auto' ? undefined : selectedModelId,
+            routingMode,
+            taskType: 'vision',
+            requireVision: true,
+            images: [{ mimeType: 'image/png', dataBase64: base64 }],
+            isOffline: !isOnline,
+          }
+        );
+      });
+
+      if (extractedText) {
+        setPageText(extractedText);
+        if (syncedAttachment) {
+          await applyPdfOcrText(currentConversationId, syncedAttachment.id, pageNumber, extractedText);
+        }
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t('study.aiError'));
+    } finally {
+      setIsRunningOcr(false);
     }
   };
 
@@ -300,10 +459,7 @@ export default function StudyView() {
     await loadDocMetadata(docKey);
   };
 
-  const runStudyAI = (
-    promptText: string,
-    mode: 'explain' | 'summarize' | 'quiz' | 'ask'
-  ): Promise<string> => {
+  const runStudyAI = (promptText: string, mode: StudyMode): Promise<string> => {
     return new Promise((resolve, reject) => {
       if ((!isOnline && !hasLocalProvider) || !hasConfiguredProvider) {
         reject(new Error(t('study.needOnlineAndKey')));
@@ -342,17 +498,36 @@ export default function StudyView() {
 
       const charSys = buildCharacterSystemPrompt(activeChar.id, {
         allowHumor: petSettings.humorEnabled !== false && petSettings.mode !== 'focus',
+        language: i18n.language === 'en' ? 'en' : 'ar',
       });
+
+      // Document-level retrieval across all indexed chunks when scope === 'document' (AUD-007)
+      let docContext = '';
+      if (scope === 'document' && syncedAttachment?.chunks && syncedAttachment.chunks.length > 0) {
+        const retrieved = retrieveRelevantPdfChunks(
+          syncedAttachment.chunks,
+          syncedAttachment.emptyTextPages ?? [],
+          promptText,
+          { currentPage: pageNumber, maxChunks: 7, maxTotalChars: 11_000 }
+        );
+        docContext = retrieved.chunks
+          .map((c) => `[Page ${c.pageNumber}]\n${c.text}`)
+          .join('\n\n');
+      } else {
+        docContext = pageText
+          ? `[Page ${pageNumber}]\n${pageText.slice(0, 8000)}`
+          : `(No extractable text on page ${pageNumber})`;
+      }
 
       const systemPrompt = `${charSys}
 
-You are assisting the user in studying the PDF "${docName}" (currently on page ${pageNumber} of ${numPages}).
-Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumber}]) in your answers so the user can verify the source.`;
+You are assisting the user in studying the PDF "${docName}" (${numPages} pages, viewing page ${pageNumber}).
+Cite exact source pages strictly in [Page X] or [ص X] format matching ONLY pages present in the provided context.`;
 
       const contextBlock = [
-        `Document: ${docName} | Page: ${pageNumber}/${numPages}`,
-        selectedText ? `Selected Passage:\n"""\n${selectedText.slice(0, 2000)}\n"""` : '',
-        pageText ? `Current Page Extracted Text:\n"""\n${pageText.slice(0, 5000)}\n"""` : '(No extractable text on this page)',
+        `Document: ${docName} | Viewing Page: ${pageNumber}/${numPages} | Scope: ${scope}`,
+        selectedText ? `Selected Passage:\n"""\n${selectedText.slice(0, 2500)}\n"""` : '',
+        docContext ? `Retrieved Grounded Context:\n"""\n${docContext}\n"""` : '',
         `Request: ${promptText}`,
       ]
         .filter(Boolean)
@@ -379,7 +554,7 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
     });
   };
 
-  const handleStudyAction = async (mode: 'explain' | 'summarize' | 'quiz' | 'ask') => {
+  const handleStudyAction = async (mode: StudyMode) => {
     if (!pdfDoc || isAnalyzing) return;
     setError(null);
     setIsAnalyzing(true);
@@ -392,26 +567,33 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
       if (mode === 'explain') {
         const prompt = selectedText
           ? isEn
-            ? 'Explain the selected passage clearly with an example and cite the page number.'
-            : 'اشرح النص المحدد بوضوح مع مثال، واذكر رقم الصفحة.'
+            ? 'Explain the selected passage clearly with an example and cite exact [Page X].'
+            : 'اشرح النص المحدد بوضوح مع مثال وذكر رقم الصفحة بصيغة [ص X].'
           : isEn
-            ? 'Explain the main concepts on this page clearly and cite the page number.'
-            : 'اشرح الأفكار الأساسية في هذه الصفحة بوضوح مع ذكر رقم الصفحة.';
+            ? 'Explain the main concepts clearly from the retrieved pages and cite exact [Page X].'
+            : 'اشرح الأفكار الأساسية بوضوح مع توثيق الصفحات بصيغة [ص X].';
         const ans = await runStudyAI(prompt, 'explain');
         setStudyAnswer(ans);
         window.electronAPI.chat.updateMood('happy');
       } else if (mode === 'summarize') {
         const prompt = isEn
-          ? 'Summarize this page into concise bullet points with page citation.'
-          : 'لخّص هذه الصفحة في نقاط مركزة مع توثيق رقم الصفحة.';
+          ? 'Summarize key takeaways concisely with exact [Page X] citations.'
+          : 'لخّص أهم الأفكار في نقاط واضحة مع توثيق أرقام الصفحات [ص X].';
         const ans = await runStudyAI(prompt, 'summarize');
         setStudyAnswer(ans);
-        if (allowProactiveReaction) {
-          window.electronAPI.chat.updateMood('happy');
-          window.electronAPI.chat.showBubble(
-            isEn ? `${activeChar.emoji} Page ${pageNumber} summarized!` : `${activeChar.emoji} تم تلخيص ص ${pageNumber}!`
-          );
-        }
+        window.electronAPI.chat.updateMood('happy');
+      } else if (mode === 'flashcards') {
+        const prompt = isEn
+          ? 'Create 5 concise Q&A study flashcards based strictly on the document text, citing [Page X] for each card.'
+          : 'أنشئ 5 بطاقات استذكار (سؤال وجواب مختصر) مستندة إلى النص مع ذكر [ص X] لكل بطاقة.';
+        const ans = await runStudyAI(prompt, 'flashcards');
+        setStudyAnswer(ans);
+      } else if (mode === 'definitions') {
+        const prompt = isEn
+          ? 'Extract the core key terms and exact definitions with [Page X] citations.'
+          : 'استخرج المصطلحات الأساسية وتعريفاتها الدقيقة مع ذكر [ص X] لكل مصطلح.';
+        const ans = await runStudyAI(prompt, 'definitions');
+        setStudyAnswer(ans);
       } else if (mode === 'ask') {
         if (!studyQuestion.trim()) return;
         const ans = await runStudyAI(studyQuestion.trim(), 'ask');
@@ -419,8 +601,8 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
         window.electronAPI.chat.updateMood('happy');
       } else if (mode === 'quiz') {
         const prompt = isEn
-          ? `Generate 3 multiple-choice revision questions strictly based on page ${pageNumber}. Return ONLY JSON: { "questions": [ { "question": "...", "options": ["A","B","C","D"], "correctIndex": 0, "explanation": "...", "pageReference": "Page ${pageNumber}" } ] }`
-          : `أنشئ 3 أسئلة اختيار من متعدد للمراجعة اعتماداً على محتوى الصفحة ${pageNumber} فقط. أعد JSON فقط بالشكل: { "questions": [ { "question": "...", "options": ["أ","ب","ج","د"], "correctIndex": 0, "explanation": "...", "pageReference": "ص ${pageNumber}" } ] }`;
+          ? `Generate 3 multiple-choice revision questions based on the context around page ${pageNumber}. Return ONLY JSON: { "questions": [ { "question": "...", "options": ["A","B","C","D"], "correctIndex": 0, "explanation": "...", "pageReference": "Page ${pageNumber}" } ] }`
+          : `أنشئ 3 أسئلة اختيار من متعدد للمراجعة اعتماداً على السياق وحول الصفحة ${pageNumber}. أعد JSON فقط بالشكل: { "questions": [ { "question": "...", "options": ["أ","ب","ج","د"], "correctIndex": 0, "explanation": "...", "pageReference": "ص ${pageNumber}" } ] }`;
         const raw = await runStudyAI(prompt, 'quiz');
         const parsed = parseQuizQuestions(raw);
         if (parsed.length === 0) {
@@ -444,15 +626,27 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
     if (allowProactiveReaction) {
       if (optionIdx === correctIdx) {
         window.electronAPI.chat.updateMood('excited');
-        window.electronAPI.chat.showBubble(
-          i18n.language === 'en' ? `${activeChar.emoji} Correct!` : `${activeChar.emoji} إجابة صحيحة!`
-        );
       } else {
         window.electronAPI.chat.updateMood('curious');
       }
     }
   };
 
+  const activePages: PdfExtractedPage[] = useMemo(() => {
+    if (syncedAttachment?.pages && syncedAttachment.pages.length > 0) {
+      return syncedAttachment.pages;
+    }
+    return numPages > 0 ? [{ pageNumber, text: pageText }] : [];
+  }, [syncedAttachment, numPages, pageNumber, pageText]);
+
+  const verifiedCitations = useMemo(
+    () => (studyAnswer && activePages.length > 0 ? verifyPageCitations(studyAnswer, activePages) : []),
+    [studyAnswer, activePages]
+  );
+
+  const isCurrentPageEmptyText =
+    Boolean(pdfDoc) && pageText.trim().length < SCANNED_PAGE_MIN_CHARS;
+  const isOcrPageApplied = Boolean(syncedAttachment?.ocrPages?.includes(pageNumber));
   const isBookmarked = bookmarks.some((b) => b.pageNumber === pageNumber);
 
   return (
@@ -463,15 +657,33 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
           <p className="api-key-desc">{t('study.subtitle')}</p>
         </div>
         <button type="button" className="btn-primary" onClick={() => void handleOpenPdf()}>
-          {t('study.openPdfBtn')}
+          <BookOpen size={14} aria-hidden="true" />
+          <span>{t('study.openPdfBtn')}</span>
         </button>
       </div>
+
+      {convDocs.length > 1 && (
+        <div className="pdf-search-hits">
+          {convDocs.map((doc) => (
+            <button
+              key={doc.id}
+              type="button"
+              className={`cap-badge ${doc.id === syncedAttachment?.id ? 'model-card-active' : ''}`}
+              onClick={() => setActivePdfDocId(doc.id)}
+            >
+              <FileText size={12} aria-hidden="true" /> {doc.fileName}
+            </button>
+          ))}
+        </div>
+      )}
 
       <div className="settings-feedback settings-feedback-ok">{t('study.externalNotice')}</div>
 
       {error && (
-        <div className="chat-error">
-          <span>⚠️ {error}</span>
+        <div className="chat-error" role="alert">
+          <span>
+            <AlertTriangle size={14} aria-hidden="true" /> {error}
+          </span>
           <button type="button" className="chat-error-dismiss" onClick={() => setError(null)}>
             {t('chat.dismissError')}
           </button>
@@ -484,20 +696,21 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
         </div>
       ) : (
         <div className="study-split">
-          {/* Left/Main PDF Reader */}
+          {/* Reader Pane */}
           <div className="study-reader-pane">
             <div className="pdf-toolbar">
               <div className="pdf-nav-group">
                 <strong className="source-name" title={docName}>
-                  📄 {docName}
+                  <FileText size={14} aria-hidden="true" /> {docName}
                 </strong>
                 <button
                   type="button"
                   className="btn-secondary"
                   disabled={pageNumber <= 1}
                   onClick={() => setPageNumber((p) => Math.max(1, p - 1))}
+                  aria-label="Previous page"
                 >
-                  ◀
+                  <ChevronLeft size={14} />
                 </button>
                 <span className="cap-badge" dir="ltr">
                   {pageNumber} / {numPages}
@@ -507,16 +720,18 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                   className="btn-secondary"
                   disabled={pageNumber >= numPages}
                   onClick={() => setPageNumber((p) => Math.min(numPages, p + 1))}
+                  aria-label="Next page"
                 >
-                  ▶
+                  <ChevronRight size={14} />
                 </button>
                 <button
                   type="button"
-                  className="btn-secondary"
+                  className={`btn-secondary ${isBookmarked ? 'chat-tool-btn-active' : ''}`}
                   onClick={() => void handleToggleBookmark()}
                   title={t('study.bookmarkBtn')}
+                  aria-label={t('study.bookmarkBtn')}
                 >
-                  {isBookmarked ? '🔖' : '📑'}
+                  <Bookmark size={14} />
                 </button>
               </div>
 
@@ -540,6 +755,33 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                 </button>
               </div>
             </div>
+
+            {isCurrentPageEmptyText && (
+              <div className="cloud-disclosure-banner" style={{ margin: 0 }}>
+                <div className="cloud-disclosure-text">
+                  <strong>
+                    <ScanText size={14} aria-hidden="true" /> {t('study.ocrBannerEmpty')}
+                  </strong>
+                  {!hasVisionCapability && <span>{t('study.ocrUnavailable')}</span>}
+                </div>
+                {hasVisionCapability && (
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    disabled={isRunningOcr}
+                    onClick={() => void handleRunVisionOcr()}
+                  >
+                    {isRunningOcr ? t('study.ocrRunning') : t('study.ocrActionBtn')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {isOcrPageApplied && (
+              <div className="memory-chips">
+                <span className="cap-badge">{t('study.ocrAppliedBadge')}</span>
+              </div>
+            )}
 
             <form className="tasks-launcher" onSubmit={(e) => void handleSearchInPdf(e)}>
               <input
@@ -578,7 +820,7 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
             </div>
           </div>
 
-          {/* Right/Side Study Companion Pane */}
+          {/* Study Assistant Pane */}
           <div className="study-assistant-pane">
             {selectedText && (
               <div className="approval-card">
@@ -589,12 +831,29 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                     className="chat-error-dismiss"
                     onClick={() => setSelectedText('')}
                   >
-                    ×
+                    <X size={14} />
                   </button>
                 </div>
                 <p className="api-key-desc">“{selectedText.slice(0, 320)}”</p>
               </div>
             )}
+
+            <div className="memory-chips">
+              <button
+                type="button"
+                className={`cap-badge ${scope === 'document' ? 'model-card-active' : ''}`}
+                onClick={() => setScope('document')}
+              >
+                {t('study.scopeDoc')}
+              </button>
+              <button
+                type="button"
+                className={`cap-badge ${scope === 'page' ? 'model-card-active' : ''}`}
+                onClick={() => setScope('page')}
+              >
+                {t('study.scopePage')}
+              </button>
+            </div>
 
             <div className="study-actions-row">
               <button
@@ -603,7 +862,7 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                 disabled={isAnalyzing}
                 onClick={() => void handleStudyAction('explain')}
               >
-                {t('study.explainBtn')}
+                <Sparkles size={13} aria-hidden="true" /> {t('study.explainBtn')}
               </button>
               <button
                 type="button"
@@ -624,12 +883,29 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
               <button
                 type="button"
                 className="btn-secondary"
+                disabled={isAnalyzing}
+                onClick={() => void handleStudyAction('flashcards')}
+              >
+                {t('study.flashcardsBtn')}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isAnalyzing}
+                onClick={() => void handleStudyAction('definitions')}
+              >
+                {t('study.definitionsBtn')}
+              </button>
+              <button
+                type="button"
+                className="btn-secondary"
                 onClick={() =>
                   isSpeaking
                     ? stopSpeaking()
-                    : void speakText(studyAnswer || selectedText || pageText.slice(0, 800))
+                    : void speakText(studyAnswer || selectedText || pageText.slice(0, 1200))
                 }
               >
+                {isSpeaking ? <Square size={13} /> : <Volume2 size={13} />}{' '}
                 {isSpeaking ? t('voice.stopSpeakingBtn') : t('study.readAloudBtn')}
               </button>
             </div>
@@ -659,11 +935,36 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
 
             {studyAnswer && (
               <div className="settings-info-card study-answer-box">
-                <strong>
-                  {activeChar.emoji}{' '}
-                  {i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr}
-                </strong>
+                <strong>{i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr}</strong>
                 <p className="chat-streaming-text">{studyAnswer}</p>
+
+                {verifiedCitations.length > 0 && (
+                  <div className="pdf-search-hits">
+                    <span>{t('study.citationsVerifiedLabel')}:</span>
+                    {verifiedCitations.map((c) =>
+                      c.inBounds ? (
+                        <button
+                          key={c.pageNumber}
+                          type="button"
+                          className={`cap-badge ${
+                            c.groundedInPageText ? 'model-card-active' : 'status-badge-warn'
+                          }`}
+                          onClick={() => setPageNumber(c.pageNumber)}
+                        >
+                          {t('study.pageLabel')} {c.pageNumber}
+                          {!c.groundedInPageText ? ' ?' : ''}
+                        </button>
+                      ) : (
+                        <span key={c.pageNumber} className="cap-badge status-badge-offline">
+                          {c.rawLabel} (out of range)
+                        </span>
+                      )
+                    )}
+                    {verifiedCitations.some((c) => !c.inBounds || !c.groundedInPageText) && (
+                      <span className="sidebar-conv-time">{t('study.citationUnverifiedWarning')}</span>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 
@@ -733,7 +1034,7 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                           void removeStudyBookmark(bm.id).then(() => loadDocMetadata(docKey))
                         }
                       >
-                        ×
+                        <X size={12} />
                       </button>
                     </span>
                   ))}
@@ -767,7 +1068,7 @@ Always cite the exact page number (e.g., [ص ${pageNumber}] or [Page ${pageNumbe
                     className="chat-error-dismiss"
                     onClick={() => void removeStudyNote(n.id).then(() => loadDocMetadata(docKey))}
                   >
-                    ×
+                    <X size={12} />
                   </button>
                 </div>
               ))}

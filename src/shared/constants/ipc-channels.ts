@@ -64,6 +64,8 @@ export const IPC = {
   AGENT_GET_ROLLBACKS: 'agent:getRollbacks',
   AGENT_UNDO_ROLLBACK: 'agent:undoRollback',
   AGENT_GET_AUDIT_LOG: 'agent:getAuditLog',
+  AGENT_GET_COMMAND_POLICY: 'agent:getCommandPolicy',
+  AGENT_SET_COMMAND_POLICY: 'agent:setCommandPolicy',
 
   // ── Computer Assistance & Screen Understanding ──
   COMPUTER_LIST_SOURCES: 'computer:listSources',
@@ -91,6 +93,8 @@ export const IPC = {
 
   // ── Documents & Study PDF ──
   DOCS_PICK_PDF: 'docs:pickPdf',
+  DOCS_PICK_FILES: 'docs:pickFiles',
+  DOCS_PARSE_FILE: 'docs:parseFile',
 
   // ── Memory System ──
   MEMORY_LIST: 'memory:list',

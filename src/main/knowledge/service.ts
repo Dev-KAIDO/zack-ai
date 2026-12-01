@@ -17,10 +17,28 @@ import { tokenizeSearchText } from '../memory/service';
 import { validateApprovedRootCandidate } from '../security/path-guard';
 import type { PermissionPolicyService } from '../security/permission-policy';
 
-const SUPPORTED_EXTS = new Set(['.txt', '.md', '.ts', '.tsx', '.js', '.jsx', '.py', '.json', '.csv']);
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-electron', 'release']);
+const SUPPORTED_EXTS = new Set([
+  '.txt',
+  '.md',
+  '.markdown',
+  '.ts',
+  '.tsx',
+  '.js',
+  '.jsx',
+  '.py',
+  '.json',
+  '.csv',
+  '.html',
+  '.css',
+  '.sql',
+  '.yaml',
+  '.yml',
+  '.xml',
+]);
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'dist-electron', 'release', 'build', '.venv']);
 const MAX_INDEX_FILE_BYTES = 256 * 1024;
-const LINES_PER_CHUNK = 35;
+const LINES_PER_CHUNK = 40;
+const CHUNK_OVERLAP_LINES = 8;
 
 interface KnowledgeChunk {
   id: string;
@@ -146,21 +164,34 @@ export class KnowledgeIndexService {
             continue;
           }
 
-          const content = fs.readFileSync(full, 'utf8');
+          const rawBuf = fs.readFileSync(full);
+          const sample = rawBuf.subarray(0, Math.min(rawBuf.length, 4096));
+          if (sample.includes(0)) continue; // Skip binary files safely
+
+          const content = rawBuf.toString('utf8');
           const lines = content.split(/\r?\n/);
-          for (let start = 0; start < lines.length; start += LINES_PER_CHUNK) {
+          const seenHashes = new Set<string>();
+          const step = lines.length > LINES_PER_CHUNK ? Math.max(1, LINES_PER_CHUNK - CHUNK_OVERLAP_LINES) : LINES_PER_CHUNK;
+
+          for (let start = 0; start < lines.length; start += step) {
             const end = Math.min(lines.length, start + LINES_PER_CHUNK);
             const slice = lines.slice(start, end).join('\n').trim();
-            if (!slice) continue;
-            collectedChunks.push({
-              id: crypto.randomUUID(),
-              sourceId,
-              filePath: full,
-              fileName: entry.name,
-              lineRange: `L${start + 1}-L${end}`,
-              text: slice,
-              mtimeMs: st.mtimeMs,
-            });
+            if (slice) {
+              const digest = crypto.createHash('sha1').update(`${full}:${slice}`).digest('hex');
+              if (!seenHashes.has(digest)) {
+                seenHashes.add(digest);
+                collectedChunks.push({
+                  id: crypto.randomUUID(),
+                  sourceId,
+                  filePath: full,
+                  fileName: entry.name,
+                  lineRange: `L${start + 1}-L${end}`,
+                  text: slice,
+                  mtimeMs: st.mtimeMs,
+                });
+              }
+            }
+            if (end >= lines.length) break;
           }
         } catch {
           // Skip unreadable files
@@ -210,21 +241,63 @@ export class KnowledgeIndexService {
     return nextSources;
   }
 
-  search(query: string, limit = 6): KnowledgeSearchHit[] {
+  search(query: string, limit = 6, minScore = 0.25): KnowledgeSearchHit[] {
     const tokens = tokenizeSearchText(query);
     if (tokens.length === 0) return [];
 
+    const normalizedQuery = query.trim().toLowerCase();
     const chunks = this.getChunks();
+    if (chunks.length === 0) return [];
+
+    // Compute document-frequency across chunks for BM25/IDF weighting
+    const chunkTokenSets = chunks.map((c) => new Set(tokenizeSearchText(`${c.fileName} ${c.text}`)));
+    const df = new Map<string, number>();
+    for (const tok of tokens) {
+      let count = 0;
+      for (const s of chunkTokenSets) {
+        if (s.has(tok)) count++;
+      }
+      df.set(tok, count);
+    }
+
+    const totalDocs = chunks.length;
     const scored = chunks
-      .map((c) => {
-        const lower = `${c.fileName}\n${c.text}`.toLowerCase();
-        let score = 0;
+      .map((c, idx) => {
+        const lowerBody = c.text.toLowerCase();
+        const lowerName = c.fileName.toLowerCase();
+        const tokSet = chunkTokenSets[idx];
+
+        let rawScore = 0;
+        let matchedTerms = 0;
         for (const t of tokens) {
-          if (lower.includes(t)) score += 1;
+          const docFreq = df.get(t) ?? 0;
+          const idf = Math.log(1 + (totalDocs - docFreq + 0.5) / (docFreq + 0.5));
+          if (tokSet.has(t)) {
+            matchedTerms++;
+            rawScore += 1 + idf;
+          } else if (lowerBody.includes(t)) {
+            matchedTerms++;
+            rawScore += 0.65;
+          }
+          if (lowerName.includes(t)) {
+            rawScore += 0.85;
+          }
         }
+
+        if (matchedTerms === 0) {
+          return { chunk: c, score: 0 };
+        }
+
+        // Exact phrase bonus
+        if (normalizedQuery.length >= 4 && lowerBody.includes(normalizedQuery)) {
+          rawScore += 3.0;
+        }
+
+        const coverageBonus = matchedTerms / tokens.length;
+        const score = Number((rawScore + coverageBonus).toFixed(3));
         return { chunk: c, score };
       })
-      .filter((x) => x.score > 0)
+      .filter((x) => x.score >= minScore)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit);
 

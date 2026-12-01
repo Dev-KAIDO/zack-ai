@@ -13,6 +13,7 @@ import type { TaskStore } from '../agent/task-store';
 import type { PermissionPolicyService } from '../security/permission-policy';
 import type { RollbackJournal } from '../tools/rollback-journal';
 import { validateSender } from './validator';
+import { getCommandPolicyStatus } from '../tools/workspace-command-tool';
 
 /**
  * Register IPC handlers for Agent tasks, approvals, approved roots, rollback, and audit log.
@@ -108,6 +109,19 @@ export function setupAgentIPC(deps: {
   ipcMain.handle(IPC.AGENT_GET_AUDIT_LOG, (event) => {
     if (!validateSender(event)) return [];
     return permissions.getAuditLog();
+  });
+
+  ipcMain.handle(IPC.AGENT_GET_COMMAND_POLICY, (event) => {
+    if (!validateSender(event)) return getCommandPolicyStatus(false);
+    return getCommandPolicyStatus(permissions.isCommandExecutionEnabled());
+  });
+
+  ipcMain.handle(IPC.AGENT_SET_COMMAND_POLICY, (event, enabled: unknown) => {
+    if (!validateSender(event)) {
+      return getCommandPolicyStatus(permissions.isCommandExecutionEnabled());
+    }
+    const next = permissions.setCommandExecutionEnabled(Boolean(enabled));
+    return getCommandPolicyStatus(next);
   });
 
   log.info('Agent IPC handlers registered');

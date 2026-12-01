@@ -193,6 +193,10 @@ export class WindowsSapiTTSProvider implements TTSProvider {
           mimeType: 'audio/speech-synthesis',
           useBrowserSpeechFallback: true,
           frames: [],
+          syncStrategy: 'speech-boundary-approx',
+          effectiveSpeed: speed,
+          effectivePitch: req.pitch,
+          voiceLocaleMissing: 'ar',
         };
       }
     }
@@ -220,6 +224,9 @@ export class WindowsSapiTTSProvider implements TTSProvider {
         mimeType: 'audio/speech-synthesis',
         useBrowserSpeechFallback: true,
         frames: [],
+        syncStrategy: 'speech-boundary-approx',
+        effectiveSpeed: speed,
+        effectivePitch: req.pitch,
       };
     }
 
@@ -231,6 +238,10 @@ export class WindowsSapiTTSProvider implements TTSProvider {
       mimeType: 'audio/wav',
       audioBase64,
       frames,
+      syncStrategy: frames.some((f) => Boolean(f.viseme)) ? 'viseme' : 'rms-envelope-approx',
+      resolvedVoiceId: chosenVoice,
+      effectiveSpeed: speed,
+      effectivePitch: req.pitch,
     };
   }
 }

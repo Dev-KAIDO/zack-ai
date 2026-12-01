@@ -1,26 +1,75 @@
 /**
- * Chat View — Real AI streaming chat interface connected to Zustand + Dexie,
- * with quick companion controls, Voice STT/TTS + Barge-in, and AR/EN i18n.
+ * Chat View — Unified conversation hub with multi-format attachments,
+ * drag & drop, clipboard image paste, voice input/TTS, contextual tools menu,
+ * local Knowledge RAG citations, and opt-in Memory suggestions (Phase 2).
  *
  * @module renderer/components/chat/ChatView
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertTriangle,
+  BookOpen,
+  Bot,
+  Brain,
+  ChevronDown,
+  ChevronUp,
+  Database,
+  EyeOff,
+  FileSpreadsheet,
+  FileText,
+  FileWarning,
+  Image as ImageIcon,
+  KeyRound,
+  Mic,
+  Monitor,
+  Orbit,
+  Paperclip,
+  Send,
+  Sparkles,
+  Square,
+  Volume2,
+  VolumeX,
+  Wrench,
+  X,
+} from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getCharacterProfile } from '../../../shared/characters/catalog';
-import type { InteractionMode } from '../../../shared/types';
+import { formatByteSize } from '../../../shared/files/capability-registry';
+import type { CompanionEmotion, InteractionMode } from '../../../shared/types';
+import { getCelestialPreviewImageUrl } from '../../celestial/texture-manifest';
+import type { SettingsTab } from '../../features/settings/SettingsView';
+import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
+import { useComputerStore } from '../../stores/computer-store';
+import { useDocumentStore, DRAFT_CONV_KEY } from '../../stores/document-store';
 import { useVoiceStore } from '../../stores/voice-store';
+import ModelPicker from './ModelPicker';
+
+const CelestialViewport = React.lazy(() => import('../celestial/CelestialViewport'));
+
+export type WorkspaceDrawer = 'none' | 'tasks' | 'computer' | 'study';
+
+const DISCLOSURE_ACK_KEY = 'zack.cloudDisclosureAck.v1';
 
 interface ChatViewProps {
-  onOpenSettings: () => void;
+  onOpenSettings: (tab?: SettingsTab) => void;
+  onOpenCast?: () => void;
+  activeDrawer: WorkspaceDrawer;
+  onToggleDrawer: (drawer: Exclude<WorkspaceDrawer, 'none'>) => void;
 }
 
 const MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
 
-export default function ChatView({ onOpenSettings }: ChatViewProps) {
+export default function ChatView({
+  onOpenSettings,
+  onOpenCast,
+  activeDrawer,
+  onToggleDrawer,
+}: ChatViewProps) {
   const { t, i18n } = useTranslation();
   const {
+    currentConversationId,
     messages,
     isStreaming,
     streamingText,
@@ -30,24 +79,64 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     isOnline,
     providers,
     routingMode,
+    routingPolicy,
     selectedProviderId,
     selectedModelId,
     lastUsage,
     lastRoute,
     petSettings,
+    knowledgeEnabled,
+    visionConsentGranted,
+    pendingMemoryCandidates,
     sendMessage,
     cancelStream,
     clearError,
     setSelectedModel,
     setAutoRoutingMode,
     updatePetSettings,
+    setKnowledgeEnabled,
+    grantVisionConsent,
+    approveMemoryCandidate,
+    dismissMemoryCandidate,
   } = useChatStore();
+
+  const {
+    byConv,
+    isParsingFiles,
+    pickAndAttach,
+    ingestFiles,
+    removeAttachment,
+    setActivePdfDocId,
+  } = useDocumentStore();
+
+  const pendingApprovalCount = useAgentStore(
+    (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
+  );
+  const isScreenActive = useComputerStore((s) => s.session.active);
+
+  const [disclosureAck, setDisclosureAck] = useState<boolean>(() => {
+    try {
+      return window.localStorage.getItem(DISCLOSURE_ACK_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  const handleDismissDisclosure = () => {
+    setDisclosureAck(true);
+    try {
+      window.localStorage.setItem(DISCLOSURE_ACK_KEY, '1');
+    } catch {
+      // ignore localStorage restrictions
+    }
+  };
 
   const {
     settings: voiceSettings,
     isRecording,
     isTranscribing,
     isSpeaking,
+    speakingAmplitude,
     micLevel,
     error: voiceError,
     startRecording,
@@ -58,38 +147,83 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
   } = useVoiceStore();
 
   const [input, setInput] = useState('');
+  const [isDragging, setIsDragging] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const [stageExpanded, setStageExpanded] = useState(true);
+  const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
+  const [editCandText, setEditCandText] = useState('');
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, streamingText, isStreaming]);
 
-  const selectValue =
-    routingMode === 'auto' ? 'auto' : `${selectedProviderId}::${selectedModelId}`;
-  const modelOptions = providers.flatMap((p) =>
-    p.models.map((m) => ({
-      key: `${p.id}::${m.id}`,
-      providerId: p.id,
-      providerName: i18n.language === 'en' ? p.name : p.nameAr,
-      modelId: m.id,
-      modelName: m.name,
-      configured: p.isConfigured,
-    }))
+  const activeAttachments = useMemo(
+    () => byConv[currentConversationId || DRAFT_CONV_KEY] ?? [],
+    [byConv, currentConversationId]
   );
+
+  const hasReadyAttachments = activeAttachments.some((a) => a.status === 'ready');
+  const hasReadyImages = activeAttachments.some((a) => a.kind === 'image' && a.status === 'ready');
+  const needsVisionConsent =
+    hasReadyImages && !visionConsentGranted && !routingPolicy?.localOnly;
+
   const locale = i18n.language === 'en' ? 'en-US' : 'ar-SA';
-  const langHint = i18n.language === 'en' ? 'en' : 'ar';
+  const langHint: 'ar' | 'en' = i18n.language === 'en' ? 'en' : 'ar';
+
+  const lastRouteDisplay = useMemo(() => {
+    if (!lastRoute) return null;
+    const prov = providers.find((p) => p.id === lastRoute.providerId);
+    const mod = prov?.models.find((m) => m.id === lastRoute.modelId);
+    const providerLabel = prov
+      ? langHint === 'en'
+        ? prov.name
+        : prov.nameAr
+      : lastRoute.providerId;
+    const modelLabel = lastRoute.modelName || mod?.name || lastRoute.modelId;
+    return { providerLabel, modelLabel, reason: lastRoute.reason };
+  }, [lastRoute, providers, langHint]);
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
   const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
+  const activeCharIdentity =
+    i18n.language === 'en' ? activeChar.scientificIdentity.en : activeChar.scientificIdentity.ar;
+  const activeCharThumb = getCelestialPreviewImageUrl(activeChar.visual.textureSet);
+
+  const companionEmotion: CompanionEmotion =
+    error || voiceError
+      ? 'concerned'
+      : isRecording
+        ? 'listening'
+        : isStreaming
+          ? streamingText
+            ? 'speaking'
+            : 'thinking'
+          : isSpeaking
+            ? 'speaking'
+            : petSettings.mode === 'focus'
+              ? 'focused'
+              : petSettings.mode === 'quiet'
+                ? 'sleepy'
+                : 'idle';
+
+  const companionAudio = isRecording
+    ? Math.min(1, micLevel * 2.5)
+    : isSpeaking
+      ? speakingAmplitude
+      : 0;
 
   const handleSend = async () => {
+    if (isStreaming || needsVisionConsent) return;
     const text = input.trim();
-    if (!text || isStreaming) return;
+    if (!text && !hasReadyAttachments) return;
     if (isSpeaking && voiceSettings.bargeIn) {
       stopSpeaking();
     }
     const started = await sendMessage(text);
     if (started) {
       setInput('');
+      setToolsOpen(false);
     }
   };
 
@@ -97,6 +231,41 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       void handleSend();
+    }
+  };
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const items = Array.from(e.clipboardData?.items ?? []);
+    const pastedFiles: File[] = [];
+    for (const item of items) {
+      if (item.kind === 'file') {
+        const f = item.getAsFile();
+        if (f) pastedFiles.push(f);
+      }
+    }
+    if (pastedFiles.length > 0) {
+      e.preventDefault();
+      void ingestFiles(currentConversationId, pastedFiles, langHint);
+    }
+  };
+
+  const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    if (!isDragging) setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    if (e.currentTarget === e.target) {
+      setIsDragging(false);
+    }
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer?.files ?? []);
+    if (files.length > 0) {
+      void ingestFiles(currentConversationId, files, langHint);
     }
   };
 
@@ -122,37 +291,36 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
   };
 
   return (
-    <div className="chat-view">
-      {/* Top status, model picker & quick companion controls */}
+    <div
+      className={`chat-view ${isDragging ? 'chat-view-dragging' : ''}`}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      {isDragging && (
+        <div className="drop-overlay" role="status">
+          <Paperclip size={28} aria-hidden="true" />
+          <p>{t('chat.dropHint')}</p>
+        </div>
+      )}
+
+      {/* Top status, model picker & quick companion/drawer controls */}
       <div className="chat-topbar">
         <div className="chat-topbar-left">
           <div className="chat-model-picker">
             <label htmlFor="model-select" className="chat-model-label">
               {t('chat.modelLabel')}
             </label>
-            <select
-              id="model-select"
-              className="chat-model-select"
-              value={selectValue}
+            <ModelPicker
+              providers={providers}
+              routingMode={routingMode}
+              selectedProviderId={selectedProviderId}
+              selectedModelId={selectedModelId}
               disabled={isStreaming}
-              onChange={(e) => {
-                const val = e.target.value;
-                if (val === 'auto') {
-                  void setAutoRoutingMode();
-                } else {
-                  const [pid, ...rest] = val.split('::');
-                  setSelectedModel(pid, rest.join('::'));
-                }
-              }}
-            >
-              <option value="auto">{t('chat.autoRouteOption')}</option>
-              {modelOptions.map((opt) => (
-                <option key={opt.key} value={opt.key}>
-                  {opt.providerName} — {opt.modelName}
-                  {opt.configured ? '' : ' (!)'}
-                </option>
-              ))}
-            </select>
+              onSelectAuto={() => void setAutoRoutingMode()}
+              onSelectModel={(pid, mid) => setSelectedModel(pid, mid)}
+              onOpenProvidersSettings={() => onOpenSettings('providers')}
+            />
           </div>
 
           <div className="chat-companion-controls">
@@ -180,7 +348,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
                 petSettings.muted ? t('companion.quickUnmute') : t('companion.quickMute')
               }
             >
-              {petSettings.muted ? '🔇' : '💬'}
+              {petSettings.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
             </button>
 
             <button
@@ -192,7 +360,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
                 petSettings.visible ? t('companion.quickHide') : t('companion.quickShow')
               }
             >
-              {petSettings.visible ? '🪐' : '👁️'}
+              {petSettings.visible ? <Orbit size={14} /> : <EyeOff size={14} />}
             </button>
 
             {isSpeaking && (
@@ -208,6 +376,39 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         </div>
 
+        <div className="chat-tool-triggers">
+          <button
+            type="button"
+            className={`chat-tool-btn ${activeDrawer === 'study' ? 'chat-tool-btn-active' : ''}`}
+            onClick={() => onToggleDrawer('study')}
+          >
+            <BookOpen size={14} aria-hidden="true" />
+            <span>{t('chat.toolsStudy')}</span>
+          </button>
+
+          <button
+            type="button"
+            className={`chat-tool-btn ${activeDrawer === 'tasks' ? 'chat-tool-btn-active' : ''}`}
+            onClick={() => onToggleDrawer('tasks')}
+          >
+            <Bot size={14} aria-hidden="true" />
+            <span>{t('chat.toolsTasks')}</span>
+            {pendingApprovalCount > 0 && (
+              <span className="chat-tool-badge">{pendingApprovalCount}</span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            className={`chat-tool-btn ${activeDrawer === 'computer' ? 'chat-tool-btn-active' : ''}`}
+            onClick={() => onToggleDrawer('computer')}
+          >
+            <Monitor size={14} aria-hidden="true" />
+            <span>{t('chat.toolsScreen')}</span>
+            {isScreenActive && <span className="chat-tool-badge">LIVE</span>}
+          </button>
+        </div>
+
         <div className="chat-status-badges">
           {!isOnline && !hasLocalProvider && (
             <span className="status-badge status-badge-offline">{t('chat.offlineBadge')}</span>
@@ -219,7 +420,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             <button
               type="button"
               className="status-badge status-badge-warn"
-              onClick={onOpenSettings}
+              onClick={() => onOpenSettings('providers')}
             >
               {t('chat.addKeyBadge')}
             </button>
@@ -230,12 +431,91 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
         </div>
       </div>
 
+      {!disclosureAck && hasConfiguredProvider && !routingPolicy?.localOnly && (
+        <div className="cloud-disclosure-banner" role="note">
+          <div className="cloud-disclosure-text">
+            <strong>{t('chat.disclosureTitle')}</strong>
+            <span>{t('chat.disclosureBody')}</span>
+          </div>
+          <div className="cloud-disclosure-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => onOpenSettings('privacy')}
+            >
+              {t('chat.disclosureAction')}
+            </button>
+            <button
+              type="button"
+              className="btn-primary"
+              onClick={handleDismissDisclosure}
+            >
+              {t('chat.disclosureDismiss')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(messages.length > 0 || isStreaming) && petSettings.mode !== 'hidden' && (
+        <div className={`chat-companion-strip ${stageExpanded ? '' : 'chat-companion-strip-collapsed'}`}>
+          {stageExpanded && (
+            <div className="chat-companion-strip-viewport">
+              <Suspense fallback={<div className="celestial-viewport celestial-viewport-compact" />}>
+                <CelestialViewport
+                  characterId={activeChar.id}
+                  emotion={companionEmotion}
+                  qualityTier={petSettings.qualityTier ?? 'auto'}
+                  reducedMotion={petSettings.reducedMotion}
+                  audioAmplitude={companionAudio}
+                  compact
+                  paused={!stageExpanded}
+                  onActivate={onOpenCast}
+                />
+              </Suspense>
+            </div>
+          )}
+          <div className="chat-companion-strip-info">
+            <span className="chat-companion-strip-name">{activeCharName}</span>
+            <span className="cap-badge">{t(`celestial.emotions.${companionEmotion}`)}</span>
+          </div>
+          <div className="chat-companion-strip-actions">
+            {onOpenCast && (
+              <button type="button" className="btn-secondary btn-xs" onClick={onOpenCast}>
+                <Orbit size={12} aria-hidden="true" />
+                <span>{t('celestial.openShowroom')}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              className="pet-quick-btn"
+              onClick={() => setStageExpanded((prev) => !prev)}
+              aria-label={stageExpanded ? t('celestial.stageToggleHide') : t('celestial.stageToggleShow')}
+              title={stageExpanded ? t('celestial.stageToggleHide') : t('celestial.stageToggleShow')}
+            >
+              {stageExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Messages area */}
       <div className="chat-messages">
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
-            <div className="chat-welcome-emoji">{activeChar.emoji}</div>
+            <div className="chat-welcome-stage">
+              <Suspense fallback={<div className="celestial-viewport" />}>
+                <CelestialViewport
+                  characterId={activeChar.id}
+                  emotion={companionEmotion}
+                  qualityTier={petSettings.qualityTier ?? 'auto'}
+                  reducedMotion={petSettings.reducedMotion}
+                  audioAmplitude={companionAudio}
+                  onActivate={onOpenCast}
+                />
+              </Suspense>
+            </div>
             <h2>{activeCharName}</h2>
+            <p className="character-scientific">{activeCharIdentity}</p>
             <p>{i18n.language === 'en' ? activeChar.taglineEn : activeChar.taglineAr}</p>
 
             {!isOnline && (
@@ -247,8 +527,13 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             {isOnline && !hasConfiguredProvider && (
               <div className="welcome-notice">
                 <p>{t('chat.missingKeyNotice')}</p>
-                <button type="button" className="btn-primary" onClick={onOpenSettings}>
-                  {t('chat.openApiSettings')}
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => onOpenSettings('providers')}
+                >
+                  <KeyRound size={14} aria-hidden="true" />
+                  <span>{t('chat.openApiSettings')}</span>
                 </button>
               </div>
             )}
@@ -260,9 +545,48 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
             key={msg.id}
             className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}
           >
-            {msg.role === 'assistant' && <span className="chat-avatar">{activeChar.emoji}</span>}
+            {msg.role === 'assistant' && (
+              <span className="chat-avatar-disk" aria-hidden="true">
+                {activeCharThumb ? (
+                  <img src={activeCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
+                ) : (
+                  <Orbit size={14} />
+                )}
+              </span>
+            )}
             <div className="chat-bubble-content">
+              {msg.attachments && msg.attachments.length > 0 && (
+                <div className="msg-attachments-row">
+                  {msg.attachments.map((att, idx) => (
+                    <span key={att.id ?? idx} className="cap-badge">
+                      {att.kind === 'image' ? <ImageIcon size={12} /> : <FileText size={12} />}{' '}
+                      {att.name} ({formatByteSize(att.size)})
+                    </span>
+                  ))}
+                </div>
+              )}
+
               <p>{msg.content}</p>
+
+              {msg.knowledgeSources && msg.knowledgeSources.length > 0 && (
+                <div className="msg-knowledge-sources">
+                  <span className="sidebar-conv-time">
+                    <Database size={11} aria-hidden="true" /> {t('chat.knowledgeSourcesUsed')}
+                  </span>
+                  <div className="pdf-search-hits">
+                    {msg.knowledgeSources.map((src, sIdx) => (
+                      <span
+                        key={`${src.filePath}-${src.lineRange}-${sIdx}`}
+                        className="cap-badge"
+                        title={src.filePath}
+                      >
+                        {src.fileName} · {src.lineRange}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="chat-bubble-footer">
                 <span className="chat-timestamp">
                   {new Date(msg.timestamp).toLocaleTimeString(locale, {
@@ -278,7 +602,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
                     title={isSpeaking ? t('voice.stopSpeakingBtn') : t('voice.readAloud')}
                     aria-label={t('voice.readAloud')}
                   >
-                    {isSpeaking ? '⏹️' : '🔊'}
+                    {isSpeaking ? <Square size={13} /> : <Volume2 size={13} />}
                   </button>
                 )}
               </div>
@@ -288,7 +612,13 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
 
         {isStreaming && (
           <div className="chat-bubble chat-bubble-assistant">
-            <span className="chat-avatar">{activeChar.emoji}</span>
+            <span className="chat-avatar-disk" aria-hidden="true">
+              {activeCharThumb ? (
+                <img src={activeCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
+              ) : (
+                <Orbit size={14} />
+              )}
+            </span>
             <div className="chat-bubble-content">
               {streamingText ? (
                 <p className="chat-streaming-text">
@@ -306,9 +636,74 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
+        {pendingMemoryCandidates.length > 0 && (
+          <div className="memory-suggest-card" role="region" aria-label={t('chat.memorySuggestTitle')}>
+            <div className="approval-header">
+              <strong>
+                <Brain size={14} aria-hidden="true" /> {t('chat.memorySuggestTitle')}
+              </strong>
+            </div>
+            {pendingMemoryCandidates.map((cand) => {
+              const isEditing = editingCandidateId === cand.id;
+              return (
+                <div key={cand.id} className="root-row">
+                  <div className="rollback-info" style={{ flex: 1 }}>
+                    <span className="cap-badge">{cand.category}</span>
+                    {isEditing ? (
+                      <input
+                        type="text"
+                        className="api-key-input"
+                        value={editCandText}
+                        onChange={(e) => setEditCandText(e.target.value)}
+                      />
+                    ) : (
+                      <span>{cand.content}</span>
+                    )}
+                  </div>
+                  <div className="api-key-actions">
+                    <button
+                      type="button"
+                      className="btn-primary"
+                      onClick={() => {
+                        void approveMemoryCandidate(cand.id, {
+                          content: isEditing ? editCandText : cand.content,
+                        });
+                        setEditingCandidateId(null);
+                      }}
+                    >
+                      {t('chat.memorySuggestSave')}
+                    </button>
+                    {!isEditing && (
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => {
+                          setEditingCandidateId(cand.id);
+                          setEditCandText(cand.content);
+                        }}
+                      >
+                        Edit
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      onClick={() => dismissMemoryCandidate(cand.id)}
+                    >
+                      {t('chat.memorySuggestDismiss')}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
         {(error || voiceError) && (
           <div className="chat-error" role="alert">
-            <span>⚠️ {error || voiceError}</span>
+            <span>
+              <AlertTriangle size={14} aria-hidden="true" /> {error || voiceError}
+            </span>
             <button
               type="button"
               className="chat-error-dismiss"
@@ -325,7 +720,7 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Input bar */}
+      {/* Unified Input Bar */}
       <div className="chat-input-bar">
         {(isRecording || isTranscribing) && (
           <div className="voice-recording-bar">
@@ -350,14 +745,95 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
-        {(lastUsage || lastRoute) && !isStreaming && (
+        {isParsingFiles && (
+          <div className="chat-usage-hint">{t('chat.parsingAttachments')}</div>
+        )}
+
+        {activeAttachments.length > 0 && (
+          <div className="attachment-strip">
+            {activeAttachments.map((att) => {
+              const IconComp =
+                att.status !== 'ready'
+                  ? FileWarning
+                  : att.kind === 'image'
+                    ? ImageIcon
+                    : att.kind === 'xlsx'
+                      ? FileSpreadsheet
+                      : FileText;
+
+              return (
+                <div
+                  key={att.id}
+                  className={`attachment-card ${
+                    att.status !== 'ready' ? 'attachment-card-error' : ''
+                  }`}
+                >
+                  <div className="attachment-card-main">
+                    <IconComp size={15} aria-hidden="true" />
+                    <div className="attachment-card-meta">
+                      <strong title={att.fileName}>{att.fileName}</strong>
+                      <span>
+                        {att.status === 'ready'
+                          ? `${formatByteSize(att.byteLength)}${
+                              att.numPages
+                                ? ` · ${att.numPages} p`
+                                : att.itemCount
+                                  ? ` · ${att.itemCount}`
+                                  : ''
+                            }`
+                          : att.error}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="attachment-card-actions">
+                    {att.kind === 'pdf' && att.status === 'ready' && (
+                      <button
+                        type="button"
+                        className="cap-badge"
+                        onClick={() => {
+                          setActivePdfDocId(att.id);
+                          if (activeDrawer !== 'study') onToggleDrawer('study');
+                        }}
+                      >
+                        {t('chat.openPdfInDrawer')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="chat-error-dismiss"
+                      aria-label={t('chat.removeAttachment')}
+                      title={t('chat.removeAttachment')}
+                      onClick={() => void removeAttachment(currentConversationId, att.id)}
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {needsVisionConsent && (
+          <div className="cloud-disclosure-banner" style={{ margin: '0 0 8px' }} role="alert">
+            <div className="cloud-disclosure-text">
+              <strong>{t('chat.visionConsentTitle')}</strong>
+              <span>{t('chat.visionConsentBody')}</span>
+            </div>
+            <button type="button" className="btn-primary" onClick={grantVisionConsent}>
+              {t('chat.visionConsentBtn')}
+            </button>
+          </div>
+        )}
+
+        {(lastUsage || lastRouteDisplay) && !isStreaming && (
           <div className="chat-usage-hint">
-            {lastRoute && (
+            {lastRouteDisplay && (
               <span>
                 {t('chat.routeHint', {
-                  provider: lastRoute.providerId,
-                  model: lastRoute.modelId,
-                  reason: lastRoute.reason,
+                  provider: lastRouteDisplay.providerLabel,
+                  model: lastRouteDisplay.modelLabel,
+                  reason: lastRouteDisplay.reason,
                 })}
                 {lastUsage ? ' · ' : ''}
               </span>
@@ -371,71 +847,165 @@ export default function ChatView({ onOpenSettings }: ChatViewProps) {
           </div>
         )}
 
-        <div className="chat-input-wrapper">
-          {voiceSettings.pushToTalk ? (
-            <button
-              type="button"
-              className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
-              disabled={isStreaming || isTranscribing}
-              onPointerDown={() => void startRecording()}
-              onPointerUp={() => void finishVoiceAndSend()}
-              onPointerCancel={() => void finishVoiceAndSend()}
-              title={t('voice.micHoldPtt')}
-              aria-label={t('voice.micHoldPtt')}
-            >
-              🎙️
-            </button>
-          ) : (
-            <button
-              type="button"
-              className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
-              disabled={isStreaming || isTranscribing}
-              onClick={handleMicToggle}
-              title={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
-              aria-label={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
-            >
-              {isRecording ? '⏹️' : '🎙️'}
-            </button>
+        <div className="composer-tools-wrap">
+          {toolsOpen && (
+            <div className="tools-popover" role="menu">
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  void pickAndAttach(currentConversationId, langHint);
+                }}
+              >
+                <Paperclip size={14} /> <span>{t('chat.attachFilesBtn')}</span>
+              </button>
+
+              {hasReadyAttachments && (
+                <button
+                  type="button"
+                  className="tools-popover-item"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    setInput((prev) => prev || t('chat.analyzeAttachmentsDefaultPrompt'));
+                  }}
+                >
+                  <Sparkles size={14} /> <span>{t('chat.analyzeAttachmentAction')}</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => setKnowledgeEnabled(!knowledgeEnabled)}
+              >
+                <Database size={14} />
+                <span>
+                  {t('chat.knowledgeToggleLabel')}: {knowledgeEnabled ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  onToggleDrawer('study');
+                }}
+              >
+                <BookOpen size={14} /> <span>{t('chat.toolsStudy')}</span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  onToggleDrawer('tasks');
+                }}
+              >
+                <Bot size={14} /> <span>{t('chat.toolsTasks')}</span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  onToggleDrawer('computer');
+                }}
+              >
+                <Monitor size={14} /> <span>{t('chat.toolsScreen')}</span>
+              </button>
+            </div>
           )}
 
-          <textarea
-            className="chat-input"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={
-              !isOnline
-                ? t('chat.placeholderOffline')
-                : !hasConfiguredProvider
-                  ? t('chat.placeholderNoKey')
-                  : t('chat.placeholderReady')
-            }
-            rows={1}
-            disabled={isStreaming}
-          />
-          {isStreaming ? (
+          <div className="chat-input-wrapper">
             <button
               type="button"
-              className="chat-cancel-btn"
-              onClick={cancelStream}
-              aria-label={t('chat.stopStream')}
-              title={t('chat.stopStream')}
+              className="chat-mic-btn"
+              disabled={isStreaming || isParsingFiles}
+              onClick={() => void pickAndAttach(currentConversationId, langHint)}
+              title={t('chat.attachFilesBtn')}
+              aria-label={t('chat.attachFilesBtn')}
             >
-              ■
+              <Paperclip size={16} />
             </button>
-          ) : (
+
             <button
               type="button"
-              className="chat-send-btn"
-              onClick={() => void handleSend()}
-              disabled={!input.trim()}
-              aria-label={t('chat.send')}
+              className={`chat-mic-btn ${toolsOpen ? 'chat-mic-btn-active' : ''}`}
+              onClick={() => setToolsOpen((o) => !o)}
+              title={t('chat.toolsMenuBtn')}
+              aria-label={t('chat.toolsMenuBtn')}
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
-              </svg>
+              <Wrench size={15} />
             </button>
-          )}
+
+            {voiceSettings.pushToTalk ? (
+              <button
+                type="button"
+                className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
+                disabled={isStreaming || isTranscribing}
+                onPointerDown={() => void startRecording()}
+                onPointerUp={() => void finishVoiceAndSend()}
+                onPointerCancel={() => void finishVoiceAndSend()}
+                title={t('voice.micHoldPtt')}
+                aria-label={t('voice.micHoldPtt')}
+              >
+                <Mic size={16} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
+                disabled={isStreaming || isTranscribing}
+                onClick={handleMicToggle}
+                title={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
+                aria-label={isRecording ? t('voice.stopMicBtn') : t('voice.micStart')}
+              >
+                {isRecording ? <Square size={15} /> : <Mic size={16} />}
+              </button>
+            )}
+
+            <textarea
+              className="chat-input"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              placeholder={
+                !isOnline
+                  ? t('chat.placeholderOffline')
+                  : !hasConfiguredProvider
+                    ? t('chat.placeholderNoKey')
+                    : t('chat.placeholderReady')
+              }
+              rows={1}
+              disabled={isStreaming}
+            />
+            {isStreaming ? (
+              <button
+                type="button"
+                className="chat-cancel-btn"
+                onClick={cancelStream}
+                aria-label={t('chat.stopStream')}
+                title={t('chat.stopStream')}
+              >
+                <Square size={14} />
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="chat-send-btn"
+                onClick={() => void handleSend()}
+                disabled={(!input.trim() && !hasReadyAttachments) || needsVisionConsent}
+                aria-label={t('chat.send')}
+              >
+                <Send size={16} />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </div>

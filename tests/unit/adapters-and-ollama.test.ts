@@ -139,5 +139,38 @@ describe('Phase 8 Providers: OpenAI, Anthropic, Ollama & redaction', () => {
     const lowMemCaveat = computeHardwareCaveat(4, 1.5);
     expect(lowMemCaveat).toContain('محدودة');
     expect(inferOllamaModelInfo('qwen2.5:7b').capabilities.functionCalling).toBe(true);
+    // DeepSeek-R1 reasoning weights must NOT blindly claim native functionCalling unless /api/show declares tools
+    expect(inferOllamaModelInfo('deepseek-r1:7b').capabilities.functionCalling).toBe(false);
+    // Ollama /api/show explicit capability metadata overrides defaults cleanly
+    const fromShow = inferOllamaModelInfo('custom-model:latest', {
+      capabilities: ['completion', 'vision', 'tools'],
+      contextLength: 65_536,
+    });
+    expect(fromShow.capabilities.vision).toBe(true);
+    expect(fromShow.capabilities.functionCalling).toBe(true);
+    expect(fromShow.contextWindow).toBe(65_536);
+  });
+
+  it('filters live OpenAI /models results against curated capability catalog without exposing keys', async () => {
+    const storage = makeSecureStorage();
+    const openai = new OpenAIAdapter(storage);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            data: [{ id: 'gpt-4.1-mini' }, { id: 'o3-mini' }, { id: 'tts-1' }],
+          }),
+          { status: 200 }
+        )
+      )
+    );
+
+    expect(await openai.configure('sk-live-secret-123456')).toBe(true);
+    const models = openai.getModels();
+    expect(models.map((m) => m.id)).toEqual(['gpt-4.1-mini', 'o3-mini']);
+    expect(models.find((m) => m.id === 'o3-mini')?.capabilities.vision).toBe(false);
+    expect(models.find((m) => m.id === 'gpt-4.1-mini')?.capabilities.vision).toBe(true);
+    expect(JSON.stringify(models)).not.toContain('sk-live-secret');
   });
 });

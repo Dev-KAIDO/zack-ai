@@ -23,12 +23,28 @@ export interface WindowAPI {
 
 export type InteractionMode = 'normal' | 'focus' | 'playful' | 'quiet' | 'hidden';
 
+export type QualityTier = 'auto' | 'high' | 'balanced' | 'low';
+
+export type CompanionEmotion =
+  | 'idle'
+  | 'curious'
+  | 'thinking'
+  | 'speaking'
+  | 'happy'
+  | 'concerned'
+  | 'focused'
+  | 'sleepy'
+  | 'celebrating'
+  | 'listening'
+  | 'error';
+
 export interface PetSettings {
   visible: boolean;
   mode: InteractionMode;
   muted: boolean;
   reducedMotion: boolean;
   activeCharacterId?: CharacterId;
+  qualityTier?: QualityTier;
   proactiveEnabled?: boolean;
   humorEnabled?: boolean;
   quietHoursEnabled?: boolean;
@@ -146,12 +162,20 @@ export interface AgentTask {
   maxSteps: number;
   timeoutMs: number;
   steps: AgentStepRecord[];
+  replansUsed?: number;
   pendingApproval?: AgentApprovalRequest;
   summaryReport?: string;
   error?: string;
   providerId?: string;
   model?: string;
   skillId?: string;
+}
+
+export interface CommandPolicyStatus {
+  enabled: boolean;
+  allowedExecutables: string[];
+  maxTimeoutMs: number;
+  maxOutputBytes: number;
 }
 
 export interface RollbackEntry {
@@ -193,6 +217,8 @@ export interface AgentAPI {
   getRollbacks: () => Promise<RollbackEntry[]>;
   undoRollback: (rollbackId: string) => Promise<{ success: boolean; message: string }>;
   getAuditLog: () => Promise<AuditEvent[]>;
+  getCommandPolicy: () => Promise<CommandPolicyStatus>;
+  setCommandPolicy: (enabled: boolean) => Promise<CommandPolicyStatus>;
 }
 
 // ══════════════════════════════════════════════════
@@ -232,6 +258,8 @@ export interface ObservationSessionState {
   sourceId?: string;
   sourceName?: string;
   includeAccessibility: boolean;
+  intervalSeconds?: number;
+  capturesCount?: number;
   startedAt?: number;
   expiresAt?: number;
   lastCaptureAt?: number;
@@ -274,12 +302,25 @@ export interface ScreenGuidanceResult {
   proposedAction?: ProposedComputerAction;
 }
 
+export interface SemanticVerificationResult {
+  verified: boolean;
+  confidence: 'high' | 'medium' | 'unverified';
+  reason: string;
+  checks: {
+    postCapturePresent: boolean;
+    windowFocusMatched: boolean | null;
+    uiaTreeDeltaDetected: boolean | null;
+    targetElementStateChanged: boolean | null;
+  };
+}
+
 export interface ComputerActionResult {
   actionId: string;
   ok: boolean;
   verified: boolean;
   message: string;
   postActionCapture?: CapturedScreenContext;
+  verification?: SemanticVerificationResult;
 }
 
 export interface ComputerUseAPI {
@@ -293,6 +334,7 @@ export interface ComputerUseAPI {
     mode: 'window_session' | 'screen_session';
     durationMinutes: number;
     includeAccessibility: boolean;
+    intervalSeconds?: number;
   }) => Promise<ObservationSessionState>;
   pauseSession: () => Promise<ObservationSessionState>;
   resumeSession: () => Promise<ObservationSessionState>;
@@ -311,6 +353,18 @@ export interface ComputerUseAPI {
 // ── Voice & Audio System Types ──
 // ══════════════════════════════════════════════════
 
+export interface CharacterVoiceOverride {
+  voiceIdAr?: string;
+  voiceIdEn?: string;
+  rateMultiplier?: number;
+  pitch?: number;
+}
+
+export type SpeechSyncStrategy =
+  | 'viseme'
+  | 'rms-envelope-approx'
+  | 'speech-boundary-approx';
+
 export interface VoiceSettings {
   sttProviderId: string;
   ttsProviderId: string;
@@ -323,6 +377,7 @@ export interface VoiceSettings {
   noiseSuppression: boolean;
   inputDeviceId: string;
   outputDeviceId: string;
+  characterVoices?: Partial<Record<CharacterId, CharacterVoiceOverride>>;
 }
 
 export interface STTProviderInfo {
@@ -374,6 +429,8 @@ export interface VoiceSynthesisRequest {
   language?: 'ar' | 'en';
   voiceId?: string;
   speed?: number;
+  pitch?: number;
+  characterId?: CharacterId;
   providerId?: string;
 }
 
@@ -383,6 +440,11 @@ export interface VoiceSynthesisResult {
   audioBase64?: string;
   useBrowserSpeechFallback?: boolean;
   frames: LipSyncFrame[];
+  syncStrategy?: SpeechSyncStrategy;
+  resolvedVoiceId?: string;
+  effectiveSpeed?: number;
+  effectivePitch?: number;
+  voiceLocaleMissing?: 'ar' | 'en';
 }
 
 export interface VoiceAPI {
@@ -407,8 +469,32 @@ export interface PickedPdfFile {
   dataBase64: string;
 }
 
+export type ParsedAttachmentKind = 'pdf' | 'image' | 'text' | 'docx' | 'pptx' | 'xlsx' | 'unsupported';
+
+export interface ParsedAttachmentResult {
+  id: string;
+  fileName: string;
+  mimeType: string;
+  byteLength: number;
+  kind: ParsedAttachmentKind;
+  status: 'ready' | 'unsupported' | 'error';
+  extractedText?: string;
+  truncated?: boolean;
+  dataBase64?: string;
+  itemCount?: number;
+  warning?: string;
+  error?: string;
+}
+
 export interface DocsAPI {
   pickPdf: () => Promise<PickedPdfFile | null>;
+  pickFiles: (locale?: 'ar' | 'en') => Promise<ParsedAttachmentResult[]>;
+  parseBuffer: (input: {
+    fileName: string;
+    mimeType?: string;
+    dataBase64: string;
+    locale?: 'ar' | 'en';
+  }) => Promise<ParsedAttachmentResult>;
 }
 
 export interface StudyBookmark {
@@ -802,6 +888,12 @@ export type PersonalityMode =
 // ── Chat Types ──
 // ══════════════════════════════════════════════════
 
+export interface MediaAttachmentInput {
+  mimeType: string;
+  dataBase64: string;
+  name?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -810,12 +902,23 @@ export interface ChatMessage {
   timestamp: number;
   attachments?: FileAttachment[];
   toolCalls?: ToolCall[];
+  knowledgeSources?: Array<{
+    fileName: string;
+    filePath: string;
+    lineRange: string;
+  }>;
 }
 
 export interface FileAttachment {
+  id?: string;
   name: string;
   type: string;
   size: number;
+  kind?: ParsedAttachmentKind;
+  status?: 'ready' | 'unsupported' | 'error';
+  itemCount?: number;
+  truncated?: boolean;
+  error?: string;
   path?: string;
   url?: string;
 }
@@ -876,6 +979,7 @@ export interface RoutingPolicy {
 export interface RoutingDecision {
   providerId: string;
   modelId: string;
+  modelName?: string;
   isLocal: boolean;
   mode: RoutingMode;
   taskType: RoutingTaskType;
@@ -927,6 +1031,7 @@ export interface ChatRequestOptions {
   requireTools?: boolean;
   requireVision?: boolean;
   isOffline?: boolean;
+  images?: MediaAttachmentInput[];
 }
 
 export interface TokenUsage {

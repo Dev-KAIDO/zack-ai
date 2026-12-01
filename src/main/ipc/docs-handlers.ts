@@ -13,11 +13,14 @@ import fs from 'fs';
 import log from 'electron-log';
 import path from 'path';
 import { IPC } from '../../shared/constants/ipc-channels';
-import type { PickedPdfFile } from '../../shared/types';
+import { MAX_PDF_UPLOAD_BYTES } from '../../shared/files/capability-registry';
+import type { ParsedAttachmentResult, PickedPdfFile } from '../../shared/types';
+import { parseAttachmentBuffer } from '../files/document-parser';
 import type { PermissionPolicyService } from '../security/permission-policy';
 import { validateSender } from './validator';
 
-export const MAX_PDF_BYTES = 50 * 1024 * 1024; // 50 MB
+export const MAX_PDF_BYTES = MAX_PDF_UPLOAD_BYTES; // 50 MB
+const MAX_IPC_BASE64_LEN = Math.ceil((MAX_PDF_UPLOAD_BYTES + 4096) * 1.38);
 
 export function setupDocsIPC(
   mainWindow: BrowserWindow,
@@ -63,6 +66,147 @@ export function setupDocsIPC(
       dataBase64: bytes.toString('base64'),
     };
   });
+
+  ipcMain.handle(
+    IPC.DOCS_PICK_FILES,
+    async (event, localeArg?: unknown): Promise<ParsedAttachmentResult[]> => {
+      if (!validateSender(event)) {
+        throw new Error('Unauthorized IPC sender');
+      }
+
+      const locale = localeArg === 'en' ? 'en' : 'ar';
+      const result = await dialog.showOpenDialog(mainWindow, {
+        title: locale === 'en' ? 'Attach files to conversation' : 'إرفاق ملفات للمحادثة',
+        filters: [
+          {
+            name: 'Documents, Images & Code',
+            extensions: [
+              'pdf',
+              'png',
+              'jpg',
+              'jpeg',
+              'webp',
+              'docx',
+              'pptx',
+              'xlsx',
+              'txt',
+              'md',
+              'csv',
+              'json',
+              'ts',
+              'tsx',
+              'js',
+              'jsx',
+              'py',
+            ],
+          },
+          { name: 'All Files', extensions: ['*'] },
+        ],
+        properties: ['openFile', 'multiSelections'],
+      });
+
+      if (result.canceled || result.filePaths.length === 0) {
+        return [];
+      }
+
+      const parsed: ParsedAttachmentResult[] = [];
+      for (const rawPath of result.filePaths.slice(0, 8)) {
+        const selectedPath = path.resolve(rawPath);
+        const st = fs.lstatSync(selectedPath);
+        if (st.isSymbolicLink() || !st.isFile()) {
+          parsed.push({
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            fileName: path.basename(selectedPath),
+            mimeType: 'application/octet-stream',
+            byteLength: 0,
+            kind: 'unsupported',
+            status: 'error',
+            error:
+              locale === 'en'
+                ? 'Symbolic links and folders cannot be attached directly.'
+                : 'لا يمكن إرفاق الروابط الرمزية أو المجلدات مباشرة.',
+          });
+          continue;
+        }
+
+        // Prevent reading oversized files (> 55 MB) into memory
+        if (st.size > MAX_PDF_BYTES + 1024 * 1024) {
+          parsed.push(
+            parseAttachmentBuffer({
+              fileName: path.basename(selectedPath),
+              buffer: Buffer.alloc(0),
+              locale,
+            })
+          );
+          continue;
+        }
+
+        const buf = fs.readFileSync(selectedPath);
+        const item = parseAttachmentBuffer({
+          fileName: path.basename(selectedPath),
+          buffer: buf,
+          locale,
+        });
+        parsed.push(item);
+
+        permissions.logAudit({
+          category: 'tool',
+          action: 'chat_attach_file',
+          riskLevel: 'low',
+          outcome: item.status === 'ready' ? 'allowed' : 'denied',
+          detail: `${item.fileName} (${item.kind}: ${item.status})`,
+        });
+      }
+
+      return parsed;
+    }
+  );
+
+  ipcMain.handle(
+    IPC.DOCS_PARSE_FILE,
+    (event, payload: unknown): ParsedAttachmentResult => {
+      if (!validateSender(event)) {
+        throw new Error('Unauthorized IPC sender');
+      }
+
+      const data = payload as {
+        fileName?: unknown;
+        mimeType?: unknown;
+        dataBase64?: unknown;
+        locale?: unknown;
+      } | null;
+
+      const fileName = typeof data?.fileName === 'string' ? data.fileName : 'attachment';
+      const mimeType = typeof data?.mimeType === 'string' ? data.mimeType : '';
+      const locale = data?.locale === 'en' ? 'en' : 'ar';
+
+      if (typeof data?.dataBase64 !== 'string' || data.dataBase64.length > MAX_IPC_BASE64_LEN) {
+        return {
+          id: `${Date.now()}`,
+          fileName: path.basename(fileName),
+          mimeType,
+          byteLength: MAX_IPC_BASE64_LEN,
+          kind: 'unsupported',
+          status: 'error',
+          error:
+            locale === 'en'
+              ? 'Attachment exceeds maximum transfer ceiling (50 MB).'
+              : 'يتجاوز المرفق الحد الأقصى للنقل الآمن (50 MB).',
+        };
+      }
+
+      const buffer = Buffer.from(data.dataBase64, 'base64');
+      const parsed = parseAttachmentBuffer({ fileName, mimeType, buffer, locale });
+      permissions.logAudit({
+        category: 'tool',
+        action: 'chat_parse_attachment',
+        riskLevel: 'low',
+        outcome: parsed.status === 'ready' ? 'allowed' : 'denied',
+        detail: `${parsed.fileName} (${parsed.kind}: ${parsed.status})`,
+      });
+      return parsed;
+    }
+  );
 
   log.info('Docs IPC handlers registered');
 }

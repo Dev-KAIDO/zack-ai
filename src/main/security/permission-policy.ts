@@ -22,11 +22,16 @@ export interface PermissionsBackend {
 }
 
 function createDefaultPermissionsBackend(): PermissionsBackend {
-  const store = new Store<{ approvedRoots: ApprovedRoot[]; auditEvents: AuditEvent[] }>({
+  const store = new Store<{
+    approvedRoots: ApprovedRoot[];
+    auditEvents: AuditEvent[];
+    commandExecutionEnabled: boolean;
+  }>({
     name: 'zack-permissions',
     defaults: {
       approvedRoots: [],
       auditEvents: [],
+      commandExecutionEnabled: false,
     },
   });
   return {
@@ -100,6 +105,25 @@ export class PermissionPolicyService {
       });
     }
     return next;
+  }
+
+  isCommandExecutionEnabled(): boolean {
+    return this.backend.get('commandExecutionEnabled') === true;
+  }
+
+  setCommandExecutionEnabled(enabled: boolean): boolean {
+    const normalized = Boolean(enabled);
+    this.backend.set('commandExecutionEnabled', normalized);
+    this.logAudit({
+      category: 'permission',
+      action: normalized ? 'command_execution_enabled' : 'command_execution_disabled',
+      riskLevel: normalized ? 'high' : 'low',
+      outcome: 'allowed',
+      detail: normalized
+        ? 'Bounded workspace command runner explicitly opted in by user'
+        : 'Bounded workspace command runner disabled',
+    });
+    return normalized;
   }
 
   getAuditLog(): AuditEvent[] {

@@ -27,6 +27,7 @@ interface ComputerState {
   selectedSourceId: string;
   includeAccessibility: boolean;
   durationMinutes: number;
+  intervalSeconds: number;
   session: ObservationSessionState;
   latestCapture: CapturedScreenContext | null;
   guidance: ScreenGuidanceResult | null;
@@ -41,6 +42,7 @@ interface ComputerState {
   setSelectedSourceId: (sourceId: string) => void;
   setIncludeAccessibility: (val: boolean) => void;
   setDurationMinutes: (mins: number) => void;
+  setIntervalSeconds: (seconds: number) => void;
   captureOnce: () => Promise<void>;
   startSession: () => Promise<void>;
   pauseSession: () => Promise<void>;
@@ -60,6 +62,7 @@ export const useComputerStore = create<ComputerState>((set, get) => ({
   selectedSourceId: '',
   includeAccessibility: false,
   durationMinutes: 5,
+  intervalSeconds: 0,
   session: OFF_SESSION,
   latestCapture: null,
   guidance: null,
@@ -107,6 +110,7 @@ export const useComputerStore = create<ComputerState>((set, get) => ({
   setSelectedSourceId: (selectedSourceId) => set({ selectedSourceId }),
   setIncludeAccessibility: (includeAccessibility) => set({ includeAccessibility }),
   setDurationMinutes: (durationMinutes) => set({ durationMinutes }),
+  setIntervalSeconds: (intervalSeconds) => set({ intervalSeconds }),
 
   captureOnce: async () => {
     const api = window.electronAPI?.computer;
@@ -126,7 +130,8 @@ export const useComputerStore = create<ComputerState>((set, get) => ({
 
   startSession: async () => {
     const api = window.electronAPI?.computer;
-    const { selectedSourceId, sources, durationMinutes, includeAccessibility } = get();
+    const { selectedSourceId, sources, durationMinutes, intervalSeconds, includeAccessibility } =
+      get();
     if (!api || !selectedSourceId) return;
 
     const src = sources.find((s) => s.id === selectedSourceId);
@@ -140,6 +145,7 @@ export const useComputerStore = create<ComputerState>((set, get) => ({
         mode,
         durationMinutes,
         includeAccessibility,
+        intervalSeconds,
       });
       set({ session });
       const firstFrame = await api.captureSessionFrame();

@@ -5,18 +5,26 @@
  */
 
 import { create } from 'zustand';
-import type { AgentTask, ApprovedRoot, AuditEvent, RollbackEntry } from '../../shared/types';
+import type {
+  AgentTask,
+  ApprovedRoot,
+  AuditEvent,
+  CommandPolicyStatus,
+  RollbackEntry,
+} from '../../shared/types';
 
 interface AgentState {
   tasks: AgentTask[];
   approvedRoots: ApprovedRoot[];
   rollbacks: RollbackEntry[];
   auditLog: AuditEvent[];
+  commandPolicy: CommandPolicyStatus | null;
   feedback: string | null;
   initialized: boolean;
 
   initialize: () => Promise<void>;
   refreshAll: () => Promise<void>;
+  setCommandPolicy: (enabled: boolean) => Promise<void>;
   startTask: (
     goal: string,
     options?: { model?: string; providerId?: string; skillId?: string }
@@ -36,6 +44,7 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   approvedRoots: [],
   rollbacks: [],
   auditLog: [],
+  commandPolicy: null,
   feedback: null,
   initialized: false,
 
@@ -69,13 +78,22 @@ export const useAgentStore = create<AgentState>((set, get) => ({
   refreshAll: async () => {
     const api = window.electronAPI?.agent;
     if (!api) return;
-    const [tasks, approvedRoots, rollbacks, auditLog] = await Promise.all([
+    const [tasks, approvedRoots, rollbacks, auditLog, commandPolicy] = await Promise.all([
       api.getTasks(),
       api.getApprovedRoots(),
       api.getRollbacks(),
       api.getAuditLog(),
+      api.getCommandPolicy?.() ?? Promise.resolve(null),
     ]);
-    set({ tasks, approvedRoots, rollbacks, auditLog });
+    set({ tasks, approvedRoots, rollbacks, auditLog, commandPolicy });
+  },
+
+  setCommandPolicy: async (enabled) => {
+    const api = window.electronAPI?.agent;
+    if (!api?.setCommandPolicy) return;
+    const commandPolicy = await api.setCommandPolicy(enabled);
+    set({ commandPolicy });
+    await get().refreshAll();
   },
 
   startTask: async (goal, options) => {

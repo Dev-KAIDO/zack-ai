@@ -13,6 +13,10 @@
 import { GoogleGenAI, type Content, type Model, type Part } from '@google/genai';
 import log from 'electron-log';
 import type { AIModelInfo, ChatMessage, TokenUsage } from '../../../shared/types';
+import {
+  formatFriendlyModelName,
+  resolveGeminiCapabilities,
+} from '../capability-catalog';
 import type { SecureStorage } from '../secure-storage';
 import type {
   AIProvider,
@@ -84,7 +88,7 @@ const FALLBACK_GEMINI_MODELS: AIModelInfo[] = [
       vision: true,
       functionCalling: true,
       streaming: true,
-      codeExecution: true,
+      codeExecution: false,
       reasoningTier: 'standard',
       latencyTier: 'fast',
       costTier: 'economy',
@@ -138,8 +142,9 @@ export function parseGeminiListedModels(rawModels: Model[]): AIModelInfo[] {
 
   for (const m of rawModels) {
     const id = (m.name ?? '').replace(/^models\//, '').trim();
-    if (!id || !id.toLowerCase().includes('gemini')) continue;
-    if (EXCLUDED_MODEL_SUBSTRINGS.some((s) => id.toLowerCase().includes(s))) continue;
+    const lower = id.toLowerCase();
+    if (!id || (!lower.includes('gemini') && !lower.includes('gemma'))) continue;
+    if (EXCLUDED_MODEL_SUBSTRINGS.some((s) => lower.includes(s))) continue;
 
     if (
       Array.isArray(m.supportedActions) &&
@@ -149,10 +154,9 @@ export function parseGeminiListedModels(rawModels: Model[]): AIModelInfo[] {
       continue;
     }
 
-    const lower = id.toLowerCase();
-    const isProOrHigh = /(pro|carbon|neon|argon|hydrogen|thinking)/i.test(lower);
     const isFlash = /flash/i.test(lower);
     const isLegacy = RETIRED_NEW_KEY_MODELS.test(lower);
+    const capabilities = resolveGeminiCapabilities(id, m.supportedActions);
 
     let priority = 30;
     if (lower === 'gemini-3.8-flash') priority = 100;
@@ -160,29 +164,19 @@ export function parseGeminiListedModels(rawModels: Model[]): AIModelInfo[] {
     else if (lower.includes('3.8-flash')) priority = 90;
     else if (lower.includes('3.5-flash')) priority = 85;
     else if (isFlash && !isLegacy) priority = 80;
-    else if (!isLegacy && isProOrHigh) priority = 60;
+    else if (!isLegacy && capabilities.reasoningTier === 'high') priority = 60;
+    else if (lower.startsWith('gemma')) priority = 8;
     else if (isLegacy) priority = 5;
 
     mapped.push({
       priority,
       info: {
         id,
-        name: m.displayName?.trim() || id,
+        name: formatFriendlyModelName(id, m.displayName),
         provider: 'gemini',
         contextWindow: m.inputTokenLimit ?? 1_048_576,
         maxOutputTokens: m.outputTokenLimit ?? 65_536,
-        capabilities: {
-          chat: true,
-          vision: true,
-          functionCalling: true,
-          streaming: true,
-          codeExecution: true,
-          reasoningTier: isProOrHigh ? 'high' : 'standard',
-          latencyTier: isFlash ? 'fast' : 'medium',
-          costTier: isProOrHigh ? 'premium' : 'economy',
-          estimatedCostPer1MTokensUsd: isProOrHigh ? 6.0 : 0.45,
-          isLocal: false,
-        },
+        capabilities,
       },
     });
   }

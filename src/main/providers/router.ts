@@ -101,6 +101,37 @@ export function inferTaskTypeFromInput(params: {
   return 'chat';
 }
 
+function buildPlainRouteReason(params: {
+  taskType: RoutingTaskType;
+  requireVision?: boolean;
+  requireTools?: boolean;
+  isLocal: boolean;
+  sensitivity: DataSensitivity;
+}): string {
+  if (params.isLocal && params.sensitivity === 'sensitive') {
+    return 'Privacy policy routed this sensitive request to a local model';
+  }
+  if (params.requireVision || params.taskType === 'vision') {
+    return 'Selected because this task needs image understanding';
+  }
+  if (params.requireTools || params.taskType === 'tool_planning') {
+    return 'Selected because agent planning requires structured tool use';
+  }
+  if (params.taskType === 'coding') {
+    return 'Selected for code generation and technical reasoning';
+  }
+  if (params.taskType === 'document_analysis') {
+    return 'Selected for extended document context and analysis';
+  }
+  if (params.taskType === 'reasoning') {
+    return 'Selected for deep analytical reasoning';
+  }
+  if (params.isLocal) {
+    return 'Running offline on your local model';
+  }
+  return 'Fast, capable model selected for everyday conversation';
+}
+
 interface CandidateEntry {
   provider: AIProvider;
   model: AIModelInfo;
@@ -344,6 +375,7 @@ export class ModelRouter {
       if (!isLocal && cloudBudgetExhausted) continue;
 
       for (const model of provider.getModels()) {
+        if (!model.capabilities.chat) continue;
         if (req.requireVision && !model.capabilities.vision) continue;
         if (req.requireTools && !model.capabilities.functionCalling) continue;
         if (req.requireStreaming && !model.capabilities.streaming) continue;
@@ -353,7 +385,13 @@ export class ModelRouter {
           model,
           isLocal,
           score: this.scoreModelForTask(provider, model, taskType, policy),
-          reason: `توافق القدرات لنوع المهمة (${taskType})`,
+          reason: buildPlainRouteReason({
+            taskType,
+            requireVision: req.requireVision,
+            requireTools: req.requireTools,
+            isLocal,
+            sensitivity,
+          }),
         });
       }
     }
@@ -400,13 +438,41 @@ export class ModelRouter {
       );
 
       if (explicitMatch) {
-        explicitMatch.reason = `تحديد يدوي مباشر (${explicitMatch.provider.id} / ${explicitMatch.model.id})`;
+        explicitMatch.reason = `Manually selected (${explicitMatch.model.name})`;
         const others = eligible
           .filter((c) => c !== explicitMatch)
           .sort((a, b) => b.score - a.score);
         ordered = [explicitMatch, ...others];
       } else {
+        if (!policy.allowFallback) {
+          const reason = req.requireVision
+            ? 'Your manually selected model does not support image understanding, and fallback is disabled.'
+            : 'Your manually selected model is unavailable or lacks a required capability.';
+          return {
+            candidates: [],
+            decision: {
+              providerId: '',
+              modelId: '',
+              isLocal: false,
+              mode,
+              taskType,
+              sensitivity,
+              reason,
+              usedFallback: false,
+              estimatedCostUsd: 0,
+              blockedReason: reason,
+            },
+          };
+        }
         ordered = eligible.sort((a, b) => b.score - a.score);
+        if (ordered[0]) {
+          ordered[0] = {
+            ...ordered[0],
+            reason: req.requireVision
+              ? 'Switched to a vision-capable model because the selected model does not support images'
+              : `Auto-selected compatible alternative (${ordered[0].model.name})`,
+          };
+        }
       }
     } else {
       // Auto mode: honor explicit per-task preference first if configured and eligible
@@ -419,7 +485,7 @@ export class ModelRouter {
 
       const sorted = [...eligible].sort((a, b) => b.score - a.score);
       if (prefMatch) {
-        prefMatch.reason = `تفضيل المستخدم المخصص لمهام "${taskType}"`;
+        prefMatch.reason = `Your preferred model for ${taskType.replace('_', ' ')}`;
         ordered = [prefMatch, ...sorted.filter((c) => c !== prefMatch)];
       } else {
         ordered = sorted;
@@ -451,6 +517,7 @@ export class ModelRouter {
       decision: {
         providerId: primary.provider.id,
         modelId: primary.model.id,
+        modelName: primary.model.name,
         isLocal: primary.isLocal,
         mode,
         taskType,
@@ -505,12 +572,13 @@ export class ModelRouter {
           ...decision,
           providerId: candidate.provider.id,
           modelId: response.model || candidate.model.id,
+          modelName: candidate.model.name,
           isLocal: candidate.isLocal,
           usedFallback: i > 0,
           fallbackFrom: i > 0 ? first.provider.id : undefined,
           reason:
             i > 0
-              ? `تم التحويل التلقائي للبديل (${candidate.provider.id}) بعد تعذر ${first.provider.id}`
+              ? `Switched automatically to ${candidate.provider.name} (${candidate.model.name}) after ${first.provider.name} failed`
               : candidate.reason,
           estimatedCostUsd,
         };

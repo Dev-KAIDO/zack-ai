@@ -6,7 +6,9 @@
  */
 
 import React, { useEffect } from 'react';
+import { Volume2, Square, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { CHARACTER_CATALOG, type CharacterId } from '../../../shared/characters/catalog';
 import { useVoiceStore } from '../../stores/voice-store';
 
 export default function VoiceSettings() {
@@ -19,6 +21,7 @@ export default function VoiceSettings() {
     inputDevices,
     outputDevices,
     isSpeaking,
+    missingLocaleNotice,
     error,
     refreshProvidersAndDevices,
     updateSettings,
@@ -30,6 +33,30 @@ export default function VoiceSettings() {
   useEffect(() => {
     void refreshProvidersAndDevices();
   }, [refreshProvidersAndDevices]);
+
+  const isEn = i18n.language === 'en';
+  const arVoices = voices.filter((v) => v.locale.toLowerCase().startsWith('ar'));
+  const enVoices = voices.filter((v) => v.locale.toLowerCase().startsWith('en'));
+  const showMissingArNotice =
+    missingLocaleNotice === 'ar' || (voices.length > 0 && arVoices.length === 0);
+
+  const handleCharacterVoiceChange = (
+    charId: CharacterId,
+    field: 'voiceIdAr' | 'voiceIdEn',
+    value: string
+  ) => {
+    const currentMap = settings.characterVoices ?? {};
+    const prevEntry = currentMap[charId] ?? {};
+    void updateSettings({
+      characterVoices: {
+        ...currentMap,
+        [charId]: {
+          ...prevEntry,
+          [field]: value,
+        },
+      },
+    });
+  };
 
   const handleTestVoice = () => {
     if (isSpeaking) {
@@ -220,8 +247,95 @@ export default function VoiceSettings() {
 
         <div className="api-key-actions">
           <button type="button" className="btn-primary" onClick={handleTestVoice}>
-            {isSpeaking ? t('voice.stopSpeakingBtn') : t('voice.testVoiceBtn')}
+            {isSpeaking ? (
+              <>
+                <Square size={14} aria-hidden="true" /> {t('voice.stopSpeakingBtn')}
+              </>
+            ) : (
+              <>
+                <Volume2 size={14} aria-hidden="true" /> {t('voice.testVoiceBtn')}
+              </>
+            )}
           </button>
+        </div>
+      </div>
+
+      {showMissingArNotice && (
+        <div className="settings-feedback" role="note">
+          <Info size={14} aria-hidden="true" /> {t('voice.missingArabicSapiNotice')}
+        </div>
+      )}
+
+      {/* Per-Character AR/EN Voice Overrides */}
+      <div className="settings-info-card">
+        <h3>{t('voice.characterVoicesTitle')}</h3>
+        <p className="api-key-desc">{t('voice.characterVoicesDesc')}</p>
+
+        <div className="char-voice-list">
+          {CHARACTER_CATALOG.map((char) => {
+            const override = settings.characterVoices?.[char.id] ?? {};
+            const charLabel = isEn ? char.localizedName.en : char.localizedName.ar;
+            return (
+              <div key={char.id} className="char-voice-row">
+                <div className="char-voice-head">
+                  <strong>{charLabel}</strong>
+                  <button
+                    type="button"
+                    className="btn-secondary btn-xs"
+                    onClick={() => {
+                      if (isSpeaking) {
+                        stopSpeaking();
+                      } else {
+                        const sample = isEn ? char.greetingEn : char.greetingAr;
+                        void speakText(sample, isEn ? 'en' : 'ar', char.id);
+                      }
+                    }}
+                  >
+                    <Volume2 size={12} aria-hidden="true" />{' '}
+                    {isSpeaking ? t('voice.stopSpeakingBtn') : t('voice.previewCharVoiceBtn')}
+                  </button>
+                </div>
+
+                <div className="char-voice-selects">
+                  <label className="voice-field">
+                    <span className="voice-label">{t('voice.arabicVoiceLabel')}</span>
+                    <select
+                      className="chat-model-select"
+                      value={override.voiceIdAr ?? ''}
+                      onChange={(e) =>
+                        handleCharacterVoiceChange(char.id, 'voiceIdAr', e.target.value)
+                      }
+                    >
+                      <option value="">{t('voice.autoVoiceOption')}</option>
+                      {(arVoices.length > 0 ? arVoices : voices).map((v) => (
+                        <option key={`${char.id}-ar-${v.id}`} value={v.id}>
+                          {v.name} ({v.locale})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="voice-field">
+                    <span className="voice-label">{t('voice.englishVoiceLabel')}</span>
+                    <select
+                      className="chat-model-select"
+                      value={override.voiceIdEn ?? ''}
+                      onChange={(e) =>
+                        handleCharacterVoiceChange(char.id, 'voiceIdEn', e.target.value)
+                      }
+                    >
+                      <option value="">{t('voice.autoVoiceOption')}</option>
+                      {(enVoices.length > 0 ? enVoices : voices).map((v) => (
+                        <option key={`${char.id}-en-${v.id}`} value={v.id}>
+                          {v.name} ({v.locale})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

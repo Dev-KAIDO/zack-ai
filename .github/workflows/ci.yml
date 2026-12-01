@@ -28,8 +28,8 @@ jobs:
       - name: TypeScript check
         run: npm run typecheck
 
-      - name: Run unit, security & integration tests
-        run: npm run test
-
       - name: Build production bundles
         run: npm run build
+
+      - name: Run unit, security, integration & E2E tests
+        run: npm test

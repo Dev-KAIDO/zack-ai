@@ -20,7 +20,31 @@ import type {
 import type { OllamaAdapter } from '../providers/adapters/ollama-adapter';
 import type { ProviderRegistry } from '../providers/registry';
 import type { ModelRouter } from '../providers/router';
+import type { ProviderMediaAttachment } from '../providers/types';
 import { validateSender } from './validator';
+
+const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
+const MAX_CHAT_IMAGES = 4;
+const MAX_CHAT_IMAGE_BASE64_LEN = 14_000_000;
+
+function sanitizeImages(raw: unknown): ProviderMediaAttachment[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const clean: ProviderMediaAttachment[] = [];
+  for (const item of raw.slice(0, MAX_CHAT_IMAGES)) {
+    if (typeof item !== 'object' || item === null) continue;
+    const mime = typeof (item as { mimeType?: unknown }).mimeType === 'string'
+      ? (item as { mimeType: string }).mimeType.toLowerCase().replace('image/jpg', 'image/jpeg')
+      : '';
+    const dataBase64 = typeof (item as { dataBase64?: unknown }).dataBase64 === 'string'
+      ? (item as { dataBase64: string }).dataBase64.trim()
+      : '';
+    if (!ALLOWED_IMAGE_MIMES.has(mime) || !dataBase64 || dataBase64.length > MAX_CHAT_IMAGE_BASE64_LEN) {
+      continue;
+    }
+    clean.push({ mimeType: mime, dataBase64 });
+  }
+  return clean.length > 0 ? clean : undefined;
+}
 
 interface ChatRequestPayload {
   requestId: string;
@@ -87,10 +111,14 @@ export function setupAIHandlers(
         }
       };
 
+      const safeImages = sanitizeImages(options?.images);
+      const requireVision = Boolean(options?.requireVision || (safeImages && safeImages.length > 0));
+
       if (router) {
         const { response, decision } = await router.executeChatStream(
           {
             messages: data.messages,
+            images: safeImages,
             model: explicitAuto ? undefined : options?.model,
             systemPrompt: options?.systemPrompt,
             temperature: options?.temperature,
@@ -98,10 +126,10 @@ export function setupAIHandlers(
           },
           onChunk,
           {
-            taskType: options?.taskType,
+            taskType: options?.taskType ?? (requireVision ? 'vision' : undefined),
             sensitivity: options?.sensitivity,
             requireTools: options?.requireTools,
-            requireVision: options?.requireVision,
+            requireVision,
             preferredProviderId: explicitAuto ? undefined : options?.providerId,
             preferredModelId: explicitAuto ? undefined : options?.model,
             modeOverride: explicitAuto ? 'auto' : options?.routingMode,
@@ -136,6 +164,7 @@ export function setupAIHandlers(
       const response = await provider.chatStream(
         {
           messages: data.messages,
+          images: safeImages,
           model: options?.model,
           systemPrompt: options?.systemPrompt,
           temperature: options?.temperature,

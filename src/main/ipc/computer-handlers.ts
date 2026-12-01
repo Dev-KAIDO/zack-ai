@@ -42,6 +42,7 @@ export function setupComputerUseIPC(service: ComputerInteractionService): void {
       mode?: unknown;
       durationMinutes?: unknown;
       includeAccessibility?: unknown;
+      intervalSeconds?: unknown;
     };
     if (typeof p.sourceId !== 'string' || typeof p.sourceName !== 'string') {
       throw new Error('بيانات جلسة المشاركة غير صالحة.');
@@ -51,6 +52,10 @@ export function setupComputerUseIPC(service: ComputerInteractionService): void {
       typeof p.durationMinutes === 'number' && Number.isFinite(p.durationMinutes)
         ? p.durationMinutes
         : 10;
+    const intervalSeconds =
+      typeof p.intervalSeconds === 'number' && Number.isFinite(p.intervalSeconds)
+        ? p.intervalSeconds
+        : 0;
 
     return service.startSession({
       sourceId: p.sourceId,
@@ -58,6 +63,7 @@ export function setupComputerUseIPC(service: ComputerInteractionService): void {
       mode,
       durationMinutes,
       includeAccessibility: Boolean(p.includeAccessibility),
+      intervalSeconds,
     });
   });
 

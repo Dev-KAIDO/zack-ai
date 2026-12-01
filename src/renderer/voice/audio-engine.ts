@@ -5,6 +5,7 @@
  * @module renderer/voice/audio-engine
  */
 
+import { resolveSpeechTelemetrySample } from '../../shared/celestial/speech-telemetry';
 import type { LipSyncFrame } from '../../shared/types';
 
 export interface AudioDeviceItem {
@@ -248,15 +249,25 @@ export class VoiceAudioEngine {
       while (frameIdx + 1 < params.frames.length && params.frames[frameIdx + 1].timeMs <= ms) {
         frameIdx++;
       }
-      const amp = params.frames[frameIdx]?.amplitude ?? 0.35;
-      onAmplitude(amp);
+      const frame = params.frames[frameIdx];
+      const telemetry = frame
+        ? resolveSpeechTelemetrySample(frame, 'rms-envelope-approx')
+        : resolveSpeechTelemetrySample({ amplitude: 0.32 }, 'rms-envelope-approx');
+      onAmplitude(telemetry.amplitude);
       this.playRafId = requestAnimationFrame(syncLoop);
     };
     this.playRafId = requestAnimationFrame(syncLoop);
   }
 
   speakWithBrowserFallback(
-    params: { text: string; language: 'ar' | 'en'; speed: number; volume: number },
+    params: {
+      text: string;
+      language: 'ar' | 'en';
+      speed: number;
+      volume: number;
+      pitch?: number;
+      voiceId?: string;
+    },
     onAmplitude: (amp: number) => void,
     onDone: () => void
   ): void {
@@ -270,12 +281,18 @@ export class VoiceAudioEngine {
     const utterance = new SpeechSynthesisUtterance(params.text);
     utterance.lang = params.language === 'ar' ? 'ar-SA' : 'en-US';
     utterance.rate = params.speed;
+    utterance.pitch = params.pitch ?? 1.0;
     utterance.volume = params.volume;
 
     const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((v) =>
-      v.lang.toLowerCase().startsWith(params.language === 'ar' ? 'ar' : 'en')
-    );
+    const explicit = params.voiceId
+      ? voices.find((v) => v.name === params.voiceId || v.voiceURI === params.voiceId)
+      : undefined;
+    const match =
+      explicit ??
+      voices.find((v) =>
+        v.lang.toLowerCase().startsWith(params.language === 'ar' ? 'ar' : 'en')
+      );
     if (match) {
       utterance.voice = match;
     }

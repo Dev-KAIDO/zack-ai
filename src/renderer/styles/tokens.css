@@ -1,0 +1,74 @@
+/**
+ * Zack AI — Deep-Space Obsidian & Celestial Brass Design Tokens (Phase 1)
+ *
+ * Replaces generic electric-blue wash while maintaining legacy CSS variable
+ * aliases cleanly so existing surfaces transition smoothly across phases.
+ */
+
+:root {
+  /* Core Space Surfaces */
+  --space-void: #05060a;
+  --space-abyss: #090b12;
+  --space-panel: #0b0e17;
+  --space-elevated: rgba(16, 20, 32, 0.88);
+  --space-card: rgba(13, 16, 26, 0.82);
+  --space-hover: rgba(226, 232, 245, 0.06);
+  --space-active: rgba(216, 166, 87, 0.14);
+
+  /* Celestial Accents & Semantics */
+  --accent-stellar: #d8a657;
+  --accent-stellar-hover: #e5b76b;
+  --accent-stellar-glow: rgba(216, 166, 87, 0.22);
+  --accent-solar: #e07a38;
+  --accent-lunar: #cbd5e1;
+  --accent-earth: #4d88c4;
+  --accent-mars: #c85a3a;
+
+  --status-ok: #4caf7d;
+  --status-warn: #e2a43b;
+  --status-danger: #d9534f;
+
+  /* Typography Contrast */
+  --text-primary: #f4f1ea;
+  --text-secondary: #9aa6be;
+  --text-muted: #68758f;
+  --text-on-accent: #07090f;
+
+  /* Hairline Borders & Depth */
+  --border-subtle: rgba(226, 232, 245, 0.09);
+  --border-strong: rgba(226, 232, 245, 0.16);
+  --border-focus: rgba(216, 166, 87, 0.55);
+
+  /* Backward-compatible semantic aliases used by globals.css */
+  --bg-deep: var(--space-void);
+  --bg-panel: var(--space-panel);
+  --bg-glass: var(--space-elevated);
+  --bg-hover: var(--space-hover);
+  --bg-active: var(--space-active);
+
+  --primary: var(--accent-stellar);
+  --primary-glow: var(--accent-stellar-glow);
+  --accent: var(--accent-lunar);
+  --accent-glow: rgba(203, 213, 225, 0.2);
+  --danger: var(--status-danger);
+
+  --border: var(--border-subtle);
+  --border-glow: var(--border-focus);
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+
+  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.14), 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45);
+
+  --font-ar: 'Cairo', 'Segoe UI', sans-serif;
+  --font-en: 'Inter', 'Segoe UI', sans-serif;
+
+  --sidebar-width: 268px;
+  --sidebar-collapsed: 58px;
+  --titlebar-height: 40px;
+
+  --transition: 180ms ease;
+}

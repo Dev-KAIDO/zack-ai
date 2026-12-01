@@ -14,6 +14,7 @@ import {
   writeFileTool,
 } from './file-tools';
 import { getSystemInfoTool, launchAppTool } from './system-tools';
+import { workspaceCommandTool } from './workspace-command-tool';
 import type { AgentTool } from './types';
 
 export class ToolRegistry {
@@ -55,5 +56,6 @@ export function createDefaultToolRegistry(): ToolRegistry {
   registry.register(deleteFileTool);
   registry.register(getSystemInfoTool);
   registry.register(launchAppTool);
+  registry.register(workspaceCommandTool);
   return registry;
 }

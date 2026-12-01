@@ -6,7 +6,7 @@
 
 <br /><br />
 
-<img src="docs/assets/typing-subtitle.svg" alt="Local-First Desktop AI • AR/EN Bilingual • PixiJS 2.5D Cast • Bounded Agent" width="880" />
+<img src="docs/assets/typing-subtitle.svg" alt="Local-First Desktop AI • AR/EN Bilingual • Three.js 3D Solar Cast • Bounded Agent" width="880" />
 
 <br /><br />
 
@@ -23,8 +23,8 @@
   <img src="https://img.shields.io/badge/Electron-35.0-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron 35" />
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
-  <img src="https://img.shields.io/badge/PixiJS-8.6-E72264?style=flat-square&logo=pixijs&logoColor=white" alt="PixiJS 8.6" />
-  <img src="https://img.shields.io/badge/Vitest-69_Passing_%2821_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 69 Passing" />
+  <img src="https://img.shields.io/badge/Three.js-0.187-ffffff?style=flat-square&logo=threedotjs&logoColor=black" alt="Three.js 0.187" />
+  <img src="https://img.shields.io/badge/Vitest-99_Passing_%2825_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 99 Passing" />
   <img src="https://img.shields.io/badge/License-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -47,27 +47,26 @@
 > [!NOTE]
 > **Local-First by Design:** Zack AI runs **100% locally without requiring any account or sign-in**. Conversations, bookmarks, and study notes stay on your machine, provider API keys never leave the Electron Main Process (`safeStorage`), and optional cloud sync or screen/agent actions remain strictly opt-in.
 
-**Zack AI** is a bilingual (**Arabic / English**, full **RTL / LTR**) interactive desktop AI companion for Windows built with **Electron**, **React**, **TypeScript**, and **PixiJS**. It pairs a live 2.5D celestial desktop overlay with multi-provider AI routing, a bounded tool-executing agent, timed screen guidance, a push-to-talk voice loop, a PDF.js study workspace, local knowledge indexing, and optional encrypted cloud sync.
+**Zack AI** is a bilingual (**Arabic / English**, full **RTL / LTR**) interactive desktop AI companion for Windows built with **Electron**, **React**, **TypeScript**, and **Three.js**. It pairs a unified **true 3D** celestial companion stage and always-on-top desktop overlay with multi-provider AI routing, an iterative bounded agent, interval/UIA-verified screen guidance, a push-to-talk voice loop, whole-document PDF.js study retrieval, local BM25/IDF knowledge indexing, and optional encrypted cloud sync.
 
 ---
 
 ## 🪐 Solar System Companion Cast
 
 <div align="center">
-  <img src="docs/assets/solar-cast.jpg" alt="Zack AI Solar System Companion Cast: Zack, Sun, Moon, Earth, Mars" width="100%" />
+  <img src="docs/assets/solar-cast.jpg" alt="Zack AI Solar System Companion Cast: Sun, Moon, Earth, Mars" width="100%" />
 </div>
 
 <br />
 
-All five companions share the same underlying AI providers, security permissions, and tools while bringing distinct 2.5D PixiJS visuals, voice pacing, and celestial personalities (`src/shared/characters/catalog.ts`):
+Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migrate cleanly to **Earth**), four extensible celestial companions share your providers, permissions, memory, and tools while bringing distinct Three.js shaders/CC-BY-4.0 textures, Arabic & English personality prompts, and per-character voice profiles (`src/shared/characters/catalog.ts`):
 
 | Companion | Classification | Role & Specialty | Visual Signature |
 | :---: | :--- | :--- | :--- |
-| 🪐 **Zack** | Companion Planet | Balanced daily assistant — practical help with light wit | Electric blue body, golden orbital ring & tiny moon |
-| ☀️ **Sun** | Star | High-energy motivation, crisp summaries & study momentum | Warm amber core with animated solar rays |
-| 🌙 **Moon** | Natural Satellite | Calm deep-focus reading, quiet explanations & low distraction | Silver-slate cratered body with serene expressions |
-| 🌍 **Earth** | Planet | Patient, structured teaching partner & concept analogies | Ocean blue globe, green continents, polar cap & moon |
-| 🔴 **Mars** | Planet | Bold active-recall partner for quizzes & fast execution | Red-orange cratered body with polar ice cap |
+| 🌍 **Earth (Primary Default)** | Planet | Balanced daily companion & patient explainer | Textured oceans & land, clouds, city lights & atmospheric rim |
+| ☀️ **Sun** | Star | High-energy motivation, crisp summaries & study momentum | Convective photosphere granulation & luminous GLSL corona |
+| 🌙 **Moon** | Natural Satellite | Calm deep-focus reading, quiet explanations & low distraction | Cratered lunar relief with soft horizon luminescence |
+| 🔴 **Mars** | Planet | Bold active-recall partner for quizzes & fast execution | Iron-oxide cratered sphere with thin ochre limb atmosphere |
 
 <details>
 <summary><b>🎮 Interactive Overlay Behaviors, Modes & Hotkeys</b></summary>
@@ -118,7 +117,7 @@ All five companions share the same underlying AI providers, security permissions
       <ul>
         <li><b>Arabic & English Voice:</b> Push-to-talk / hold-to-talk microphone capture with Gemini STT and Windows SAPI / Browser Speech TTS.</li>
         <li><b>Barge-In & Device Control:</b> Interrupt playback mid-sentence, toggle auto-speak, tune speed/volume, and pick input/output audio devices.</li>
-        <li><b>Live Mouth Sync:</b> Streams real-time <code>LipSyncFrame</code> amplitude values straight to the PixiJS character rig.</li>
+        <li><b>Luminescence Speech Telemetry:</b> Streams viseme cues or labeled RMS acoustic / speech-boundary envelopes (<code>speech-telemetry.ts</code>) onto 3D atmosphere &amp; corona glow across both windows.</li>
       </ul>
     </td>
   </tr>
@@ -193,8 +192,8 @@ flowchart TB
   end
 
   subgraph RENDERER["Sandboxed Renderers (contextIsolation: true, sandbox: true)"]
-    UI["⚛️ React 19 + Zustand + Dexie + PDF.js (8 Views)"]
-    PET["🪐 PixiJS 8.6 2.5D Overlay (Zack · Sun · Moon · Earth · Mars)"]
+    UI["⚛️ React 19 + Zustand + Dexie v4 + PDF.js + 3D Showroom"]
+    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars)"]
   end
 
   UI <--> P1
@@ -232,38 +231,38 @@ stateDiagram-v2
 ```text
 zack-ai/
 ├── .github/workflows/ci.yml        # Automated Windows CI (lint, typecheck, test, build)
-├── build/                          # Windows app & installer icons (icon.ico, icon.png)
+├── build/                          # Windows icons & NSIS MUI2 artwork (icon.ico, BMPs, installer.nsh)
 ├── docs/
-│   ├── assets/                     # Hero banner, Solar Cast art & animated SVGs
-│   ├── decisions/                  # ADRs 001–003 (Architecture, Providers, Persistence)
+│   ├── assets/                     # Hero banner, artwork & CC BY 4.0 ASSET_SOURCES.md register
+│   ├── decisions/                  # ADRs 001–004 (Architecture, Providers, Persistence, NSIS)
 │   └── security/                   # Security, Privacy & Recovery Guide
 ├── src/
 │   ├── main/
-│   │   ├── agent/                  # Orchestrator & persistent task recovery store
-│   │   ├── computer-use/           # Timed screen capture, UIA redaction & safe actions
+│   │   ├── agent/                  # Iterative observe/verify/replan orchestrator & TaskStore
+│   │   ├── computer-use/           # Interval/manual capture, UIA redaction & semantic verifier
 │   │   ├── diagnostics/            # Runtime profiler & redacted crash reporter
 │   │   ├── ipc/                    # Sender-validated IPC handlers across 12 modules
-│   │   ├── knowledge/              # Incremental line-cited local folder indexer
-│   │   ├── memory/                 # Selective personal memory with secret filtering
+│   │   ├── knowledge/              # Overlapping BM25/IDF local folder indexer
+│   │   ├── memory/                 # Selective personal memory & opt-in candidate curation
 │   │   ├── providers/              # Gemini, OpenAI, Anthropic, Ollama + ModelRouter + safeStorage
 │   │   ├── security/               # PathSecurityError realpath guard & PermissionPolicyService
-│   │   ├── skills/                 # SHA-256 skill registry + 8 built-in definitions
-│   │   ├── storage/                # Electron-store companion & voice preferences
+│   │   ├── skills/                 # Fail-closed SHA-256 skill registry + 8 built-in definitions
+│   │   ├── storage/                # Electron-store companion, quality & voice preferences
 │   │   ├── sync/                   # Offline queue, tombstones & 3-way conflict resolver
-│   │   ├── tools/                  # 9 allowlisted safe tools & RollbackJournal
+│   │   ├── tools/                  # 10 allowlisted tools (incl. opt-in workspace command) & RollbackJournal
 │   │   ├── tray/                   # Windows System Tray integration
 │   │   ├── updater/                # Opt-in GitHub Releases AppUpdaterService
-│   │   ├── voice/                  # Gemini STT, Windows SAPI TTS & Browser fallback
+│   │   ├── voice/                  # Gemini STT, character SAPI TTS & Web Speech fallback
 │   │   └── windows/                # Sandboxed Main & Pet BrowserWindow factories
-│   ├── pet/                        # PixiJS 8.6 2.5D celestial rig & pointer interaction
+│   ├── pet/                        # Unified Three.js 3D desktop overlay & pointer interaction
 │   ├── preload/                    # Typed contextBridge wrappers (main-preload, pet-preload)
-│   ├── renderer/                   # React 19 UI, Zustand stores, Dexie DB, AR/EN i18n, 8 Views
-│   └── shared/                     # Shared TypeScript contracts, IPC constants & Solar Cast catalog
+│   ├── renderer/                   # React 19 workspace, Orbital Showroom, Dexie v4, AR/EN i18n
+│   └── shared/                     # Shared contracts, Three.js celestial kernel & Solar Cast catalog
 ├── supabase/migrations/            # PostgreSQL sync tables + strict RLS policies
-└── tests/                          # 21 test suites (unit, security, integration, e2e)
+└── tests/                          # 25 test suites / 99 tests (unit, security, integration, e2e)
 ```
 
-**Allowlisted Agent Tools (`9`):** `list_directory` · `read_file` · `search_files` · `create_file` · `write_file` · `move_file` · `delete_file` · `get_system_info` · `launch_app`
+**Allowlisted Agent Tools (`10`):** `list_directory` · `read_file` · `search_files` · `create_file` · `write_file` · `move_file` · `delete_file` · `get_system_info` · `launch_app` · `run_workspace_command` *(disabled by default; opt-in bounded dev/test commands)*
 
 **Built-in Skills (`8`):** `windows-admin` · `file-organization` · `python-dev` · `web-dev` · `pdf-analysis` · `research-assistant` · `data-analysis` · `study-revision`
 
@@ -280,7 +279,7 @@ zack-ai/
 | Layer | Technologies |
 | :--- | :--- |
 | **Desktop & Runtime** | ![Electron](https://img.shields.io/badge/Electron_35-47848F?style=for-the-badge&logo=electron&logoColor=white) ![Node.js](https://img.shields.io/badge/Node.js_22-339933?style=for-the-badge&logo=nodedotjs&logoColor=white) ![Windows](https://img.shields.io/badge/NSIS_Installer-0078D6?style=for-the-badge&logo=windows&logoColor=white) |
-| **UI & 2.5D Graphics** | ![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript_5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![PixiJS](https://img.shields.io/badge/PixiJS_8.6-E72264?style=for-the-badge&logo=pixijs&logoColor=white) ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) |
+| **UI & 3D Graphics** | ![React](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB) ![TypeScript](https://img.shields.io/badge/TypeScript_5.7-3178C6?style=for-the-badge&logo=typescript&logoColor=white) ![Three.js](https://img.shields.io/badge/Three.js_0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white) ![TailwindCSS](https://img.shields.io/badge/Tailwind_CSS_4-06B6D4?style=for-the-badge&logo=tailwindcss&logoColor=white) |
 | **State, Data & Docs** | ![Zustand](https://img.shields.io/badge/Zustand_5-443E38?style=for-the-badge&logo=react&logoColor=white) ![Dexie](https://img.shields.io/badge/Dexie_4_%28IndexedDB%29-0F172A?style=for-the-badge) ![PDF.js](https://img.shields.io/badge/PDF.js-EC1C24?style=for-the-badge&logo=adobeacrobatreader&logoColor=white) ![i18next](https://img.shields.io/badge/i18next_AR%2FEN-26A69A?style=for-the-badge&logo=i18next&logoColor=white) |
 | **AI & Optional Cloud** | ![Gemini](https://img.shields.io/badge/Google_Gemini-4285F4?style=for-the-badge&logo=googlegemini&logoColor=white) ![OpenAI](https://img.shields.io/badge/OpenAI_Compatible-412991?style=for-the-badge&logo=openai&logoColor=white) ![Anthropic](https://img.shields.io/badge/Anthropic_Claude-191919?style=for-the-badge&logo=anthropic&logoColor=white) ![Ollama](https://img.shields.io/badge/Ollama_Local-000000?style=for-the-badge&logo=ollama&logoColor=white) ![Supabase](https://img.shields.io/badge/Supabase_RLS-3FCF8E?style=for-the-badge&logo=supabase&logoColor=white) |
 | **Quality & Build** | ![Vite](https://img.shields.io/badge/Electron--Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white) ![Vitest](https://img.shields.io/badge/Vitest_3-6E9F18?style=for-the-badge&logo=vitest&logoColor=white) ![ESLint](https://img.shields.io/badge/ESLint_9-4B32C3?style=for-the-badge&logo=eslint&logoColor=white) |
@@ -326,16 +325,16 @@ npm run dev
 | `npm run dev` | Launch Electron + Vite hot-reload development environment |
 | `npm run lint` | Run ESLint v9 static checks across `src/` |
 | `npm run typecheck` | Run strict TypeScript checking (`tsc --noEmit`) |
-| `npm run test` | Run all **21 test suites / 69 tests** (unit, security, integration & E2E smoke) |
+| `npm run test` | Run all **25 test suites / 99 tests** (unit, security, integration & E2E smoke) |
 | `npm run build` | Compile production bundles into `dist/` and `dist-electron/` |
 | `npm run package:dir` | Build unpacked Windows desktop directory (`release/win-unpacked/`) |
 | `npm run package` | Package Windows NSIS setup installer (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ Security & Test Suite Breakdown (21 Files · 69 Tests)</b></summary>
+<summary><b>🛡️ Security & Test Suite Breakdown (25 Files · 99 Tests)</b></summary>
 
 - **Security Suites (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **Unit Suites (`13`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`
+- **Unit Suites (`17`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`
 - **Integration & E2E (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
 - **Automated CI:** Runs on every push/PR to `main` and `develop` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `windows-latest` with Node 22.
 
@@ -347,6 +346,9 @@ npm run dev
 - 🏛️ **[ADR-001: Application Architecture](docs/decisions/001-architecture.md)** — Process boundaries, preload bridges & module organization
 - 🔌 **[ADR-002: AI Provider Abstraction](docs/decisions/002-provider-abstraction.md)** — Unified `AIProvider` contract, streaming & credential isolation
 - 💾 **[ADR-003: Local Data Persistence](docs/decisions/003-local-persistence.md)** — Dexie v4 / IndexedDB schema & Zustand state lifecycle
+- 🪟 **[ADR-004: Windows NSIS Installer & RTL](docs/decisions/004-windows-installer.md)** — MUI2 branding, Arabic RTL callbacks & user-data preservation
+- 🎨 **[Celestial & Installer Asset Provenance](docs/assets/ASSET_SOURCES.md)** — CC BY 4.0 textures, modifications & SHA-256 inventory
+- 📝 **[Changelog](CHANGELOG.md)** — Phase-by-phase engineering history and verified milestones
 - 🗄️ **[Supabase RLS Migration](supabase/migrations/0001_initial_sync_schema.sql)** — Optional PostgreSQL schema & Row-Level Security policies
 
 ---

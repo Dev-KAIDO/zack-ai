@@ -5,6 +5,10 @@
  * @module main/voice/service
  */
 
+import {
+  getCharacterProfile,
+  normalizeCharacterId,
+} from '../../shared/characters/catalog';
 import type {
   STTProviderInfo,
   TTSProviderInfo,
@@ -115,8 +119,27 @@ export class VoiceService {
 
   async synthesize(req: VoiceSynthesisRequest): Promise<VoiceSynthesisResult> {
     const settings = this.getSettings();
-    const providerId = req.providerId || settings.ttsProviderId;
+    const petSettings = this.preferences.getPetSettings();
+    const charId = normalizeCharacterId(req.characterId ?? petSettings.activeCharacterId);
+    const charProfile = getCharacterProfile(charId);
+    const charOverride = settings.characterVoices?.[charId];
+
+    const providerId = req.providerId || charProfile.voice.providerPreference || settings.ttsProviderId;
     const provider = this.ttsProviders.get(providerId) ?? this.ttsProviders.get('browser-speech');
+
+    const rateMult = charOverride?.rateMultiplier ?? charProfile.voice.rateMultiplier ?? 1.0;
+    const baseSpeed = req.speed ?? settings.speed;
+    const effectiveSpeed = Math.min(Math.max(Number((baseSpeed * rateMult).toFixed(2)), 0.7), 1.5);
+    const effectivePitch =
+      req.pitch ?? charOverride?.pitch ?? charProfile.voice.pitch ?? 1.0;
+
+    const targetLang = req.language ?? charProfile.voice.preferredLocale ?? 'ar';
+    const localeOverrideVoice =
+      targetLang === 'en'
+        ? charOverride?.voiceIdEn ?? charProfile.voice.voiceIdEn
+        : charOverride?.voiceIdAr ?? charProfile.voice.voiceIdAr;
+
+    const resolvedVoiceId = req.voiceId ?? (localeOverrideVoice || settings.voiceId || undefined);
 
     if (!provider) {
       return {
@@ -124,13 +147,27 @@ export class VoiceService {
         mimeType: 'audio/speech-synthesis',
         useBrowserSpeechFallback: true,
         frames: [],
+        syncStrategy: 'speech-boundary-approx',
+        resolvedVoiceId,
+        effectiveSpeed,
+        effectivePitch,
       };
     }
 
-    return provider.synthesize({
+    const result = await provider.synthesize({
       ...req,
-      voiceId: req.voiceId ?? (settings.voiceId || undefined),
-      speed: req.speed ?? settings.speed,
+      characterId: charId,
+      language: targetLang,
+      voiceId: resolvedVoiceId,
+      speed: effectiveSpeed,
+      pitch: effectivePitch,
     });
+
+    return {
+      ...result,
+      resolvedVoiceId: result.resolvedVoiceId ?? resolvedVoiceId,
+      effectiveSpeed: result.effectiveSpeed ?? effectiveSpeed,
+      effectivePitch: result.effectivePitch ?? effectivePitch,
+    };
   }
 }

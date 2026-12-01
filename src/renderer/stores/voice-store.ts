@@ -6,7 +6,9 @@
  */
 
 import { create } from 'zustand';
+import type { CharacterId } from '../../shared/characters/catalog';
 import type {
+  SpeechSyncStrategy,
   STTProviderInfo,
   TTSProviderInfo,
   VoiceProfileInfo,
@@ -41,6 +43,9 @@ interface VoiceState {
   isRecording: boolean;
   isTranscribing: boolean;
   isSpeaking: boolean;
+  speakingAmplitude: number;
+  lastSyncStrategy: SpeechSyncStrategy | null;
+  missingLocaleNotice: 'ar' | 'en' | null;
   micLevel: number;
   recordingStartedAt: number | null;
   error: string | null;
@@ -51,7 +56,7 @@ interface VoiceState {
   updateSettings: (patch: Partial<VoiceSettings>) => Promise<void>;
   startRecording: () => Promise<void>;
   stopRecordingAndTranscribe: (languageHint?: 'ar' | 'en' | 'auto') => Promise<string | null>;
-  speakText: (text: string, language?: 'ar' | 'en') => Promise<void>;
+  speakText: (text: string, language?: 'ar' | 'en', characterId?: CharacterId) => Promise<void>;
   stopSpeaking: () => void;
   clearError: () => void;
 }
@@ -81,6 +86,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   isRecording: false,
   isTranscribing: false,
   isSpeaking: false,
+  speakingAmplitude: 0,
+  lastSyncStrategy: null,
+  missingLocaleNotice: null,
   micLevel: 0,
   recordingStartedAt: null,
   error: null,
@@ -204,7 +212,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     }
   },
 
-  speakText: async (text, language) => {
+  speakText: async (text, language, characterId) => {
     const clean = text.trim();
     if (!clean) return;
 
@@ -215,20 +223,30 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     const detectedLang = language ?? detectTextLanguage(clean);
     get().stopSpeaking();
 
-    set({ isSpeaking: true, error: null });
+    set({ isSpeaking: true, speakingAmplitude: 0, error: null });
     window.electronAPI?.chat.updateState('talking');
+
+    const publishAmplitude = (amp: number) => {
+      set({ speakingAmplitude: amp });
+      emitLipSync(amp);
+    };
 
     try {
       const res = await api.synthesize({
         text: clean,
         language: detectedLang,
-        voiceId: settings.voiceId || undefined,
+        characterId,
         speed: settings.speed,
         providerId: settings.ttsProviderId,
       });
 
+      set({
+        lastSyncStrategy: res.syncStrategy ?? null,
+        missingLocaleNotice: res.voiceLocaleMissing ?? null,
+      });
+
       const onDone = () => {
-        set({ isSpeaking: false });
+        set({ isSpeaking: false, speakingAmplitude: 0 });
         emitLipSync(0);
         window.electronAPI?.chat.updateState('idle');
       };
@@ -242,7 +260,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
             outputDeviceId: settings.outputDeviceId,
             frames: res.frames,
           },
-          emitLipSync,
+          publishAmplitude,
           onDone
         );
       } else {
@@ -250,16 +268,19 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           {
             text: clean,
             language: detectedLang,
-            speed: settings.speed,
+            speed: res.effectiveSpeed ?? settings.speed,
+            pitch: res.effectivePitch ?? 1.0,
+            voiceId: res.resolvedVoiceId,
             volume: settings.volume,
           },
-          emitLipSync,
+          publishAmplitude,
           onDone
         );
       }
     } catch (err) {
       set({
         isSpeaking: false,
+        speakingAmplitude: 0,
         error: err instanceof Error ? err.message : 'تعذر تشغيل الصوت.',
       });
       emitLipSync(0);
@@ -269,8 +290,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
 
   stopSpeaking: () => {
     audioEngine.stopSpeaking(emitLipSync);
-    if (get().isSpeaking) {
-      set({ isSpeaking: false });
+    if (get().isSpeaking || get().speakingAmplitude > 0) {
+      set({ isSpeaking: false, speakingAmplitude: 0 });
       window.electronAPI?.chat.updateState('idle');
     }
   },

@@ -30,8 +30,10 @@ export default function TasksView() {
     approvedRoots,
     rollbacks,
     auditLog,
+    commandPolicy,
     feedback,
     refreshAll,
+    setCommandPolicy,
     startTask,
     cancelTask,
     respondApproval,
@@ -186,6 +188,11 @@ export default function TasksView() {
                         <span className={`task-status-badge task-status-${task.status}`}>
                           {t(`tasks.statuses.${task.status}`)}
                         </span>
+                        {(task.replansUsed ?? 0) > 0 && (
+                          <span className="cap-badge">
+                            {t('tasks.replanBadge', { count: task.replansUsed })}
+                          </span>
+                        )}
                         <h4>{task.goal}</h4>
                       </div>
                       <span className="sidebar-conv-time">
@@ -284,32 +291,53 @@ export default function TasksView() {
         )}
 
         {activeTab === 'roots' && (
-          <div className="settings-info-card">
-            <div className="api-key-actions">
-              <button
-                type="button"
-                className="btn-primary"
-                onClick={() => void pickAndAddApprovedRoot()}
-              >
-                {t('tasks.addRootBtn')}
-              </button>
+          <div className="settings-stack">
+            <div className="settings-info-card">
+              <div className="api-key-actions">
+                <button
+                  type="button"
+                  className="btn-primary"
+                  onClick={() => void pickAndAddApprovedRoot()}
+                >
+                  {t('tasks.addRootBtn')}
+                </button>
+              </div>
+              {approvedRoots.length === 0 ? (
+                <p className="api-key-desc">{t('tasks.noRoots')}</p>
+              ) : (
+                <div className="roots-list">
+                  {approvedRoots.map((root) => (
+                    <div key={root.id} className="root-row">
+                      <code dir="ltr">{root.path}</code>
+                      <button
+                        type="button"
+                        className="btn-danger"
+                        onClick={() => void removeApprovedRoot(root.id)}
+                      >
+                        {t('tasks.removeRootBtn')}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            {approvedRoots.length === 0 ? (
-              <p className="api-key-desc">{t('tasks.noRoots')}</p>
-            ) : (
-              <div className="roots-list">
-                {approvedRoots.map((root) => (
-                  <div key={root.id} className="root-row">
-                    <code dir="ltr">{root.path}</code>
-                    <button
-                      type="button"
-                      className="btn-danger"
-                      onClick={() => void removeApprovedRoot(root.id)}
-                    >
-                      {t('tasks.removeRootBtn')}
-                    </button>
-                  </div>
-                ))}
+
+            {commandPolicy && (
+              <div className="settings-info-card">
+                <h4>{t('tasks.commandPolicyTitle')}</h4>
+                <label className="toggle-row">
+                  <span>{t('tasks.commandPolicyToggle')}</span>
+                  <input
+                    type="checkbox"
+                    checked={commandPolicy.enabled}
+                    onChange={(e) => void setCommandPolicy(e.target.checked)}
+                  />
+                </label>
+                <p className="api-key-desc">
+                  {t('tasks.commandPolicyScopeNote', {
+                    tools: commandPolicy.allowedExecutables.join(', '),
+                  })}
+                </p>
               </div>
             )}
           </div>

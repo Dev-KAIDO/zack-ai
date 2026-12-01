@@ -327,4 +327,59 @@ describe('ModelRouter capability routing, fallback, privacy, and budgets', () =>
     expect(afterBudget.providerId).toBe('ollama');
     expect(afterBudget.isLocal).toBe(true);
   });
+
+  it('blocks manual non-vision models when images are required and provides plain-language explanations', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(
+      makeProvider({
+        id: 'openai',
+        models: [
+          {
+            id: 'o3-mini',
+            name: 'o3 Mini (Reasoning)',
+            provider: 'openai',
+            contextWindow: 200_000,
+            maxOutputTokens: 32_768,
+            capabilities: {
+              chat: true,
+              vision: false,
+              functionCalling: true,
+              streaming: true,
+              codeExecution: false,
+            },
+          },
+          {
+            id: 'gpt-4o',
+            name: 'GPT-4o',
+            provider: 'openai',
+            contextWindow: 128_000,
+            maxOutputTokens: 16_384,
+            capabilities: {
+              chat: true,
+              vision: true,
+              functionCalling: true,
+              streaming: true,
+              codeExecution: false,
+            },
+          },
+        ],
+      })
+    );
+
+    const router = new ModelRouter({ registry, backend: createMemBackend() });
+    router.updatePolicy({ mode: 'manual', manualProviderId: 'openai', manualModelId: 'o3-mini', allowFallback: false });
+
+    const blockedVision = await router.previewRoute({ requireVision: true });
+    expect(blockedVision.blockedReason).toContain('image understanding');
+
+    router.updatePolicy({ allowFallback: true });
+    const switchedVision = await router.previewRoute({ requireVision: true });
+    expect(switchedVision.modelId).toBe('gpt-4o');
+    expect(switchedVision.modelName).toBe('GPT-4o');
+    expect(switchedVision.reason).toContain('does not support images');
+
+    router.updatePolicy({ mode: 'auto' });
+    const autoVision = await router.previewRoute({ taskType: 'vision', requireVision: true });
+    expect(autoVision.reason).toContain('image understanding');
+  });
 });

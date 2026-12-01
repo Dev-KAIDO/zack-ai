@@ -10,6 +10,10 @@
 
 import log from 'electron-log';
 import type { AIModelInfo, TokenUsage } from '../../../shared/types';
+import {
+  CURATED_OPENAI_CATALOG,
+  filterCatalogByDiscoveredIds,
+} from '../capability-catalog';
 import type { SecureStorage } from '../secure-storage';
 import type { AIProvider, ProviderChatRequest, ProviderChatResponse } from '../types';
 import {
@@ -21,67 +25,10 @@ import {
 
 const SECRET_KEY_NAME = 'provider.openai.apiKey';
 const DEFAULT_BASE_URL = 'https://api.openai.com/v1';
+const MODEL_CACHE_TTL_MS = 5 * 60_000;
+const DEFAULT_OPENAI_IDS = ['gpt-4o-mini', 'gpt-4o', 'o3-mini'];
 
-export const OPENAI_MODELS: AIModelInfo[] = [
-  {
-    id: 'gpt-4o-mini',
-    name: 'GPT-4o Mini',
-    provider: 'openai',
-    contextWindow: 128_000,
-    maxOutputTokens: 16_384,
-    capabilities: {
-      chat: true,
-      vision: true,
-      functionCalling: true,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: 'standard',
-      latencyTier: 'fast',
-      costTier: 'economy',
-      estimatedCostPer1MTokensUsd: 0.35,
-      isLocal: false,
-    },
-    isDefault: true,
-  },
-  {
-    id: 'gpt-4o',
-    name: 'GPT-4o',
-    provider: 'openai',
-    contextWindow: 128_000,
-    maxOutputTokens: 16_384,
-    capabilities: {
-      chat: true,
-      vision: true,
-      functionCalling: true,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: 'high',
-      latencyTier: 'medium',
-      costTier: 'balanced',
-      estimatedCostPer1MTokensUsd: 5.0,
-      isLocal: false,
-    },
-  },
-  {
-    id: 'o3-mini',
-    name: 'o3-mini (Reasoning)',
-    provider: 'openai',
-    contextWindow: 200_000,
-    maxOutputTokens: 65_536,
-    capabilities: {
-      chat: true,
-      vision: false,
-      functionCalling: true,
-      streaming: true,
-      codeExecution: false,
-      reasoningTier: 'high',
-      latencyTier: 'medium',
-      costTier: 'balanced',
-      estimatedCostPer1MTokensUsd: 2.2,
-      isLocal: false,
-    },
-  },
-];
+export const OPENAI_MODELS: AIModelInfo[] = CURATED_OPENAI_CATALOG;
 
 export function buildOpenAIMessages(request: ProviderChatRequest): unknown[] {
   const { systemPrompt, turns } = buildLinearConversation(request.messages, request.systemPrompt);
@@ -138,6 +85,8 @@ export class OpenAIAdapter implements AIProvider {
 
   private readonly storage: SecureStorage;
   private baseUrl: string;
+  private cachedModels: AIModelInfo[] | null = null;
+  private lastModelsFetchAt = 0;
 
   constructor(storage: SecureStorage, baseUrl = DEFAULT_BASE_URL) {
     this.storage = storage;
@@ -160,48 +109,85 @@ export class OpenAIAdapter implements AIProvider {
     return this.storage.retrieveSecret(SECRET_KEY_NAME) !== null;
   }
 
+  private async fetchDiscoveredModels(apiKey: string): Promise<AIModelInfo[]> {
+    const res = await fetch(`${this.baseUrl}/models`, {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(`HTTP_AUTH_${res.status}`);
+    }
+    if (!res.ok) {
+      const body = await res.text();
+      throw new Error(`${res.status} ${body}`);
+    }
+
+    const body = (await res.json()) as { data?: Array<{ id?: string }> };
+    const ids = (body.data ?? [])
+      .map((item) => (typeof item.id === 'string' ? item.id.trim() : ''))
+      .filter(Boolean);
+    const resolved = filterCatalogByDiscoveredIds(
+      CURATED_OPENAI_CATALOG,
+      ids,
+      DEFAULT_OPENAI_IDS
+    );
+    this.cachedModels = resolved;
+    this.lastModelsFetchAt = Date.now();
+    return resolved;
+  }
+
+  async refreshModels(): Promise<void> {
+    const key = this.storage.retrieveSecret(SECRET_KEY_NAME);
+    if (!key) return;
+    if (this.cachedModels && Date.now() - this.lastModelsFetchAt < MODEL_CACHE_TTL_MS) {
+      return;
+    }
+    try {
+      await this.fetchDiscoveredModels(key);
+    } catch {
+      // Retain existing fallback/cached model list if discovery fails
+    }
+  }
+
   async configure(apiKey: string): Promise<boolean> {
     const trimmed = apiKey.trim();
     if (!trimmed) return false;
 
     try {
-      const res = await fetch(`${this.baseUrl}/models`, {
-        method: 'GET',
-        headers: { Authorization: `Bearer ${trimmed}` },
-        signal: AbortSignal.timeout(8000),
-      });
-
-      if (res.status === 401 || res.status === 403) {
+      await this.fetchDiscoveredModels(trimmed);
+    } catch (err) {
+      if (err instanceof Error && err.message.startsWith('HTTP_AUTH_')) {
         log.warn('[OpenAIAdapter] Rejected invalid API key');
         return false;
       }
-      if (!res.ok) {
-        const body = await res.text();
-        throw new Error(`${res.status} ${body}`);
-      }
-    } catch (err) {
       throw new Error(formatHttpProviderError('OpenAI', err));
     }
 
     this.storage.storeSecret(SECRET_KEY_NAME, trimmed);
-    log.info('[OpenAIAdapter] API key validated and stored securely');
+    log.info('[OpenAIAdapter] API key validated, stored securely, and model catalog synced');
     return true;
   }
 
   async removeCredentials(): Promise<void> {
     this.storage.removeSecret(SECRET_KEY_NAME);
+    this.cachedModels = null;
+    this.lastModelsFetchAt = 0;
     log.info('[OpenAIAdapter] Credentials removed');
   }
 
   getModels(): AIModelInfo[] {
-    return OPENAI_MODELS;
+    if (this.cachedModels?.length) return this.cachedModels;
+    return filterCatalogByDiscoveredIds(CURATED_OPENAI_CATALOG, [], DEFAULT_OPENAI_IDS);
   }
 
   private resolveModel(requested?: string): string {
-    if (requested && OPENAI_MODELS.some((m) => m.id === requested)) {
+    const models = this.getModels();
+    if (requested && models.some((m) => m.id === requested)) {
       return requested;
     }
-    return OPENAI_MODELS[0].id;
+    return models[0].id;
   }
 
   async chat(request: ProviderChatRequest): Promise<ProviderChatResponse> {
