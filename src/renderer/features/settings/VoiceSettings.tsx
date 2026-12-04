@@ -8,7 +8,12 @@
 import React, { useEffect } from 'react';
 import { Volume2, Square, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { CHARACTER_CATALOG, type CharacterId } from '../../../shared/characters/catalog';
+import {
+  CHARACTER_CATALOG,
+  normalizeCharacterId,
+  type CharacterId,
+} from '../../../shared/characters/catalog';
+import { useChatStore } from '../../stores/chat-store';
 import { useVoiceStore } from '../../stores/voice-store';
 
 export default function VoiceSettings() {
@@ -65,7 +70,8 @@ export default function VoiceSettings() {
     }
     const lang = i18n.language === 'en' ? 'en' : 'ar';
     const sample = lang === 'en' ? t('voice.testSampleEn') : t('voice.testSampleAr');
-    void speakText(sample, lang);
+    const activeChar = normalizeCharacterId(useChatStore.getState().petSettings.activeCharacterId);
+    void speakText(sample, lang, activeChar);
   };
 
   return (
@@ -108,6 +114,7 @@ export default function VoiceSettings() {
               </option>
             ))}
           </select>
+          <p className="api-key-desc">{t('voice.sttCloudRequirementNotice')}</p>
         </div>
 
         {/* TTS Provider & Voice */}
@@ -118,6 +125,7 @@ export default function VoiceSettings() {
             value={settings.ttsProviderId}
             onChange={(e) => void updateSettings({ ttsProviderId: e.target.value })}
           >
+            <option value="auto">{t('voice.autoProviderOption')}</option>
             {ttsProviders.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name} — {p.isCloud ? t('voice.cloudBadge') : t('voice.localBadge')}

@@ -10,8 +10,8 @@
 Zack AI is a **living solar-system Windows desktop AI companion** centered on one unified, deeply capable conversation workspace. Rather than presenting a generic electric-blue multi-tab dashboard paired with a cartoon 2D pet, **the active 3D celestial body itself is the companion**.
 
 ### Core Product Principles
-1. **Astronomical Reality First:** Every companion body reads immediately as a recognizable, physically inspired celestial object (star, planet, moon)—not a cartoon sphere with big eyes, blush cheeks, mouths, or Unicode emojis (`AUD-013`).
-2. **Atmosphere & Physics Express Mood:** Personality and emotional cues manifest through celestial light, corona/prominence energy, terminator angle, cloud swirl, rim glow, and subtle motion—never comic facial appendages (`AUD-012`, `AUD-013`).
+1. **Astronomical Reality First (with Integrated Companion Expression):** Every companion body reads immediately as a recognizable, physically inspired celestial object (star, planet, moon) paired with sculpted 3D orbital eyes integrated naturally into each body's lighting and curvature—never flat comic sticker faces or Unicode emojis (`AUD-013`, updated in Evolution Phase 2).
+2. **Atmosphere, Eyes & Physics Express Mood:** Personality and emotional cues manifest smoothly through sculpted gaze/blink/eyelid aperture together with celestial light, corona/prominence energy, terminator angle, cloud swirl, rim glow, and subtle motion (`AUD-012`, `AUD-013`, Evolution Phase 2).
 3. **One Conversation-First Workspace:** Chat is the hub. Tasks, PDF study, multi-format file analysis, and guided Screen Assistance live inside contextual drawers/tools triggered from the unified composer (`§5`).
 4. **Explicit User Control & Honest Trust Boundaries:** Microphone, screen observation, long-term memory extraction, local knowledge indexing, bounded command execution, and cloud provider calls require visible status, clear disclosures, and instant stop controls (`AUD-019`).
 5. **Cloud Capability + Local Resilience:** Cloud providers deliver full multimodal reasoning; offline local UI and indexed data always work, while offline AI inference activates *only* when a local runtime (e.g., Ollama) is configured and healthy.
@@ -30,7 +30,7 @@ Until confirmed, catalog schemas remain strictly data-driven (`CelestialCharacte
 
 ---
 
-## 3. Target Celestial Cast & Emotion Architecture (No Cartoon Faces)
+## 3. Target Celestial Cast & Emotion Architecture (6 Solar Companions + Integrated 3D Eyes)
 
 Emotion, Animation, and Behavior run as **decoupled systems** (`§3`, `§8`):
 - **Emotion Vocabulary:** `idle`, `curious`, `thinking`, `speaking`, `happy`, `concerned`, `focused`, `sleepy`, `celebrating`, `listening`, `error`.
@@ -42,8 +42,10 @@ Emotion, Animation, and Behavior run as **decoupled systems** (`§3`, `§8`):
 | **Sun** (`star`) | Granulated photosphere, limb darkening, layered volumetric corona shell, solar prominence arcs | Warmth & color-temperature shifts, prominence pulse cadence, controlled corona flare on `celebrating`/`speaking`, calm ember dim during `sleepy` |
 | **Moon** (`moon`) | Full 3D sphere (never crescent icon) with mare basins, highlands craters, rough regolith normal map, crisp terminator line | Terminator grazing angle shift (`curious`/`thinking`), silver-ice rim backlight during `listening`/`speaking`, subtle orbital regolith glint |
 | **Earth** (`planet`) | Continental topography, bathymetric oceans (specular sheen), translucent rotating cloud deck, Rayleigh azure limb | Atmospheric scatter intensity, gentle aurora polar shimmer on `happy`/`celebrating`, slow calm cloud drift in `focused` |
-| **Mars** (`planet`) | Iron-oxide basalt & canyon albedo/normal maps, polar frost caps, dusty amber horizon haze | Subtle dust haze glow, warm ochre rim elevation during `speaking`, restrained deep-rust pulse on `concerned`/`error` |
-| *Extensible (`neptune`, `saturn`, ...)* | Added strictly via catalog entry + `docs/assets/ASSET_SOURCES.md` texture set + shader parameter preset | Zero character-selector carousel or scene engine rewrites required (`§3`, `§4`) |
+| **Mars** (`planet`) | Iron-oxide basalt & canyon albedo/normal maps, polar frost caps, dusty amber horizon haze, plus optional *stylized companion orbital accent* (Phobos/Deimos arc, clearly distinct from natural rings) | Subtle dust haze glow, warm ochre rim elevation during `speaking`, restrained deep-rust pulse on `concerned`/`error` |
+| **Saturn** (`planet`) | Banded golden gas giant (`saturn`) with concentric translucent ring plane (`ring_1k.webp`, Cassini division) | Soft amber rim sheen, serene orbital glide, subtle ring light bounce on `speaking`/`celebrating` |
+| **Neptune** (`planet`) | Deep methane-azure ice giant (`neptune`) with equatorial cloud bands & cyan-cobalt atmospheric limb | Crisp azure auroral rim pulse, attentive gaze tracking in `curious`/`thinking` |
+| *Further bodies (`venus`, `jupiter`, ...)* | Added strictly via catalog entry + `docs/assets/ASSET_SOURCES.md` texture set + shader parameter preset | Zero character-selector carousel or scene engine rewrites required (`§3`, `§4`) |
 
 ---
 

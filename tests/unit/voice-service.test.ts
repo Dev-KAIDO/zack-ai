@@ -24,9 +24,14 @@ import {
   PreferencesStore,
   type PreferencesBackend,
 } from '../../src/main/storage/preferences-store';
-import { VoiceService } from '../../src/main/voice/service';
+import {
+  resolveVoiceSynthesisPlan,
+  VoiceService,
+} from '../../src/main/voice/service';
 import { GeminiSTTProvider } from '../../src/main/voice/stt-gemini';
 import { computeWavLipSyncFrames } from '../../src/main/voice/tts-windows';
+import { resolveMicErrorMessage } from '../../src/renderer/voice/audio-engine';
+import { CHARACTER_CATALOG } from '../../src/shared/characters/catalog';
 import { resolveSpeechTelemetrySample } from '../../src/shared/celestial/speech-telemetry';
 
 function createMemBackend<T = unknown>(): { get(k: string): T | undefined; set(k: string, v: T): void } {
@@ -219,5 +224,121 @@ describe('Voice Service, WAV Lip-Sync, and Gemini STT', () => {
     const rmsSample = resolveSpeechTelemetrySample({ amplitude: 0.8 }, 'rms-envelope-approx');
     expect(rmsSample.syncStrategy).toBe('rms-envelope-approx');
     expect(rmsSample.amplitude).toBe(0.8);
+  });
+
+  it('enforces explicit TTS provider precedence and logs safe fallback diagnostics on provider errors', async () => {
+    const registry = new ProviderRegistry();
+    const preferences = new PreferencesStore(createMemBackend() as unknown as PreferencesBackend);
+    const permissions = new PermissionPolicyService(
+      createMemBackend() as unknown as PermissionsBackend
+    );
+    const service = new VoiceService({ providerRegistry: registry, preferences, permissions });
+
+    // Precedence check 1: character catalog default applies when settings keep system default or 'auto'
+    const baseSettings = preferences.getVoiceSettings();
+    const charDefaultPlan = resolveVoiceSynthesisPlan(
+      { text: 'hi', characterId: 'mars' },
+      baseSettings,
+      'earth',
+      (id) =>
+        ({
+          id: id ?? 'mars',
+          voice: {
+            providerPreference: 'custom-char-tts',
+            rateMultiplier: 1.0,
+            pitch: 1.0,
+            preferredLocale: 'en',
+          },
+        }) as unknown as ReturnType<typeof import('../../src/shared/characters/catalog').getCharacterProfile>
+    );
+    expect(charDefaultPlan.providerId).toBe('custom-char-tts');
+    expect(charDefaultPlan.providerResolutionSource).toBe('character-default');
+
+    // Precedence check 2: explicit global selection overrides catalog default
+    const globalPlan = resolveVoiceSynthesisPlan(
+      { text: 'hi', characterId: 'mars' },
+      { ...baseSettings, ttsProviderId: 'browser-speech' },
+      'earth',
+      (id) =>
+        ({
+          id: id ?? 'mars',
+          voice: {
+            providerPreference: 'custom-char-tts',
+            rateMultiplier: 1.0,
+            pitch: 1.0,
+            preferredLocale: 'en',
+          },
+        }) as unknown as ReturnType<typeof import('../../src/shared/characters/catalog').getCharacterProfile>
+    );
+    expect(globalPlan.providerId).toBe('browser-speech');
+    expect(globalPlan.providerResolutionSource).toBe('global-explicit');
+
+    // Precedence check 3: per-character override beats explicit global choice
+    const overridePlan = resolveVoiceSynthesisPlan(
+      { text: 'hi', characterId: 'mars' },
+      {
+        ...baseSettings,
+        ttsProviderId: 'browser-speech',
+        characterVoices: { mars: { providerPreference: 'user-mars-tts' } },
+      },
+      'earth'
+    );
+    expect(overridePlan.providerId).toBe('user-mars-tts');
+    expect(overridePlan.providerResolutionSource).toBe('character-override');
+
+    // Precedence check 4: explicit non-'auto' request overrides everything
+    const reqPlan = resolveVoiceSynthesisPlan(
+      { text: 'hi', characterId: 'mars', providerId: 'windows-sapi' },
+      {
+        ...baseSettings,
+        ttsProviderId: 'browser-speech',
+        characterVoices: { mars: { providerPreference: 'user-mars-tts' } },
+      },
+      'earth'
+    );
+    expect(reqPlan.providerId).toBe('windows-sapi');
+    expect(reqPlan.providerResolutionSource).toBe('explicit-request');
+
+    // Fallback test when a TTS provider throws
+    service.registerTTS({
+      id: 'failing-tts',
+      name: 'Failing TTS',
+      isCloud: false,
+      description: 'Throws',
+      isAvailable: async () => true,
+      listVoices: async () => [],
+      synthesize: async () => {
+        throw new Error('Synthetic SAPI device crash');
+      },
+    });
+    service.updateSettings({ ttsProviderId: 'failing-tts' });
+    const recovered = await service.synthesize({ text: 'Hello Zack', language: 'en', characterId: 'earth' });
+    expect(recovered.providerId).toBe('browser-speech');
+    expect(recovered.useBrowserSpeechFallback).toBe(true);
+    expect(recovered.diagnosticReason).toBe('provider-error-fallback:failing-tts');
+  });
+
+  it('resolves Arabic & English TTS synthesis plans for all 6 celestial characters + mic error states', () => {
+    for (const char of CHARACTER_CATALOG) {
+      const planAr = resolveVoiceSynthesisPlan(
+        { text: 'مرحبا', language: 'ar', characterId: char.id },
+        DEFAULT_VOICE_SETTINGS
+      );
+      const planEn = resolveVoiceSynthesisPlan(
+        { text: 'Hello', language: 'en', characterId: char.id },
+        DEFAULT_VOICE_SETTINGS
+      );
+      expect(planAr.charId).toBe(char.id);
+      expect(planAr.targetLang).toBe('ar');
+      expect(planEn.targetLang).toBe('en');
+      expect(planAr.effectiveSpeed).toBeGreaterThanOrEqual(0.7);
+      expect(planAr.effectiveSpeed).toBeLessThanOrEqual(1.5);
+      expect(planAr.effectivePitch).toBeGreaterThanOrEqual(0.8);
+    }
+
+    const deniedAr = resolveMicErrorMessage({ name: 'NotAllowedError' }, 'ar');
+    const missingEn = resolveMicErrorMessage({ name: 'NotFoundError' }, 'en');
+    expect(deniedAr).toContain('رفض');
+    expect(missingEn).toContain('No microphone input device');
   });
 });

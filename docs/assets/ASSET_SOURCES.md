@@ -51,6 +51,21 @@ All planetary surface textures bundled in Zack AI are sourced from **Solar Syste
 | `src/renderer/assets/celestial/mars/albedo_1k.webp` | `https://www.solarsystemscope.com/textures/download/2k_mars.jpg` | CC BY 4.0 | 1024×512 | Resized + WebP (q84) | `7d46f4c3d32b0914a4d6523ed151761291f67c3c4ca3c12debdd186ee69c66b0` |
 | `src/renderer/assets/celestial/mars/albedo_512.webp` | `https://www.solarsystemscope.com/textures/download/2k_mars.jpg` | CC BY 4.0 | 512×256 | Resized + WebP (q80) | `c473475af32f9f27e985f6cd40fd774c8af02051a9fc96b382a91471d21f8847` |
 
+### Saturn (`saturn`)
+| File | Origin | License | Dimensions | Modifications | SHA-256 |
+|---|---|---|---|---|---|
+| `src/renderer/assets/celestial/saturn/albedo_2k.webp` | `https://www.solarsystemscope.com/textures/download/2k_saturn.jpg` | CC BY 4.0 | 2048×1024 | JPEG → WebP (q86) | `4aaf46c408aeacadb9718d703daa089b79b1a4bcf6ec210e9dcaf979fafb1f0e` |
+| `src/renderer/assets/celestial/saturn/albedo_1k.webp` | `https://www.solarsystemscope.com/textures/download/2k_saturn.jpg` | CC BY 4.0 | 1024×512 | Resized + WebP (q84) | `076100c29c7360fecacc952888c53aa8c696649655f3c5b60ddf497337e1ae93` |
+| `src/renderer/assets/celestial/saturn/albedo_512.webp` | `https://www.solarsystemscope.com/textures/download/2k_saturn.jpg` | CC BY 4.0 | 512×256 | Resized + WebP (q80) | `95c849b8188a3b8af6883fa31e8c275669527432ea0d6965c52543da00cf08dd` |
+| `src/renderer/assets/celestial/saturn/ring_1k.webp` | `https://www.solarsystemscope.com/textures/download/2k_saturn_ring_alpha.png` | CC BY 4.0 | 1024×128 | Resized RGBA strip → WebP (q88) | `fe30f04e3c341506be41f8228f29942fc5819a0c77b4d97b9dc14ce7a26bad69` |
+
+### Neptune (`neptune`)
+| File | Origin | License | Dimensions | Modifications | SHA-256 |
+|---|---|---|---|---|---|
+| `src/renderer/assets/celestial/neptune/albedo_2k.webp` | `https://www.solarsystemscope.com/textures/download/2k_neptune.jpg` | CC BY 4.0 | 2048×1024 | JPEG → WebP (q86) | `15957e39dc727ee7c0a393e7c40a764da816bb8ec83dbbbe1a0d4b06cb95002a` |
+| `src/renderer/assets/celestial/neptune/albedo_1k.webp` | `https://www.solarsystemscope.com/textures/download/2k_neptune.jpg` | CC BY 4.0 | 1024×512 | Resized + WebP (q84) | `c2afe5f1a61f2dd4b34b90ca0e1e89fb0b23aed420a25a74439051bf115b19c5` |
+| `src/renderer/assets/celestial/neptune/albedo_512.webp` | `https://www.solarsystemscope.com/textures/download/2k_neptune.jpg` | CC BY 4.0 | 512×256 | Resized + WebP (q80) | `2ed2828ed3a078550a76d959901b4dc25f10f9d35872f8afbb8fa6edd60526a` |
+
 ---
 
 ## 3. UI, Application Icon & Windows Installer Artwork

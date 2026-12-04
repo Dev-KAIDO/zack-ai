@@ -26,7 +26,11 @@ import {
 import { useTranslation } from 'react-i18next';
 import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { buildCharacterSystemPrompt, getCharacterProfile } from '../../../shared/characters/catalog';
+import {
+  buildCharacterSystemPrompt,
+  getCharacterProfile,
+  normalizeCharacterId,
+} from '../../../shared/characters/catalog';
 import {
   retrieveRelevantPdfChunks,
   SCANNED_PAGE_MIN_CHARS,
@@ -902,7 +906,11 @@ Cite exact source pages strictly in [Page X] or [ص X] format matching ONLY page
                 onClick={() =>
                   isSpeaking
                     ? stopSpeaking()
-                    : void speakText(studyAnswer || selectedText || pageText.slice(0, 1200))
+                    : void speakText(
+                        studyAnswer || selectedText || pageText.slice(0, 1200),
+                        undefined,
+                        normalizeCharacterId(useChatStore.getState().petSettings.activeCharacterId)
+                      )
                 }
               >
                 {isSpeaking ? <Square size={13} /> : <Volume2 size={13} />}{' '}

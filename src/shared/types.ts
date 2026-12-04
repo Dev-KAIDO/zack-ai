@@ -25,6 +25,8 @@ export type InteractionMode = 'normal' | 'focus' | 'playful' | 'quiet' | 'hidden
 
 export type QualityTier = 'auto' | 'high' | 'balanced' | 'low';
 
+export type PetSizePreset = 'small' | 'medium' | 'large';
+
 export type CompanionEmotion =
   | 'idle'
   | 'curious'
@@ -45,6 +47,10 @@ export interface PetSettings {
   reducedMotion: boolean;
   activeCharacterId?: CharacterId;
   qualityTier?: QualityTier;
+  petSize?: PetSizePreset;
+  autonomousMovement?: boolean;
+  bubbleDelayMs?: number;
+  bubbleDurationMs?: number;
   proactiveEnabled?: boolean;
   humorEnabled?: boolean;
   quietHoursEnabled?: boolean;
@@ -354,6 +360,7 @@ export interface ComputerUseAPI {
 // ══════════════════════════════════════════════════
 
 export interface CharacterVoiceOverride {
+  providerPreference?: string;
   voiceIdAr?: string;
   voiceIdEn?: string;
   rateMultiplier?: number;
@@ -445,6 +452,7 @@ export interface VoiceSynthesisResult {
   effectiveSpeed?: number;
   effectivePitch?: number;
   voiceLocaleMissing?: 'ar' | 'en';
+  diagnosticReason?: string;
 }
 
 export interface VoiceAPI {
@@ -840,6 +848,11 @@ export interface PetAPI {
   setPosition: (x: number, y: number) => void;
   getPosition: () => Promise<[number, number]>;
   getScreenSize: () => Promise<{ width: number; height: number }>;
+  getOverlayContext: () => Promise<{
+    bounds: { x: number; y: number; width: number; height: number };
+    workArea: { x: number; y: number; width: number; height: number };
+  }>;
+  notifyManualInteraction: () => void;
   focusMainWindow: () => void;
   getSettings: () => Promise<PetSettings>;
   onSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
@@ -898,6 +911,10 @@ export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
+  characterId?: CharacterId;
+  providerId?: string;
+  modelId?: string;
+  modelName?: string;
   mood?: string;
   timestamp: number;
   attachments?: FileAttachment[];

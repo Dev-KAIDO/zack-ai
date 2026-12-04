@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js 0.187" />
-  <img src="https://img.shields.io/badge/الاختبارات-99_ناجح_%2825_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 99 Passing" />
+  <img src="https://img.shields.io/badge/الاختبارات-112_ناجح_%2826_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 112 Passing" />
   <img src="https://img.shields.io/badge/الرخصة-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -65,22 +65,24 @@
 
 <div dir="rtl">
 
-تحت مظلة هوية **Zack AI** الموحدة (تنتقل التفضيلات القديمة `'zack'` تلقائياً إلى **الأرض**)، تتشارك الأجرام السماوية الأربعة نفس مزودي الذكاء الاصطناعي والصلاحيات والذاكرة والأدوات، مع مظللات ورسوميات **Three.js** ثلاثية الأبعاد بخرائط CC BY 4.0 وأوامر شخصية بالعربية والإنجليزية وصوت مخصص لكل رفيق (`src/shared/characters/catalog.ts`):
+تحت مظلة هوية **Zack AI** الموحدة (تنتقل التفضيلات القديمة `'zack'` تلقائياً إلى **الأرض**)، تتشارك **الشخصيات السماوية الست** نفس مزودي الذكاء الاصطناعي والصلاحيات والذاكرة والأدوات، مع مظللات ورسوميات **Three.js** ثلاثية الأبعاد بخرائط `CC BY 4.0`، وعيون ثلاثية الأبعاد مدمجة ومتفاعلة مع الحالة والمؤشر، وأوامر شخصية بالعربية والإنجليزية وصوت مخصص لكل رفيق (`src/shared/characters/catalog.ts`):
 
 | الشخصية | التصنيف | الدور والتخصص | البصمة البصرية |
 | :---: | :--- | :--- | :--- |
-| 🌍 **الأرض (الرفيق الافتراضي)** | كوكب | المرافق اليومي المتوازن والشرح التعليمي الصبور | محيطات وقارات وغلاف سحابي وأضواء ليلية وهالة جوية |
-| ☀️ **الشمس (Sun)** | نجم | التحفيز، التلخيص السريع، وبث النشاط أثناء العمل والمذاكرة | حبيبات شمسية متحركة وهالة إكليلية GLSL متوهجة |
-| 🌙 **القمر (Moon)** | قمر طبيعي | المذاكرة العميقة، القراءة الهادئة، والشرح المتأني قليل الإزعاج | سطح قمري بفوهات واقعية وتوهج أفقي هادئ |
-| 🔴 **المريخ (Mars)** | كوكب | الاختبارات القصيرة، تحديات الاسترجاع النشط، والإنجاز السريع | تربة أكاسيد حمراء بفوهات وغلاف جوي دافئ خفيف |
+| 🌍 **الأرض (الرفيق الافتراضي)** | كوكب | المرافق اليومي المتوازن والشرح التعليمي الصبور | محيطات وقارات وسحب وأضواء ليلية وعيون مدمجة وغلاف جوي |
+| ☀️ **الشمس (Sun)** | نجم | التحفيز، التلخيص السريع، وبث النشاط أثناء العمل والمذاكرة | حبيبات شمسية وبقع داكنة وهالة إكليلية GLSL ناعمة وعيون متباينة |
+| 🌙 **القمر (Moon)** | قمر طبيعي | المذاكرة العميقة، القراءة الهادئة، والشرح المتأني قليل الإزعاج | سطح قمري بفوهات واقعية وتوهج أفقي هادئ وعيون متزنة |
+| 🔴 **المريخ (Mars)** | كوكب | الاختبارات القصيرة، تحديات الاسترجاع النشط، والإنجاز السريع | تربة أكاسيد حمراء بفوهات وحلقة مدارية أسلوبية مميزة (فوبوس/ديموس) |
+| 🪐 **زُحَل (Saturn)** | كوكب | التخطيط المنهجي، التلخيص المعمق، وترتيب المشاريع الطويلة | عملاق غازي ذهبي بحلقات جليدية متحدة المركز وفجوة كاسيني شفافة |
+| 🔵 **نبتون (Neptune)** | كوكب | البحث الاستكشافي، التحليل الخوارزمي، وحل المسائل الدقيقة | عملاق جليدي أزرق عميق بتيارات جوية وهالة قطبية صافية |
 
 <details>
-<summary><b>🎮 سلوكيات الشخصية العائمة والأوضاع والاختصارات</b></summary>
+<summary><b>🎮 سلوكيات الشخصية العائمة والحجم والحركة المقيّدة والفقاعات الذكية</b></summary>
 
 - **الاختصار العام السريع:** اضغط <kbd>Ctrl</kbd>+<kbd>Space</kbd> من أي مكان في ويندوز لإظهار أو إخفاء النافذة الرئيسية مع بقاء زاك نشطاً في شريط النظام (System Tray).
-- **5 أوضاع تفاعل:** `normal` (عادي) · `focus` (تركيز) · `playful` (مرح) · `quiet` (هادئ) · `hidden` (مخفي) — مع دعم **ساعات الهدوء** وتفضيل النظام لتقليل الحركة (`prefers-reduced-motion`).
-- **10 حالات حركة حية:** `idle` · `thinking` · `talking` · `listening` · `happy` · `sad` · `excited` · `sleeping` · `dragging` · `curious` — تتزامن مباشرة مع البث النصي وحركة الشفاه الصوتية وطلبات الموافقة وجلسات الشاشة.
-- **التعافي التلقائي للشاشات والطاقة:** يعيد ضبط موقع الشخصية تلقائياً عند تغيير دقة العرض أو فصل/توصيل الشاشات أو بعد وضع السكون في ويندوز (`powerMonitor`).
+- **تحجيم مرن وشفافية نظيفة:** اختيار الحجم (`صغير / متوسط / كبير`) مع الحفاظ على التمركز وبدون أي إطار مربع أو قص لهالة الشمس أو حلقات زُحَل (`CustomBlending` متوافق مع `premultiplied alpha`).
+- **حركة تلقائية مقيّدة وأولوية للسحب اليدوي:** حركة هادئة حول حافة/زاوية الراحة تتوقف فوراً (لمدة 25 ثانية) عند سحب الشخصية أو النقر عليها، وتنضبط في أوضاع `focus` و`quiet` و`hidden` و`reducedMotion`.
+- **فقاعات ذكية وشريط إجراءات المحادثة:** تموضع ذكي لا يغطي وجه الكوكب ولا يخرج عن حواف الشاشة مع توقيت مرن، وعارض `Markdown` آمن مع نسخ الكود وإعادة التوليد والتعديل وإعادة الإرسال.
 
 </details>
 
@@ -125,7 +127,7 @@
     <td width="50%" valign="top">
       <h3>🎤 الصوت ثنائي اللغة وحركة الشفاه</h3>
       <ul>
-        <li><b>دعم العربية والإنجليزية:</b> التقاط صوتي بنظام اضغط للتحدث (Push-to-Talk) عبر Gemini STT، ونطق صوتي عبر Windows SAPI أو المتصفح.</li>
+        <li><b>دعم العربية والإنجليزية:</b> التقاط صوتي بنظام اضغط للتحدث الآمن عبر <b>Gemini STT السحابي</b> (يتطلب إنترنت ومفتاح Gemini API)، ونطق محلي عبر <b>Windows SAPI (مع نبرة SSML)</b> أو محرك المتصفح لجميع الشخصيات الست.</li>
         <li><b>المقاطعة الفورية (Barge-In):</b> إيقاف النطق فور مقاطعته، والتحكم في السرعة والصوت، واختيار أجهزة الميكروفون والسماعة.</li>
         <li><b>نبض الهالة المتزامن مع الصوت:</b> ربط قياسات النطق أو مستوى الصوت الموثق (<code>speech-telemetry.ts</code>) بتوهج الغلاف الجوي والهالة ثلاثية الأبعاد في كلتا النافذتين.</li>
       </ul>
@@ -211,7 +213,7 @@ flowchart TB
 
   subgraph RENDERER["Sandboxed Renderers (contextIsolation: true, sandbox: true)"]
     UI["⚛️ React 19 + Zustand + Dexie v4 + PDF.js + 3D Showroom"]
-    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars)"]
+    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars · Saturn · Neptune)"]
   end
 
   UI <--> P1
@@ -359,16 +361,16 @@ npm run dev
 | `npm run dev` | تشغيل بيئة التطوير الفورية لـ Electron + Vite |
 | `npm run lint` | فحص الكود باستخدام ESLint v9 عبر `src/` |
 | `npm run typecheck` | التحقق الصارم من الأنواع (`tsc --noEmit`) |
-| `npm run test` | تشغيل جميع الاختبارات (**25 ملف اختبار / 99 اختباراً**: وحدة، أمان، تكامل، E2E) |
+| `npm run test` | تشغيل جميع الاختبارات (**26 ملف اختبار / 112 اختباراً**: وحدة، أمان، تكامل، E2E) |
 | `npm run build` | بناء حزم الإنتاج في `dist/` و `dist-electron/` |
 | `npm run package:dir` | إنشاء نسخة ويندوز غير مضغوطة في `release/win-unpacked/` |
 | `npm run package` | إنشاء مثبّت ويندوز NSIS (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (25 ملفاً · 99 اختباراً)</b></summary>
+<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (26 ملفاً · 112 اختباراً)</b></summary>
 
 - **اختبارات الأمان (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **اختبارات الوحدة (`17`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`
+- **اختبارات الوحدة (`18`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`
 - **اختبارات التكامل والتشغيل (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
 - **التكامل المستمر (CI):** يعمل تلقائياً مع كل `push` أو `pull_request` على `main` و `develop` عبر [`.github/workflows/ci.yml`](.github/workflows/ci.yml) على `windows-latest`.
 

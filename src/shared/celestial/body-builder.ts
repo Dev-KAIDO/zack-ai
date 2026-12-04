@@ -17,6 +17,8 @@ import {
   createSolarCoronaMaterial,
   createSolarSurfaceMaterial,
 } from './shaders';
+import { createCelestialEyeRig, type CelestialEyeRig } from './eye-system';
+import type { CompanionEmotion } from '../types';
 
 export interface CelestialTextureUrls {
   albedo: string;
@@ -24,6 +26,7 @@ export interface CelestialTextureUrls {
   roughness?: string;
   clouds?: string;
   night?: string;
+  ringAlpha?: string;
 }
 
 export type TextureManifestResolver = (
@@ -43,6 +46,8 @@ export interface CelestialBodyAssembly {
   spinGroup: THREE.Group;
   cloudMesh: THREE.Mesh | null;
   subMoonPivot: THREE.Group | null;
+  orbitalAccentPivot: THREE.Group | null;
+  eyeRig: CelestialEyeRig | null;
   surfaceMaterial: THREE.MeshStandardMaterial | null;
   shaderHandles: DynamicMaterialHandle[];
   dispose: () => void;
@@ -260,17 +265,93 @@ export function buildCelestialBodyAssembly(params: {
   }
 
   if (visual.rings) {
-    const ringGeo = new THREE.RingGeometry(visual.rings.innerRadius, visual.rings.outerRadius, 72);
+    const ringGeo = new THREE.RingGeometry(
+      visual.rings.innerRadius,
+      visual.rings.outerRadius,
+      96,
+      2
+    );
+    const pos = ringGeo.attributes.position;
+    const uv = ringGeo.attributes.uv;
+    const v3 = new THREE.Vector3();
+    const span = Math.max(0.001, visual.rings.outerRadius - visual.rings.innerRadius);
+    for (let i = 0; i < pos.count; i++) {
+      v3.fromBufferAttribute(pos, i);
+      const u = THREE.MathUtils.clamp((v3.length() - visual.rings.innerRadius) / span, 0, 1);
+      uv.setXY(i, u, 0.5);
+    }
+    uv.needsUpdate = true;
+
     const ringMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(visual.rings.color),
       side: THREE.DoubleSide,
       transparent: true,
       opacity: visual.rings.opacity,
-      roughness: 0.85,
+      roughness: 0.78,
+      metalness: 0.04,
+      depthWrite: false,
+      alphaTest: 0.015,
     });
     const ringMesh = new THREE.Mesh(ringGeo, ringMat);
     ringMesh.rotation.x = Math.PI / 2 - visual.rings.tiltRad;
     tiltGroup.add(ringMesh);
+
+    if (texUrls?.ringAlpha) {
+      textureCache.loadAsync(texUrls.ringAlpha, true, anisotropy, isStale, (tex) => {
+        tex.wrapS = THREE.ClampToEdgeWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        ringMat.map = tex;
+        ringMat.needsUpdate = true;
+        onTextureReady?.();
+      });
+    }
+  }
+
+  let orbitalAccentPivot: THREE.Group | null = null;
+  if (visual.orbitalAccent) {
+    const accent = visual.orbitalAccent;
+    const accentGroup = new THREE.Group();
+    accentGroup.rotation.x = accent.tiltRad;
+    accentGroup.rotation.z = -0.14;
+
+    const trackGeo = new THREE.RingGeometry(accent.innerRadius, accent.outerRadius, 72);
+    const trackMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(accent.color),
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: accent.opacity,
+      depthWrite: false,
+    });
+    const trackMesh = new THREE.Mesh(trackGeo, trackMat);
+    trackMesh.rotation.x = Math.PI / 2;
+    accentGroup.add(trackMesh);
+
+    const moonletRadius = (accent.innerRadius + accent.outerRadius) * 0.5;
+    const moonletCount = Math.max(1, accent.moonletCount);
+    for (let i = 0; i < moonletCount; i++) {
+      const angle = (i * Math.PI * 2) / moonletCount + 0.4;
+      const mGeo = new THREE.SphereGeometry(0.042, 12, 10);
+      const mMat = new THREE.MeshStandardMaterial({
+        color: new THREE.Color(accent.color),
+        roughness: 0.9,
+      });
+      const mMesh = new THREE.Mesh(mGeo, mMat);
+      mMesh.position.set(
+        Math.cos(angle) * moonletRadius,
+        0,
+        Math.sin(angle) * moonletRadius
+      );
+      accentGroup.add(mMesh);
+    }
+
+    tiltGroup.add(accentGroup);
+    orbitalAccentPivot = accentGroup;
+  }
+
+  let eyeRig: CelestialEyeRig | null = null;
+  if (visual.eyes) {
+    eyeRig = createCelestialEyeRig(visual.eyes, Boolean(visual.emission));
+    tiltGroup.add(eyeRig.group);
   }
 
   if (quality.enableSubMoon && visual.subMoon) {
@@ -288,13 +369,15 @@ export function buildCelestialBodyAssembly(params: {
     subMoonPivot = subPivot;
   }
 
-  return {
+    return {
     profile,
     root,
     primaryMesh,
     spinGroup,
     cloudMesh,
     subMoonPivot,
+    orbitalAccentPivot,
+    eyeRig,
     surfaceMaterial,
     shaderHandles,
     dispose: () => {
@@ -314,6 +397,10 @@ export function applyShaderUniformsToAssembly(params: {
   coronaMultiplier: number;
   audioLevel: number;
   depthBrightness?: number;
+  emotion?: CompanionEmotion;
+  pointerX?: number;
+  pointerY?: number;
+  blinkEnabled?: boolean;
 }): void {
   const {
     assembly,
@@ -325,7 +412,21 @@ export function applyShaderUniformsToAssembly(params: {
     coronaMultiplier,
     audioLevel,
     depthBrightness = 1,
+    emotion = 'idle',
+    pointerX = 0,
+    pointerY = 0,
+    blinkEnabled = true,
   } = params;
+
+  assembly.eyeRig?.update({
+    elapsedSec,
+    emotion,
+    pointerX,
+    pointerY,
+    audioLevel,
+    reducedMotion,
+    blinkEnabled,
+  });
 
   const pulseWave = reducedMotion ? 0 : Math.sin(elapsedSec * emotionProfile.pulseSpeed) * 0.04;
 

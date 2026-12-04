@@ -23,14 +23,22 @@ import {
 } from '../../src/main/storage/preferences-store';
 
 describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
-  it('defines Sun, Moon, Earth (default), and Mars with complete data-driven celestial specs (AUD-014)', () => {
+  it('defines all 6 celestial companions (Sun, Moon, Earth, Mars, Saturn, Neptune) with complete specs (AUD-014)', () => {
     const ids = CHARACTER_CATALOG.map((c) => c.id);
-    expect(ids).toEqual(['sun', 'moon', 'earth', 'mars']);
+    expect(ids).toEqual(['sun', 'moon', 'earth', 'mars', 'saturn', 'neptune']);
 
     expect(getCharacterProfile('sun').category).toBe('star');
     expect(getCharacterProfile('moon').category).toBe('moon');
     expect(getCharacterProfile('earth').category).toBe('planet');
     expect(getCharacterProfile('mars').category).toBe('planet');
+    expect(getCharacterProfile('saturn').category).toBe('planet');
+    expect(getCharacterProfile('neptune').category).toBe('planet');
+
+    // Truthful planetary rings vs stylized Mars orbital accent distinction
+    expect(getCharacterProfile('saturn').visual.hasRing).toBe(true);
+    expect(getCharacterProfile('saturn').visual.rings?.innerRadius).toBeGreaterThan(1.1);
+    expect(getCharacterProfile('mars').visual.hasRing).toBe(false);
+    expect(getCharacterProfile('mars').visual.orbitalAccent?.labelEn).toMatch(/stylized/i);
 
     // Option A brand migration: legacy 'zack' and unknown IDs normalize cleanly to 'earth'
     expect(normalizeCharacterId('zack')).toBe('earth');
@@ -41,18 +49,19 @@ describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
       expect(validateCelestialDefinition(c)).toBe(true);
       expect(c.greetingAr.length).toBeGreaterThan(5);
       expect(c.greetingEn.length).toBeGreaterThan(5);
+      expect(c.visual.eyes.irisColor).toMatch(/^#/);
       expect(c.emotionVisuals.speaking).toBeDefined();
       expect(c.emotionVisuals.concerned).toBeDefined();
     }
 
-    // Extensibility contract check: a ringed planet like Saturn/Neptune validates cleanly as catalog data
+    // Extensibility contract check: additional dwarf/outer planet validates cleanly as catalog data
     const sampleExtensibleBody: CelestialCharacterDefinition = {
-      ...getCharacterProfile('earth'),
-      id: 'mars',
-      localizedName: { ar: 'نبتون', en: 'Neptune' },
+      ...getCharacterProfile('neptune'),
+      id: 'neptune',
+      localizedName: { ar: 'أورانوس', en: 'Uranus' },
       visual: {
-        ...getCharacterProfile('earth').visual,
-        textureSet: 'neptune',
+        ...getCharacterProfile('neptune').visual,
+        textureSet: 'uranus',
         rings: {
           innerRadius: 1.35,
           outerRadius: 1.75,
@@ -70,16 +79,20 @@ describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
     const arFocused = buildCharacterSystemPrompt('moon', { allowHumor: false, language: 'ar' });
     const enEarth = buildCharacterSystemPrompt('earth', { allowHumor: true, language: 'en' });
     const enMars = buildCharacterSystemPrompt('mars', { allowHumor: false, language: 'en' });
+    const enSaturn = buildCharacterSystemPrompt('saturn', { allowHumor: false, language: 'en' });
+    const arNeptune = buildCharacterSystemPrompt('neptune', { allowHumor: true, language: 'ar' });
 
     expect(arWithHumor).toContain('لا تتظاهر بأنك إنسان');
     expect(arWithHumor).toContain('دعابة لطيفة');
     expect(arFocused).toContain('تجنب النكات');
     expect(arFocused).not.toContain('دعابة لطيفة');
+    expect(arNeptune).toContain('نبتون');
 
     expect(enEarth).toContain('You are Earth');
     expect(enEarth).toContain('grounded humor');
     expect(enMars).toContain('You are Mars');
     expect(enMars).toContain('avoid unrequested jokes');
+    expect(enSaturn).toContain('You are Saturn');
   });
 
   it('separates emotion, animation, and opt-in behavior policies cleanly (§8)', () => {

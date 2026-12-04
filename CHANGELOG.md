@@ -2,6 +2,28 @@
 
 All notable changes to **Zack AI** are documented in this file.
 
+## [Unreleased] — Companion Evolution Phases 1–6: 6-Companion Solar Cast, 3D Eyes, Overlay Precision, Message Toolbar & Deep-Space Frosted Glass UI
+
+### Phase 5: Global Deep-Space Night-Sky & Frosted Glass UI (`tokens.css`, `globals.css`)
+- **Milky Way Night-Sky & Subtle Starfield:** Updated `tokens.css` (`color-scheme: dark`, WCAG AA muted contrast, frosted glass primitives `--glass-edge`, `--glass-sheen`, `--glass-pill-active`) and `globals.css` with a quiet diagonal galactic nebula and CSP-safe SVG pinpoint starlight layer honoring `reducedMotion`.
+- **Frosted Pill Navigation, Smoked Popovers & Clean Scrollbars:** Upgraded active sidebar/settings tabs to pill highlights, gave `ModelPicker` & composer tool popovers smoked translucent glass backdrops (`backdrop-filter: blur(18px)`), unified thin dark scrollbars across all panels/code/tables, and eliminated leftover neon-blue dashboard tints across all views.
+
+### Phase 4: Message Toolbar, XSS-Safe Markdown & STT/TTS Hardening (`MarkdownRenderer.tsx`, `ChatView.tsx`, `chat-store.ts`, `voice-store.ts`, `audio-engine.ts`, `tts-windows.ts`)
+- **Working Message Actions & History Integrity:** Added `Copy` with confirmation feedback, `Regenerate`, inline `Edit & Resend` (backed by deterministic `updateMessageContent` / `deleteMessagesByIds` Dexie transactions without duplicate assistant responses), and live streaming `Stop` with preserved per-message `characterId`/`providerId`/`modelName` attribution.
+- **Zero-HTML-Injection Markdown Renderer:** Implemented block & inline parsing (headings, lists, blockquotes, horizontal rules, tables with scroll overflow, strictly `http/https/mailto`-allowlisted links, RTL/LTR `dir="auto"`, and `dir="ltr"` fenced code blocks with copy button).
+- **STT Push-to-Talk & 6-Companion TTS:** Prevented sticky mic hardware during rapid PTT release (`pendingCancelRecording` + `setPointerCapture`), added track disconnection detection and localized mic error mapping (`resolveMicErrorMessage`), kept transcripts editable in the composer before sending, disclosed Gemini Cloud STT internet requirement in `VoiceSettings`, and wired XML-escaped Windows SAPI SSML pitch/rate control across all 6 characters.
+
+### Phase 3: Desktop Companion Overlay Window Framing, Sizing, Bounded Motion & Smart Bubbles (`overlay-motion.ts`, `pet-window.ts`, `pet-handlers.ts`, `src/pet/`, `CompanionSettings.tsx`)
+- **Transparent Frame & Corona Fix:** Replaced invalid `RGB > Alpha` `AdditiveBlending` in `shaders.ts` atmosphere/corona shaders with premultiplied-alpha-safe `CustomBlending`, called explicit `setClearColor(0x000000, 0)` on transparent `CelestialSceneEngine` renders, expanded `cameraDistanceFactor` headroom, and set Windows `#00000000` / `thickFrame: false` / `roundedCorners: false`.
+- **Size Presets, Safe Patrol & Edge-Aware Bubbles:** Added `petSize` (`small`, `medium`, `large`) with visual center preservation, bounded corner/edge patrol waypoints yielding immediately (`25s` manual cooldown) to drag/clicks and honoring `focus`/`quiet`/`hidden`/`reducedMotion`, and screen/eye-safe top/bottom bubble positioning with configurable delay and auto-extended reading duration.
+
+### Phase 2: 6-Companion Solar Catalog & Integrated 3D Orbital Eyes (`catalog.ts`, `eye-system.ts`, `body-builder.ts`, `shaders.ts`, `OrbitalShowroomEngine.ts`)
+- **Expanded Cast to 6 Bodies:** Added local CC BY 4.0 `2K`/`1K`/`512` WebP textures for **Saturn** (including `ring_1k.webp` radial Cassini-division transparency) and **Neptune** alongside `sun`, `moon`, `earth`, and `mars` (`docs/assets/ASSET_SOURCES.md`).
+- **Sculpted 3D Eyes & Celestial Refinements:** Built contoured 3D orbital eyes (`eye-system.ts`) anchored to `tiltGroup` with natural blinking, pointer gaze tracking, and mood-specific eyelid expressions; tuned `sun` scale (`0.94`) & photospheric granulation contrast so eyes read clearly; added explicitly labeled stylized Phobos/Deimos orbital accents on `mars`.
+
+### Phase 1: Per-Message Speaker Attribution, Voice Precedence & Visible Attachment Errors (`chat-store.ts`, `service.ts`, `document-store.ts`, `docs-handlers.ts`)
+- Persisted captured `characterId`/`providerId`/`modelId`/`modelName` per assistant turn across mid-stream switches with deterministic legacy fallback, formalized 5-step TTS provider precedence + non-private ring diagnostics, surfaced `waitForBrowserVoices` enumeration and attachment IPC/validation errors in visible banners, and expanded regression tests (`26` suites / `112` tests).
+
 ## [Unreleased] — Phase 8: Branded NSIS Installer, Arabic RTL Localization & Release Quality
 
 ### Branded Windows Installer & Localization (`AUD-021`, `docs/decisions/004-windows-installer.md`)

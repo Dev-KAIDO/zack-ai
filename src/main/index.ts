@@ -242,7 +242,7 @@ if (!gotSingleInstanceLock) {
     });
 
     const handleDisplayChange = () => {
-      reclampPetWindowToDisplay(petWindow);
+      reclampPetWindowToDisplay(petWindow, preferences.getPetSettings());
     };
     screen.on('display-metrics-changed', handleDisplayChange);
     screen.on('display-added', handleDisplayChange);
@@ -256,7 +256,7 @@ if (!gotSingleInstanceLock) {
     });
 
     powerMonitor.on('resume', () => {
-      reclampPetWindowToDisplay(petWindow);
+      reclampPetWindowToDisplay(petWindow, preferences.getPetSettings());
       if (petWindow && !petWindow.isDestroyed()) {
         petWindow.webContents.send(IPC.STATE_CHANGED, 'idle');
       }

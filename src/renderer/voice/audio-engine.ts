@@ -14,6 +14,34 @@ export interface AudioDeviceItem {
   kind: 'audioinput' | 'audiooutput';
 }
 
+export function resolveMicErrorMessage(err: unknown, language: 'ar' | 'en' = 'ar'): string {
+  const errName =
+    typeof err === 'object' && err !== null && 'name' in err
+      ? String((err as { name?: unknown }).name)
+      : '';
+  if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError') {
+    return language === 'en'
+      ? 'Microphone permission was denied. Allow mic access in Windows Privacy settings.'
+      : 'تم رفض إذن المايكروفون. فعّل الوصول للمايكروفون من إعدادات الخصوصية في Windows.';
+  }
+  if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError') {
+    return language === 'en'
+      ? 'No microphone input device was found or selected device is disconnected.'
+      : 'لم يُعثر على جهاز مايكروفون متصل أو تم فصله.';
+  }
+  if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+    return language === 'en'
+      ? 'The microphone is busy in another application.'
+      : 'المايكروفون مستخدم حالياً من تطبيق آخر.';
+  }
+  if (err instanceof Error && err.message.trim()) {
+    return err.message;
+  }
+  return language === 'en'
+    ? 'Could not access microphone. Check system audio permissions.'
+    : 'تعذر الوصول إلى المايكروفون. تحقق من أذونات النظام.';
+}
+
 function arrayBufferToBase64(buf: ArrayBuffer): string {
   const bytes = new Uint8Array(buf);
   let binary = '';
@@ -47,6 +75,27 @@ export class VoiceAudioEngine {
   private activeBlobUrl: string | null = null;
   private playRafId: number | null = null;
   private speechFallbackTimer: ReturnType<typeof setInterval> | null = null;
+  private speechGen = 0;
+
+  private async waitForBrowserVoices(timeoutMs = 800): Promise<SpeechSynthesisVoice[]> {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+    const immediate = window.speechSynthesis.getVoices();
+    if (immediate.length > 0) return immediate;
+
+    return await new Promise<SpeechSynthesisVoice[]>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        window.speechSynthesis.removeEventListener?.('voiceschanged', onVoices);
+        resolve(window.speechSynthesis.getVoices());
+      };
+      const onVoices = () => done();
+      const timer = setTimeout(done, timeoutMs);
+      window.speechSynthesis.addEventListener?.('voiceschanged', onVoices);
+    });
+  }
 
   async listAudioDevices(): Promise<{
     inputs: AudioDeviceItem[];
@@ -80,10 +129,11 @@ export class VoiceAudioEngine {
 
   async startRecording(
     options: { deviceId?: string; noiseSuppression?: boolean },
-    onLevel: (level: number) => void
+    onLevel: (level: number) => void,
+    onUnexpectedEnd?: () => void
   ): Promise<void> {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error('واجهة المايكروفون غير متوفرة في هذه البيئة.');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      throw new Error('واجهة المايكروفون أو MediaRecorder غير متوفرة في هذه البيئة.');
     }
 
     const constraints: MediaStreamConstraints = {
@@ -101,7 +151,20 @@ export class VoiceAudioEngine {
     this.mediaStream = stream;
     this.recordedChunks = [];
 
-    const preferredTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'];
+    for (const track of stream.getAudioTracks()) {
+      track.onended = () => {
+        if (this.mediaRecorder && this.mediaRecorder.state !== 'inactive') {
+          onUnexpectedEnd?.();
+        }
+      };
+    }
+
+    const preferredTypes = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/ogg;codecs=opus',
+      'audio/mp4',
+    ];
     const supportedMime = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
     this.recordedMimeType = supportedMime ? supportedMime.split(';')[0] : 'audio/webm';
 
@@ -113,6 +176,9 @@ export class VoiceAudioEngine {
       if (ev.data.size > 0) {
         this.recordedChunks.push(ev.data);
       }
+    };
+    recorder.onerror = () => {
+      this.recordedChunks = [];
     };
     recorder.start(150);
     this.mediaRecorder = recorder;
@@ -180,6 +246,9 @@ export class VoiceAudioEngine {
     const blob = new Blob(this.recordedChunks, { type: this.recordedMimeType });
     this.recordedChunks = [];
     const buf = await blob.arrayBuffer();
+    if (buf.byteLength < 64) {
+      return null;
+    }
     return {
       audioBase64: arrayBufferToBase64(buf),
       mimeType: this.recordedMimeType,
@@ -195,7 +264,8 @@ export class VoiceAudioEngine {
       frames: LipSyncFrame[];
     },
     onAmplitude: (amp: number) => void,
-    onDone: () => void
+    onDone: () => void,
+    onError?: (reason: string) => void
   ): Promise<void> {
     this.stopSpeaking(onAmplitude);
 
@@ -216,7 +286,7 @@ export class VoiceAudioEngine {
           params.outputDeviceId
         );
       } catch {
-        // Fallback silently to default speaker if device unavailable
+        // Fallback to default speaker if explicit output device is disconnected
       }
     }
 
@@ -234,13 +304,28 @@ export class VoiceAudioEngine {
       }
       this.activeAudio = null;
       onAmplitude(0);
+    };
+
+    audio.onended = () => {
+      cleanup();
+      onDone();
+    };
+    audio.onerror = () => {
+      const code = audio.error?.code;
+      const reason = audio.error?.message || (code ? `MediaError code ${code}` : 'Audio playback error');
+      cleanup();
+      onError?.(reason);
       onDone();
     };
 
-    audio.onended = cleanup;
-    audio.onerror = cleanup;
-
-    await audio.play();
+    try {
+      await audio.play();
+    } catch (err) {
+      cleanup();
+      onError?.(err instanceof Error ? err.message : 'Audio playback rejected.');
+      onDone();
+      return;
+    }
 
     let frameIdx = 0;
     const syncLoop = () => {
@@ -259,7 +344,7 @@ export class VoiceAudioEngine {
     this.playRafId = requestAnimationFrame(syncLoop);
   }
 
-  speakWithBrowserFallback(
+  async speakWithBrowserFallback(
     params: {
       text: string;
       language: 'ar' | 'en';
@@ -269,13 +354,21 @@ export class VoiceAudioEngine {
       voiceId?: string;
     },
     onAmplitude: (amp: number) => void,
-    onDone: () => void
-  ): void {
+    onDone: () => void,
+    onError?: (reason: string) => void
+  ): Promise<{ matchedVoiceName?: string; voiceCount: number }> {
     this.stopSpeaking(onAmplitude);
+    const currentGen = ++this.speechGen;
 
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      onError?.('Web Speech API is unavailable in this environment.');
       onDone();
-      return;
+      return { voiceCount: 0 };
+    }
+
+    const voices = await this.waitForBrowserVoices(800);
+    if (currentGen !== this.speechGen) {
+      return { voiceCount: voices.length };
     }
 
     const utterance = new SpeechSynthesisUtterance(params.text);
@@ -284,7 +377,6 @@ export class VoiceAudioEngine {
     utterance.pitch = params.pitch ?? 1.0;
     utterance.volume = params.volume;
 
-    const voices = window.speechSynthesis.getVoices();
     const explicit = params.voiceId
       ? voices.find((v) => v.name === params.voiceId || v.voiceURI === params.voiceId)
       : undefined;
@@ -299,6 +391,7 @@ export class VoiceAudioEngine {
 
     let phase = 0;
     utterance.onstart = () => {
+      if (this.speechFallbackTimer) clearInterval(this.speechFallbackTimer);
       this.speechFallbackTimer = setInterval(() => {
         phase += 0.55;
         onAmplitude(0.25 + Math.abs(Math.sin(phase)) * 0.65);
@@ -319,11 +412,19 @@ export class VoiceAudioEngine {
     };
 
     utterance.onend = finish;
-    utterance.onerror = finish;
+    utterance.onerror = (ev) => {
+      const code = (ev as SpeechSynthesisErrorEvent | undefined)?.error ?? 'unknown';
+      if (code !== 'interrupted' && code !== 'canceled') {
+        onError?.(`Browser speech error: ${code}`);
+      }
+      finish();
+    };
     window.speechSynthesis.speak(utterance);
+    return { matchedVoiceName: match?.name, voiceCount: voices.length };
   }
 
   stopSpeaking(onAmplitude?: (amp: number) => void): void {
+    this.speechGen += 1;
     if (this.playRafId !== null) {
       cancelAnimationFrame(this.playRafId);
       this.playRafId = null;

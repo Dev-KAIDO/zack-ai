@@ -12,8 +12,10 @@ import {
   BookOpen,
   Bot,
   Brain,
+  Check,
   ChevronDown,
   ChevronUp,
+  Copy,
   Database,
   EyeOff,
   FileSpreadsheet,
@@ -25,6 +27,8 @@ import {
   Monitor,
   Orbit,
   Paperclip,
+  Pencil,
+  RotateCcw,
   Send,
   Sparkles,
   Square,
@@ -40,10 +44,14 @@ import type { CompanionEmotion, InteractionMode } from '../../../shared/types';
 import { getCelestialPreviewImageUrl } from '../../celestial/texture-manifest';
 import type { SettingsTab } from '../../features/settings/SettingsView';
 import { useAgentStore } from '../../stores/agent-store';
-import { useChatStore } from '../../stores/chat-store';
+import {
+  resolveMessageSpeakerAttribution,
+  useChatStore,
+} from '../../stores/chat-store';
 import { useComputerStore } from '../../stores/computer-store';
 import { useDocumentStore, DRAFT_CONV_KEY } from '../../stores/document-store';
 import { useVoiceStore } from '../../stores/voice-store';
+import MarkdownRenderer from './MarkdownRenderer';
 import ModelPicker from './ModelPicker';
 
 const CelestialViewport = React.lazy(() => import('../celestial/CelestialViewport'));
@@ -73,6 +81,7 @@ export default function ChatView({
     messages,
     isStreaming,
     streamingText,
+    pendingRequestMeta,
     error,
     hasConfiguredProvider,
     hasLocalProvider,
@@ -89,6 +98,8 @@ export default function ChatView({
     visionConsentGranted,
     pendingMemoryCandidates,
     sendMessage,
+    regenerateResponse,
+    editAndResendMessage,
     cancelStream,
     clearError,
     setSelectedModel,
@@ -103,6 +114,8 @@ export default function ChatView({
   const {
     byConv,
     isParsingFiles,
+    attachmentError,
+    clearAttachmentError,
     pickAndAttach,
     ingestFiles,
     removeAttachment,
@@ -136,10 +149,12 @@ export default function ChatView({
     isRecording,
     isTranscribing,
     isSpeaking,
+    speakingMessageId,
     speakingAmplitude,
     micLevel,
     error: voiceError,
     startRecording,
+    cancelRecording,
     stopRecordingAndTranscribe,
     speakText,
     stopSpeaking,
@@ -152,8 +167,13 @@ export default function ChatView({
   const [stageExpanded, setStageExpanded] = useState(true);
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [editCandText, setEditCandText] = useState('');
+  const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
+  const [editingMsgId, setEditingMsgId] = useState<string | null>(null);
+  const [editingMsgText, setEditingMsgText] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const pttStartedAtRef = useRef<number>(0);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -188,10 +208,11 @@ export default function ChatView({
   const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
   const activeCharIdentity =
     i18n.language === 'en' ? activeChar.scientificIdentity.en : activeChar.scientificIdentity.ar;
-  const activeCharThumb = getCelestialPreviewImageUrl(activeChar.visual.textureSet);
+  const streamingChar = getCharacterProfile(pendingRequestMeta?.characterId ?? activeChar.id);
+  const streamingCharThumb = getCelestialPreviewImageUrl(streamingChar.visual.textureSet);
 
   const companionEmotion: CompanionEmotion =
-    error || voiceError
+    error || voiceError || attachmentError
       ? 'concerned'
       : isRecording
         ? 'listening'
@@ -269,24 +290,73 @@ export default function ChatView({
     }
   };
 
-  const finishVoiceAndSend = async () => {
+  const finishVoiceCapture = async () => {
     const transcript = await stopRecordingAndTranscribe(langHint);
     if (!transcript) return;
-    if (!input.trim()) {
-      const started = await sendMessage(transcript);
-      if (!started) {
-        setInput(transcript);
-      }
-    } else {
-      setInput((prev) => `${prev.trim()} ${transcript}`.trim());
-    }
+    setInput((prev) => (prev.trim() ? `${prev.trim()} ${transcript}` : transcript));
+    inputRef.current?.focus();
   };
 
   const handleMicToggle = () => {
     if (isRecording) {
-      void finishVoiceAndSend();
+      void finishVoiceCapture();
     } else {
-      void startRecording();
+      void startRecording(langHint);
+    }
+  };
+
+  const handlePttDown = (e: React.PointerEvent<HTMLButtonElement>) => {
+    pttStartedAtRef.current = Date.now();
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Ignore synthetic events in tests
+    }
+    void startRecording(langHint);
+  };
+
+  const handlePttUp = (e: React.PointerEvent<HTMLButtonElement>) => {
+    try {
+      if (e.currentTarget.hasPointerCapture?.(e.pointerId)) {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      }
+    } catch {
+      // Ignore
+    }
+    const elapsed = Date.now() - pttStartedAtRef.current;
+    if (elapsed < 280) {
+      void cancelRecording();
+      return;
+    }
+    void finishVoiceCapture();
+  };
+
+  const handlePttCancel = () => {
+    void cancelRecording();
+  };
+
+  const handleCopyMessage = async (msgId: string, content: string) => {
+    try {
+      await navigator.clipboard.writeText(content);
+      setCopiedMsgId(msgId);
+      setTimeout(() => {
+        setCopiedMsgId((prev) => (prev === msgId ? null : prev));
+      }, 1800);
+    } catch {
+      // Clipboard write unavailable
+    }
+  };
+
+  const handleStartEditMessage = (msgId: string, content: string) => {
+    setEditingMsgId(msgId);
+    setEditingMsgText(content);
+  };
+
+  const handleConfirmEditMessage = async (msgId: string) => {
+    const ok = await editAndResendMessage(msgId, editingMsgText);
+    if (ok) {
+      setEditingMsgId(null);
+      setEditingMsgText('');
     }
   };
 
@@ -540,91 +610,206 @@ export default function ChatView({
           </div>
         )}
 
-        {messages.map((msg) => (
-          <div
-            key={msg.id}
-            className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}
-          >
-            {msg.role === 'assistant' && (
-              <span className="chat-avatar-disk" aria-hidden="true">
-                {activeCharThumb ? (
-                  <img src={activeCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
-                ) : (
-                  <Orbit size={14} />
-                )}
-              </span>
-            )}
-            <div className="chat-bubble-content">
-              {msg.attachments && msg.attachments.length > 0 && (
-                <div className="msg-attachments-row">
-                  {msg.attachments.map((att, idx) => (
-                    <span key={att.id ?? idx} className="cap-badge">
-                      {att.kind === 'image' ? <ImageIcon size={12} /> : <FileText size={12} />}{' '}
-                      {att.name} ({formatByteSize(att.size)})
-                    </span>
-                  ))}
-                </div>
+        {messages.map((msg) => {
+          const speaker = msg.role === 'assistant' ? resolveMessageSpeakerAttribution(msg) : null;
+          const speakerProfile = speaker ? getCharacterProfile(speaker.characterId) : null;
+          const speakerThumb =
+            speaker && !speaker.isLegacyFallback && speakerProfile
+              ? getCelestialPreviewImageUrl(speakerProfile.visual.textureSet)
+              : undefined;
+          const speakerLabel =
+            speaker && speakerProfile
+              ? speaker.isLegacyFallback
+                ? t('chat.legacySpeakerBadge')
+                : langHint === 'en'
+                  ? speakerProfile.localizedName.en
+                  : speakerProfile.localizedName.ar
+              : null;
+          const isThisMsgSpeaking = isSpeaking && speakingMessageId === msg.id;
+
+          return (
+            <div
+              key={msg.id}
+              className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}
+            >
+              {msg.role === 'assistant' && (
+                <span
+                  className="chat-avatar-disk"
+                  aria-hidden="true"
+                  title={speakerLabel ?? undefined}
+                >
+                  {speakerThumb ? (
+                    <img src={speakerThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
+                  ) : (
+                    <Orbit size={14} />
+                  )}
+                </span>
               )}
+              <div className="chat-bubble-content">
+                {msg.role === 'assistant' && speakerLabel && (
+                  <div className="msg-attribution-row">
+                    <span className="cap-badge">{speakerLabel}</span>
+                    {(speaker?.modelName || speaker?.modelId) && (
+                      <span className="sidebar-conv-time">
+                        {speaker.providerId ? `${speaker.providerId} · ` : ''}
+                        {speaker.modelName || speaker.modelId}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-              <p>{msg.content}</p>
-
-              {msg.knowledgeSources && msg.knowledgeSources.length > 0 && (
-                <div className="msg-knowledge-sources">
-                  <span className="sidebar-conv-time">
-                    <Database size={11} aria-hidden="true" /> {t('chat.knowledgeSourcesUsed')}
-                  </span>
-                  <div className="pdf-search-hits">
-                    {msg.knowledgeSources.map((src, sIdx) => (
-                      <span
-                        key={`${src.filePath}-${src.lineRange}-${sIdx}`}
-                        className="cap-badge"
-                        title={src.filePath}
-                      >
-                        {src.fileName} · {src.lineRange}
+                {msg.attachments && msg.attachments.length > 0 && (
+                  <div className="msg-attachments-row">
+                    {msg.attachments.map((att, idx) => (
+                      <span key={att.id ?? idx} className="cap-badge">
+                        {att.kind === 'image' ? <ImageIcon size={12} /> : <FileText size={12} />}{' '}
+                        {att.name} ({formatByteSize(att.size)})
                       </span>
                     ))}
                   </div>
-                </div>
-              )}
-
-              <div className="chat-bubble-footer">
-                <span className="chat-timestamp">
-                  {new Date(msg.timestamp).toLocaleTimeString(locale, {
-                    hour: '2-digit',
-                    minute: '2-digit',
-                  })}
-                </span>
-                {msg.role === 'assistant' && (
-                  <button
-                    type="button"
-                    className="speak-msg-btn"
-                    onClick={() => (isSpeaking ? stopSpeaking() : void speakText(msg.content))}
-                    title={isSpeaking ? t('voice.stopSpeakingBtn') : t('voice.readAloud')}
-                    aria-label={t('voice.readAloud')}
-                  >
-                    {isSpeaking ? <Square size={13} /> : <Volume2 size={13} />}
-                  </button>
                 )}
+
+                {editingMsgId === msg.id ? (
+                  <div className="msg-edit-box">
+                    <textarea
+                      className="chat-input"
+                      value={editingMsgText}
+                      onChange={(e) => setEditingMsgText(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !e.shiftKey) {
+                          e.preventDefault();
+                          void handleConfirmEditMessage(msg.id);
+                        } else if (e.key === 'Escape') {
+                          setEditingMsgId(null);
+                        }
+                      }}
+                      rows={2}
+                      dir="auto"
+                    />
+                    <div className="msg-edit-actions">
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        onClick={() => setEditingMsgId(null)}
+                      >
+                        {t('chat.cancelEdit')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={!editingMsgText.trim() || isStreaming}
+                        onClick={() => void handleConfirmEditMessage(msg.id)}
+                      >
+                        {t('chat.saveResend')}
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <MarkdownRenderer content={msg.content} />
+                )}
+
+                {msg.knowledgeSources && msg.knowledgeSources.length > 0 && (
+                  <div className="msg-knowledge-sources">
+                    <span className="sidebar-conv-time">
+                      <Database size={11} aria-hidden="true" /> {t('chat.knowledgeSourcesUsed')}
+                    </span>
+                    <div className="pdf-search-hits">
+                      {msg.knowledgeSources.map((src, sIdx) => (
+                        <span
+                          key={`${src.filePath}-${src.lineRange}-${sIdx}`}
+                          className="cap-badge"
+                          title={src.filePath}
+                        >
+                          {src.fileName} · {src.lineRange}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                <div className="chat-bubble-footer">
+                  <span className="chat-timestamp">
+                    {new Date(msg.timestamp).toLocaleTimeString(locale, {
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
+
+                  <div className="msg-actions-row">
+                    <button
+                      type="button"
+                      className="speak-msg-btn"
+                      onClick={() => void handleCopyMessage(msg.id, msg.content)}
+                      title={copiedMsgId === msg.id ? t('chat.copiedDone') : t('chat.copyMsg')}
+                      aria-label={copiedMsgId === msg.id ? t('chat.copiedDone') : t('chat.copyMsg')}
+                    >
+                      {copiedMsgId === msg.id ? <Check size={13} /> : <Copy size={13} />}
+                    </button>
+
+                    {msg.role === 'user' && !isStreaming && editingMsgId !== msg.id && (
+                      <button
+                        type="button"
+                        className="speak-msg-btn"
+                        onClick={() => handleStartEditMessage(msg.id, msg.content)}
+                        title={t('chat.editResend')}
+                        aria-label={t('chat.editResend')}
+                      >
+                        <Pencil size={13} />
+                      </button>
+                    )}
+
+                    {msg.role === 'assistant' && !isStreaming && (
+                      <button
+                        type="button"
+                        className="speak-msg-btn"
+                        onClick={() => void regenerateResponse(msg.id)}
+                        title={t('chat.regenerate')}
+                        aria-label={t('chat.regenerate')}
+                      >
+                        <RotateCcw size={13} />
+                      </button>
+                    )}
+
+                    {msg.role === 'assistant' && (
+                      <button
+                        type="button"
+                        className="speak-msg-btn"
+                        onClick={() =>
+                          isThisMsgSpeaking
+                            ? stopSpeaking()
+                            : void speakText(msg.content, undefined, msg.characterId, msg.id)
+                        }
+                        title={isThisMsgSpeaking ? t('voice.stopSpeakingBtn') : t('voice.readAloud')}
+                        aria-label={isThisMsgSpeaking ? t('voice.stopSpeakingBtn') : t('voice.readAloud')}
+                      >
+                        {isThisMsgSpeaking ? <Square size={13} /> : <Volume2 size={13} />}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
 
         {isStreaming && (
           <div className="chat-bubble chat-bubble-assistant">
             <span className="chat-avatar-disk" aria-hidden="true">
-              {activeCharThumb ? (
-                <img src={activeCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
+              {streamingCharThumb ? (
+                <img src={streamingCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
               ) : (
                 <Orbit size={14} />
               )}
             </span>
             <div className="chat-bubble-content">
+              <div className="msg-attribution-row">
+                <span className="cap-badge">
+                  {langHint === 'en' ? streamingChar.localizedName.en : streamingChar.localizedName.ar}
+                </span>
+                <span className="sidebar-conv-time">{t('chat.streamingBadge')}</span>
+              </div>
               {streamingText ? (
-                <p className="chat-streaming-text">
-                  {streamingText}
-                  <span className="streaming-cursor" aria-hidden="true" />
-                </p>
+                <MarkdownRenderer content={streamingText} streaming />
               ) : (
                 <div className="chat-typing">
                   <span className="typing-dot" />
@@ -632,6 +817,17 @@ export default function ChatView({
                   <span className="typing-dot" />
                 </div>
               )}
+              <div className="chat-bubble-footer">
+                <button
+                  type="button"
+                  className="speak-msg-btn"
+                  onClick={cancelStream}
+                  title={t('chat.stopStream')}
+                  aria-label={t('chat.stopStream')}
+                >
+                  <Square size={12} /> <span>{t('chat.stopStream')}</span>
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -699,10 +895,10 @@ export default function ChatView({
           </div>
         )}
 
-        {(error || voiceError) && (
+        {(error || voiceError || attachmentError) && (
           <div className="chat-error" role="alert">
             <span>
-              <AlertTriangle size={14} aria-hidden="true" /> {error || voiceError}
+              <AlertTriangle size={14} aria-hidden="true" /> {error || voiceError || attachmentError}
             </span>
             <button
               type="button"
@@ -710,6 +906,7 @@ export default function ChatView({
               onClick={() => {
                 clearError();
                 clearVoiceError();
+                clearAttachmentError();
               }}
             >
               {t('chat.dismissError')}
@@ -734,13 +931,22 @@ export default function ChatView({
               </div>
             )}
             {isRecording && (
-              <button
-                type="button"
-                className="btn-danger"
-                onClick={() => void finishVoiceAndSend()}
-              >
-                {t('voice.stopMicBtn')}
-              </button>
+              <div className="msg-actions-row">
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void cancelRecording()}
+                >
+                  {t('voice.cancelMicBtn')}
+                </button>
+                <button
+                  type="button"
+                  className="btn-danger"
+                  onClick={() => void finishVoiceCapture()}
+                >
+                  {t('voice.stopMicBtn')}
+                </button>
+              </div>
             )}
           </div>
         )}
@@ -947,9 +1153,9 @@ export default function ChatView({
                 type="button"
                 className={`chat-mic-btn ${isRecording ? 'chat-mic-btn-active' : ''}`}
                 disabled={isStreaming || isTranscribing}
-                onPointerDown={() => void startRecording()}
-                onPointerUp={() => void finishVoiceAndSend()}
-                onPointerCancel={() => void finishVoiceAndSend()}
+                onPointerDown={handlePttDown}
+                onPointerUp={handlePttUp}
+                onPointerCancel={handlePttCancel}
                 title={t('voice.micHoldPtt')}
                 aria-label={t('voice.micHoldPtt')}
               >
@@ -969,6 +1175,7 @@ export default function ChatView({
             )}
 
             <textarea
+              ref={inputRef}
               className="chat-input"
               value={input}
               onChange={(e) => setInput(e.target.value)}

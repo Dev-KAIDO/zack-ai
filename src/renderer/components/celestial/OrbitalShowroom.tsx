@@ -464,6 +464,13 @@ export default function OrbitalShowroom({
           </div>
 
           <p className="character-scientific">{focusedIdentity}</p>
+          {focusedChar.visual.orbitalAccent && (
+            <p className="api-key-desc">
+              {isEn
+                ? focusedChar.visual.orbitalAccent.labelEn
+                : focusedChar.visual.orbitalAccent.labelAr}
+            </p>
+          )}
           <p className="api-key-desc">
             {isEn ? focusedChar.taglineEn : focusedChar.taglineAr}
           </p>

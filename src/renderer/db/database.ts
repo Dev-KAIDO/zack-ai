@@ -196,6 +196,49 @@ export async function addMessage(conversationId: string, message: ChatMessage): 
   return message.id;
 }
 
+export async function updateMessageContent(
+  conversationId: string,
+  messageId: string,
+  content: string
+): Promise<void> {
+  const existing = await db.messages.get(messageId);
+  const nextVersion = (existing?.version ?? 1) + 1;
+  const updatedAt = Date.now();
+  await db.transaction('rw', db.messages, db.conversations, async () => {
+    await db.messages.update(messageId, { content, timestamp: updatedAt, version: nextVersion });
+    await db.conversations.update(conversationId, { updatedAt });
+  });
+  if (existing) {
+    enqueueSyncSafe({
+      entityType: 'message',
+      entityId: messageId,
+      operation: 'upsert',
+      payload: { ...existing, content, timestamp: updatedAt, version: nextVersion },
+    });
+  }
+}
+
+export async function deleteMessagesByIds(
+  conversationId: string,
+  messageIds: string[]
+): Promise<void> {
+  if (messageIds.length === 0) return;
+  const existing = await db.messages.bulkGet(messageIds);
+  await db.transaction('rw', db.messages, db.conversations, async () => {
+    await db.messages.bulkDelete(messageIds);
+    await db.conversations.update(conversationId, { updatedAt: Date.now() });
+  });
+  for (let i = 0; i < messageIds.length; i++) {
+    const rec = existing[i];
+    enqueueSyncSafe({
+      entityType: 'message',
+      entityId: messageIds[i],
+      operation: 'delete',
+      payload: rec ? { ...rec } : { id: messageIds[i], conversationId },
+    });
+  }
+}
+
 export async function deleteConversation(id: string): Promise<void> {
   const existing = await db.conversations.get(id);
   await db.transaction('rw', db.messages, db.conversations, db.attachedDocs, async () => {

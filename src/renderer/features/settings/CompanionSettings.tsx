@@ -7,7 +7,7 @@
 
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { InteractionMode } from '../../../shared/types';
+import type { InteractionMode, PetSizePreset } from '../../../shared/types';
 import { setAppLanguage, type SupportedLanguage } from '../../i18n';
 import { useChatStore } from '../../stores/chat-store';
 
@@ -17,6 +17,7 @@ interface CompanionSettingsProps {
 }
 
 const INTERACTION_MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
+const PET_SIZE_PRESETS: PetSizePreset[] = ['small', 'medium', 'large'];
 
 export default function CompanionSettings({
   showLanguagePicker = true,
@@ -100,6 +101,64 @@ export default function CompanionSettings({
               checked={petSettings.reducedMotion}
               onChange={(e) => void updatePetSettings({ reducedMotion: e.target.checked })}
             />
+          </label>
+
+          <label className="toggle-row">
+            <span>{t('companion.autonomousLabel')}</span>
+            <input
+              type="checkbox"
+              checked={petSettings.autonomousMovement !== false}
+              onChange={(e) => void updatePetSettings({ autonomousMovement: e.target.checked })}
+            />
+          </label>
+
+          <div className="toggle-row">
+            <span>{t('companion.sizeLabel')}</span>
+            <div className="language-picker">
+              {PET_SIZE_PRESETS.map((size) => {
+                const currentSize = petSettings.petSize ?? 'medium';
+                return (
+                  <button
+                    key={size}
+                    type="button"
+                    className={`lang-btn ${currentSize === size ? 'lang-btn-active' : ''}`}
+                    onClick={() => void updatePetSettings({ petSize: size })}
+                  >
+                    {t(`companion.sizes.${size}`)}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <label className="toggle-row">
+            <span>{t('companion.bubbleDelayLabel')}</span>
+            <select
+              className="chat-model-select"
+              value={String(petSettings.bubbleDelayMs ?? 260)}
+              onChange={(e) =>
+                void updatePetSettings({ bubbleDelayMs: Number(e.target.value) })
+              }
+            >
+              <option value="0">{t('companion.bubbleDelays.instant')}</option>
+              <option value="260">{t('companion.bubbleDelays.gentle')}</option>
+              <option value="650">{t('companion.bubbleDelays.deliberate')}</option>
+            </select>
+          </label>
+
+          <label className="toggle-row">
+            <span>{t('companion.bubbleDurationLabel')}</span>
+            <select
+              className="chat-model-select"
+              value={String(petSettings.bubbleDurationMs ?? 4200)}
+              onChange={(e) =>
+                void updatePetSettings({ bubbleDurationMs: Number(e.target.value) })
+              }
+            >
+              <option value="2500">{t('companion.bubbleDurations.brief')}</option>
+              <option value="4200">{t('companion.bubbleDurations.balanced')}</option>
+              <option value="6500">{t('companion.bubbleDurations.extended')}</option>
+            </select>
           </label>
 
           <label className="toggle-row">

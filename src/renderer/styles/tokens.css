@@ -1,45 +1,68 @@
 /**
- * Zack AI — Deep-Space Obsidian & Celestial Brass Design Tokens (Phase 1)
+ * Zack AI — Deep-Space Obsidian & Dark Frosted Glass Design Tokens (Phases 1 & 5)
  *
- * Replaces generic electric-blue wash while maintaining legacy CSS variable
- * aliases cleanly so existing surfaces transition smoothly across phases.
+ * Inspired by subtle Milky Way night-sky contrast, dark frosted glass planes
+ * with hairline specular edges, smoky popovers, and pill active highlights.
  */
 
 :root {
-  /* Core Space Surfaces */
-  --space-void: #05060a;
-  --space-abyss: #090b12;
-  --space-panel: #0b0e17;
-  --space-elevated: rgba(16, 20, 32, 0.88);
-  --space-card: rgba(13, 16, 26, 0.82);
-  --space-hover: rgba(226, 232, 245, 0.06);
+  color-scheme: dark;
+
+  /* Core Night-Sky & Space Surfaces */
+  --space-void: #04060c;
+  --space-abyss: #070b14;
+  --space-panel: rgba(9, 13, 24, 0.8);
+  --space-elevated: rgba(14, 19, 32, 0.78);
+  --space-card: rgba(13, 18, 30, 0.68);
+  --space-input: rgba(9, 13, 23, 0.72);
+  --space-hover: rgba(214, 228, 252, 0.08);
   --space-active: rgba(216, 166, 87, 0.14);
+
+  /* Dark Frosted Glass Primitives */
+  --glass-surface: rgba(14, 20, 34, 0.64);
+  --glass-popover-bg: rgba(11, 15, 26, 0.88);
+  --glass-sheen: linear-gradient(
+    135deg,
+    rgba(202, 222, 252, 0.09) 0%,
+    rgba(16, 23, 40, 0.02) 48%,
+    rgba(202, 222, 252, 0.06) 100%
+  );
+  --glass-edge: rgba(214, 228, 252, 0.16);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --glass-pill-active: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(216, 166, 87, 0.11) 100%
+  );
+  --glass-pill-border: rgba(235, 242, 255, 0.26);
 
   /* Celestial Accents & Semantics */
   --accent-stellar: #d8a657;
   --accent-stellar-hover: #e5b76b;
-  --accent-stellar-glow: rgba(216, 166, 87, 0.22);
+  --accent-stellar-glow: rgba(216, 166, 87, 0.24);
   --accent-solar: #e07a38;
   --accent-lunar: #cbd5e1;
   --accent-earth: #4d88c4;
   --accent-mars: #c85a3a;
+  --accent-saturn: #e2be7d;
+  --accent-neptune: #4b82e8;
 
   --status-ok: #4caf7d;
   --status-warn: #e2a43b;
   --status-danger: #d9534f;
 
-  /* Typography Contrast */
+  /* Typography Contrast (WCAG AA on dark space glass) */
   --text-primary: #f4f1ea;
-  --text-secondary: #9aa6be;
-  --text-muted: #68758f;
+  --text-secondary: #a6b3cc;
+  --text-muted: #7b89a6;
   --text-on-accent: #07090f;
 
   /* Hairline Borders & Depth */
-  --border-subtle: rgba(226, 232, 245, 0.09);
-  --border-strong: rgba(226, 232, 245, 0.16);
-  --border-focus: rgba(216, 166, 87, 0.55);
+  --border-subtle: rgba(214, 228, 252, 0.11);
+  --border-strong: rgba(214, 228, 252, 0.2);
+  --border-focus: rgba(216, 166, 87, 0.62);
 
-  /* Backward-compatible semantic aliases used by globals.css */
+  /* Semantic Aliases */
   --bg-deep: var(--space-void);
   --bg-panel: var(--space-panel);
   --bg-glass: var(--space-elevated);
@@ -55,13 +78,13 @@
   --border: var(--border-subtle);
   --border-glow: var(--border-focus);
 
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
 
-  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.14), 0 8px 24px rgba(0, 0, 0, 0.45);
-  --shadow-card: 0 4px 20px rgba(0, 0, 0, 0.45);
+  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.18), 0 8px 26px rgba(0, 0, 0, 0.45);
+  --shadow-card: var(--glass-specular), 0 10px 30px rgba(0, 0, 0, 0.45);
 
   --font-ar: 'Cairo', 'Segoe UI', sans-serif;
   --font-en: 'Inter', 'Segoe UI', sans-serif;

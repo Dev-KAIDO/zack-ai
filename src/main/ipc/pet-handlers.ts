@@ -7,9 +7,19 @@
 import { BrowserWindow, ipcMain, screen } from 'electron';
 import log from 'electron-log';
 import { IPC } from '../../shared/constants/ipc-channels';
+import {
+  clampOverlayToWorkArea,
+  computeSafePatrolWaypoints,
+  easeInOutCubic,
+  isAutonomousMovementAllowed,
+  type WorkAreaRect,
+} from '../../shared/celestial/overlay-motion';
 import type { PetSettings } from '../../shared/types';
 import type { PreferencesStore } from '../storage/preferences-store';
-import { getDefaultPetPosition } from '../windows/pet-window';
+import {
+  getDefaultPetPosition,
+  resizePetWindowPreservingCenter,
+} from '../windows/pet-window';
 import { validateSender } from './validator';
 
 /**
@@ -21,16 +31,9 @@ export function clampPetCoordinates(
   y: number,
   winWidth: number,
   winHeight: number,
-  workArea: { x: number; y: number; width: number; height: number }
+  workArea: WorkAreaRect
 ): [number, number] {
-  const minX = workArea.x;
-  const minY = workArea.y;
-  const maxX = Math.max(minX, workArea.x + workArea.width - winWidth);
-  const maxY = Math.max(minY, workArea.y + workArea.height - winHeight);
-
-  const clampedX = Math.min(Math.max(Math.round(x), minX), maxX);
-  const clampedY = Math.min(Math.max(Math.round(y), minY), maxY);
-  return [clampedX, clampedY];
+  return clampOverlayToWorkArea(x, y, winWidth, winHeight, workArea);
 }
 
 /**
@@ -62,6 +65,137 @@ export function setupPetIPC(
   mainWindow: BrowserWindow,
   preferences: PreferencesStore
 ): void {
+  let isUserDragging = false;
+  let dragReleaseTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastManualInteractionMs = 0;
+  let patrolState: 'resting' | 'gliding' = 'resting';
+  let phaseStartedAtMs = Date.now();
+  let restDurationMs = 9000;
+  const glideDurationMs = 2600;
+  let glideStart = { x: 0, y: 0 };
+  let glideTarget = { x: 0, y: 0 };
+  let waypointIdx = 0;
+  let anchorPos: { x: number; y: number } | null = null;
+  let glideTimer: ReturnType<typeof setInterval> | null = null;
+
+  const stopActiveGlide = () => {
+    if (glideTimer) {
+      clearInterval(glideTimer);
+      glideTimer = null;
+    }
+    patrolState = 'resting';
+    phaseStartedAtMs = Date.now();
+  };
+
+  const syncAnchorFromWindowOrPrefs = () => {
+    const prefs = preferences.getPetSettings();
+    if (prefs.position) {
+      anchorPos = { x: prefs.position.x, y: prefs.position.y };
+      return;
+    }
+    if (!petWindow.isDestroyed()) {
+      const [wx, wy] = petWindow.getPosition();
+      anchorPos = { x: wx, y: wy };
+    }
+  };
+  syncAnchorFromWindowOrPrefs();
+
+  const beginNextPatrolStep = () => {
+    if (petWindow.isDestroyed()) return;
+    const settings = preferences.getPetSettings();
+    const now = Date.now();
+    if (
+      !isAutonomousMovementAllowed({
+        settings,
+        isUserDragging,
+        lastManualInteractionMs,
+        nowMs: now,
+      })
+    ) {
+      return;
+    }
+
+    const bounds = petWindow.getBounds();
+    const anchor = anchorPos ?? { x: bounds.x, y: bounds.y };
+    const display = screen.getDisplayNearestPoint({
+      x: Math.round(anchor.x + bounds.width / 2),
+      y: Math.round(anchor.y + bounds.height / 2),
+    });
+    const waypoints = computeSafePatrolWaypoints({
+      anchorX: anchor.x,
+      anchorY: anchor.y,
+      winWidth: bounds.width,
+      winHeight: bounds.height,
+      workArea: display.workArea,
+    });
+    if (waypoints.length <= 1) return;
+
+    waypointIdx = (waypointIdx + 1) % waypoints.length;
+    const target = waypoints[waypointIdx];
+    if (Math.hypot(target.x - bounds.x, target.y - bounds.y) < 4) return;
+
+    patrolState = 'gliding';
+    phaseStartedAtMs = now;
+    glideStart = { x: bounds.x, y: bounds.y };
+    glideTarget = { x: target.x, y: target.y };
+
+    if (glideTimer) clearInterval(glideTimer);
+    glideTimer = setInterval(() => {
+      if (petWindow.isDestroyed()) {
+        stopActiveGlide();
+        return;
+      }
+      const curSettings = preferences.getPetSettings();
+      const tickNow = Date.now();
+      if (
+        !isAutonomousMovementAllowed({
+          settings: curSettings,
+          isUserDragging,
+          lastManualInteractionMs,
+          nowMs: tickNow,
+        })
+      ) {
+        stopActiveGlide();
+        return;
+      }
+
+      const progress = Math.min(1, (tickNow - phaseStartedAtMs) / glideDurationMs);
+      const eased = easeInOutCubic(progress);
+      const nextX = glideStart.x + (glideTarget.x - glideStart.x) * eased;
+      const nextY = glideStart.y + (glideTarget.y - glideStart.y) * eased;
+      const [bw, bh] = petWindow.getSize();
+      const curDisplay = screen.getDisplayNearestPoint({
+        x: Math.round(nextX + bw / 2),
+        y: Math.round(nextY + bh / 2),
+      });
+      const [cx, cy] = clampPetCoordinates(nextX, nextY, bw, bh, curDisplay.workArea);
+      petWindow.setPosition(cx, cy);
+
+      if (progress >= 1) {
+        stopActiveGlide();
+        restDurationMs = 7500 + ((waypointIdx * 1900) % 4500);
+      }
+    }, 34);
+  };
+
+  const patrolScheduler = setInterval(() => {
+    if (petWindow.isDestroyed()) {
+      clearInterval(patrolScheduler);
+      stopActiveGlide();
+      return;
+    }
+    if (patrolState !== 'resting') return;
+    const now = Date.now();
+    if (now - phaseStartedAtMs < restDurationMs) return;
+    beginNextPatrolStep();
+  }, 1000);
+
+  petWindow.once('closed', () => {
+    clearInterval(patrolScheduler);
+    if (dragReleaseTimer) clearTimeout(dragReleaseTimer);
+    stopActiveGlide();
+  });
+
   ipcMain.on(
     IPC.PET_SET_IGNORE_MOUSE,
     (event, ignore: unknown, options?: unknown) => {
@@ -80,17 +214,35 @@ export function setupPetIPC(
     }
   );
 
+  ipcMain.on(IPC.PET_MANUAL_INTERACTION, (event) => {
+    if (!validateSender(event)) return;
+    lastManualInteractionMs = Date.now();
+    stopActiveGlide();
+  });
+
   ipcMain.on(IPC.PET_SET_POSITION, (event, x: unknown, y: unknown) => {
     if (!validateSender(event) || petWindow.isDestroyed()) return;
     if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) {
       return;
     }
 
+    isUserDragging = true;
+    lastManualInteractionMs = Date.now();
+    stopActiveGlide();
+
     const [winWidth, winHeight] = petWindow.getSize();
     const display = screen.getDisplayNearestPoint({ x: Math.round(x), y: Math.round(y) });
     const [clampedX, clampedY] = clampPetCoordinates(x, y, winWidth, winHeight, display.workArea);
     petWindow.setPosition(clampedX, clampedY);
+    anchorPos = { x: clampedX, y: clampedY };
+    waypointIdx = 0;
     preferences.updatePetSettings({ position: { x: clampedX, y: clampedY } });
+    // Clear active drag flag shortly after stream of move events finishes
+    if (dragReleaseTimer) clearTimeout(dragReleaseTimer);
+    dragReleaseTimer = setTimeout(() => {
+      isUserDragging = false;
+      dragReleaseTimer = null;
+    }, 450);
   });
 
   ipcMain.handle(IPC.PET_GET_POSITION, (event) => {
@@ -104,12 +256,30 @@ export function setupPetIPC(
     return display.workAreaSize;
   });
 
+  ipcMain.handle(IPC.PET_GET_OVERLAY_CONTEXT, (event) => {
+    if (!validateSender(event) || petWindow.isDestroyed()) {
+      const workArea = screen.getPrimaryDisplay().workArea;
+      return {
+        bounds: { x: workArea.x, y: workArea.y, width: 336, height: 356 },
+        workArea,
+      };
+    }
+    const bounds = petWindow.getBounds();
+    const display = screen.getDisplayMatching(bounds);
+    return { bounds, workArea: display.workArea };
+  });
+
   ipcMain.handle(IPC.PET_RESET_POSITION, (event) => {
     if (!validateSender(event)) return [0, 0];
-    const [defaultX, defaultY] = getDefaultPetPosition();
+    stopActiveGlide();
+    lastManualInteractionMs = Date.now();
+    const currentSettings = preferences.getPetSettings();
+    const [defaultX, defaultY] = getDefaultPetPosition(currentSettings);
     if (!petWindow.isDestroyed()) {
       petWindow.setPosition(defaultX, defaultY);
     }
+    anchorPos = { x: defaultX, y: defaultY };
+    waypointIdx = 0;
     const updated = preferences.updatePetSettings({ position: { x: defaultX, y: defaultY } });
     applyAndBroadcastPetSettings(updated, mainWindow, petWindow);
     return [defaultX, defaultY];
@@ -122,9 +292,32 @@ export function setupPetIPC(
 
   ipcMain.handle(IPC.PET_UPDATE_SETTINGS, (event, patch: unknown) => {
     if (!validateSender(event)) return preferences.getPetSettings();
+    const prev = preferences.getPetSettings();
     const safePatch =
       typeof patch === 'object' && patch !== null ? (patch as Partial<PetSettings>) : {};
-    const updated = preferences.updatePetSettings(safePatch);
+    let updated = preferences.updatePetSettings(safePatch);
+
+    if (safePatch.petSize && safePatch.petSize !== prev.petSize) {
+      const resizedPos = resizePetWindowPreservingCenter(petWindow, updated);
+      if (resizedPos) {
+        anchorPos = { x: resizedPos[0], y: resizedPos[1] };
+        waypointIdx = 0;
+        updated = preferences.updatePetSettings({
+          position: { x: resizedPos[0], y: resizedPos[1] },
+        });
+      }
+    }
+
+    if (
+      updated.autonomousMovement === false ||
+      updated.reducedMotion ||
+      updated.mode === 'focus' ||
+      updated.mode === 'quiet' ||
+      updated.mode === 'hidden'
+    ) {
+      stopActiveGlide();
+    }
+
     applyAndBroadcastPetSettings(updated, mainWindow, petWindow);
     return updated;
   });

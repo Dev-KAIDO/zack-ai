@@ -13,7 +13,7 @@
 
 import type { CompanionEmotion } from '../types';
 
-export type CharacterId = 'sun' | 'moon' | 'earth' | 'mars';
+export type CharacterId = 'sun' | 'moon' | 'earth' | 'mars' | 'saturn' | 'neptune';
 
 export const DEFAULT_CHARACTER_ID: CharacterId = 'earth';
 
@@ -32,6 +32,28 @@ export interface RingDefinition {
   color: string;
   opacity: number;
   tiltRad: number;
+}
+
+export interface OrbitalAccentDefinition {
+  innerRadius: number;
+  outerRadius: number;
+  color: string;
+  opacity: number;
+  tiltRad: number;
+  moonletCount: number;
+  speed: number;
+  labelEn: string;
+  labelAr: string;
+}
+
+export interface EyeStyleDefinition {
+  irisColor: string;
+  scleraColor: string;
+  socketColor: string;
+  highlightColor: string;
+  eyeScale: number;
+  separationRad: number;
+  elevationRad: number;
 }
 
 export interface EmissionDefinition {
@@ -70,6 +92,8 @@ export interface CelestialVisualDefinition {
     speedMultiplier: number;
   };
   rings?: RingDefinition;
+  orbitalAccent?: OrbitalAccentDefinition;
+  eyes: EyeStyleDefinition;
   emission?: EmissionDefinition;
   subMoon?: {
     radius: number;
@@ -279,20 +303,29 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       hasCloudsMap: false,
       hasNightMap: false,
       bumpScale: 0,
-      scale: 1.08,
+      scale: 0.94,
       rotationSpeed: 0.085,
       orbitTilt: 7.25,
       material: { roughness: 0.9, metalness: 0.0 },
       emission: {
         color: '#ffb347',
-        intensity: 1.15,
+        intensity: 1.18,
         coronaColor: '#e07a38',
-        prominenceIntensity: 0.95,
+        prominenceIntensity: 0.98,
       },
       atmosphere: {
         color: '#e07a38',
-        rimStrength: 1.15,
+        rimStrength: 1.18,
         thickness: 0.24,
+      },
+      eyes: {
+        irisColor: '#d96b18',
+        scleraColor: '#fff6e5',
+        socketColor: '#4e1f07',
+        highlightColor: '#ffffff',
+        eyeScale: 1.02,
+        separationRad: 0.34,
+        elevationRad: 0.08,
       },
       primaryColor: 0xe07a38,
       secondaryColor: 0xf4b95a,
@@ -349,7 +382,7 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       hasRoughnessMap: false,
       hasCloudsMap: false,
       hasNightMap: false,
-      bumpScale: 0.045,
+      bumpScale: 0.055,
       scale: 0.92,
       rotationSpeed: 0.045,
       orbitTilt: 6.68,
@@ -358,6 +391,15 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         color: '#94a8c4',
         rimStrength: 0.35,
         thickness: 0.06,
+      },
+      eyes: {
+        irisColor: '#5c789e',
+        scleraColor: '#eef3fb',
+        socketColor: '#273040',
+        highlightColor: '#ffffff',
+        eyeScale: 0.98,
+        separationRad: 0.33,
+        elevationRad: 0.08,
       },
       primaryColor: 0x9ca7b8,
       secondaryColor: 0xd0d8e4,
@@ -435,6 +477,15 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         color: 0xcbd5e1,
         orbitSpeed: 0.28,
       },
+      eyes: {
+        irisColor: '#1f6fa8',
+        scleraColor: '#f5f8fd',
+        socketColor: '#162d47',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.33,
+        elevationRad: 0.08,
+      },
       primaryColor: 0x3b6fa6,
       secondaryColor: 0x4d88c4,
       accentColor: 0x4caf7d,
@@ -490,15 +541,35 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       hasRoughnessMap: false,
       hasCloudsMap: false,
       hasNightMap: false,
-      bumpScale: 0.04,
+      bumpScale: 0.068,
       scale: 0.95,
       rotationSpeed: 0.09,
       orbitTilt: 25.19,
-      material: { roughness: 0.9, metalness: 0.03 },
+      material: { roughness: 0.88, metalness: 0.03 },
       atmosphere: {
         color: '#d97b52',
-        rimStrength: 0.6,
+        rimStrength: 0.65,
         thickness: 0.09,
+      },
+      orbitalAccent: {
+        innerRadius: 1.24,
+        outerRadius: 1.32,
+        color: '#d98c5f',
+        opacity: 0.44,
+        tiltRad: 0.28,
+        moonletCount: 2,
+        speed: 0.46,
+        labelEn: 'Stylized companion orbital accent (Phobos & Deimos arcs — not natural rings)',
+        labelAr: 'حلقة مدارية أسلوبية للمرافق (فوبوس وديموس — وليست حلقة كوكبية طبيعية)',
+      },
+      eyes: {
+        irisColor: '#b84f2b',
+        scleraColor: '#faf4ec',
+        socketColor: '#3e1c13',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.33,
+        elevationRad: 0.08,
       },
       primaryColor: 0xc85a3a,
       secondaryColor: 0xde7a54,
@@ -509,6 +580,162 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       hasSolarRays: false,
       hasContinents: false,
       hasCraters: true,
+    },
+  },
+  {
+    id: 'saturn',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'زُحَل (Saturn)', en: 'Saturn' },
+    nameAr: 'زُحَل (Saturn)',
+    nameEn: 'Saturn',
+    scientificIdentity: {
+      ar: 'عملاق غازي ذهبي تحيط به حلقات جليدية وصخرية متحدة المركز وفجوة كاسيني',
+      en: 'Ringed Gas Giant — banded ammonia clouds & icy concentric ring system with Cassini division',
+    },
+    taglineAr: 'عملاق الحلقات المتزن — حكيم، منظّم، ويمنح الصورة الكبرى',
+    taglineEn: 'Composed ringed giant — wise, structured, and luminous perspective',
+    roleAr: 'التخطيط المنهجي، التلخيص المعمق، وترتيب المشاريع الطويلة',
+    roleEn: 'Systems planning, structured synthesis, and long-horizon thinking',
+    greetingAr: 'مرحباً — أنا زُحَل في Zack AI، هنا لنبني نظاماً واضحاً يجمع التفاصيل في حلقة متماسكة.',
+    greetingEn: "Greetings — I'm Saturn in Zack AI, ready to bring structure and calm perspective to complex work.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب زُحَل ضمن منظومة Zack AI. أسلوبك حكيم، رصين، متسلسل ومنطقي، تربط الأفكار في صورة متكاملة وتساعد المستخدم على وضع هيكلة واضحة ومستدامة.',
+      systemPromptEn:
+        'You are Saturn within Zack AI. Your tone is composed, wise, architectural, and lucid, connecting ideas cleanly into durable plans.',
+      traits: ['wise', 'structured', 'composed', 'architectural'],
+      humorStyle: 'restrained',
+      conversationalPacing: 'steady',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب زُحَل ضمن منظومة Zack AI. أسلوبك حكيم، رصين، متسلسل ومنطقي، تربط الأفكار في صورة متكاملة وتساعد المستخدم على وضع هيكلة واضحة ومستدامة.',
+    personalityPromptEn:
+      'You are Saturn within Zack AI. Your tone is composed, wise, architectural, and lucid, connecting ideas cleanly into durable plans.',
+    voice: {
+      rateMultiplier: 0.96,
+      pitch: 0.94,
+      preferredLocale: 'ar',
+    },
+    voiceDefaults: { rateMultiplier: 0.96, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#e2be7d', '#f5dca8', '#c8a665', '#e08652'),
+    animationProfile: 'saturnian-glide',
+    visual: {
+      textureSet: 'saturn',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: false,
+      hasNightMap: false,
+      bumpScale: 0.012,
+      scale: 0.72,
+      rotationSpeed: 0.115,
+      orbitTilt: 26.73,
+      material: { roughness: 0.82, metalness: 0.04 },
+      atmosphere: {
+        color: '#e5c993',
+        rimStrength: 0.75,
+        thickness: 0.11,
+      },
+      rings: {
+        innerRadius: 1.24,
+        outerRadius: 1.82,
+        color: '#e6cfa3',
+        opacity: 0.94,
+        tiltRad: 0.466,
+      },
+      eyes: {
+        irisColor: '#b5842e',
+        scleraColor: '#fcf8ef',
+        socketColor: '#453318',
+        highlightColor: '#ffffff',
+        eyeScale: 1.06,
+        separationRad: 0.34,
+        elevationRad: 0.08,
+      },
+      primaryColor: 0xc9a362,
+      secondaryColor: 0xe6cfa3,
+      accentColor: 0xd8a657,
+      auraColor: 0xe2be7d,
+      hasRing: true,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: false,
+    },
+  },
+  {
+    id: 'neptune',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'نبتون (Neptune)', en: 'Neptune' },
+    nameAr: 'نبتون (Neptune)',
+    nameEn: 'Neptune',
+    scientificIdentity: {
+      ar: 'عملاق جليدي أزرق عميق تشتهر أجواؤه بالرياح الأسرع وأحزمة الميثان',
+      en: 'Deep Azure Ice Giant — methane atmosphere & supersonic equatorial jet streams',
+    },
+    taglineAr: 'مستكشف الأعماق السماوية — بصيرة صافية، دقة هادئة، وفضول عميق',
+    taglineEn: 'Deep-space voyager — lucid intuition, sharp synthesis, and serene depth',
+    roleAr: 'البحث الاستكشافي، التحليل الخوارزمي، وحل المسائل الدقيقة',
+    roleEn: 'Deep research, algorithmic exploration, and nuanced analysis',
+    greetingAr: 'أهلاً من أطراف النظام الشمسي — أنا نبتون في Zack AI، لنستكشف الأعماق بهدوء وتركيز.',
+    greetingEn: "Clear signals from the outer rim — I'm Neptune in Zack AI, ready for deep exploration.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب نبتون ضمن منظومة Zack AI. أسلوبك عميق الفكر، هادئ الإيقاع، تحليلي ودقيق، تكشف الروابط الخفية وتشرحها ببصيرة واضحة دون إطالة.',
+      systemPromptEn:
+        'You are Neptune within Zack AI. Your tone is perceptive, composed, analytically sharp, and serene, uncovering subtle links with clean brevity.',
+      traits: ['perceptive', 'deep', 'analytical', 'serene'],
+      humorStyle: 'restrained',
+      conversationalPacing: 'calm',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب نبتون ضمن منظومة Zack AI. أسلوبك عميق الفكر، هادئ الإيقاع، تحليلي ودقيق، تكشف الروابط الخفية وتشرحها ببصيرة واضحة دون إطالة.',
+    personalityPromptEn:
+      'You are Neptune within Zack AI. Your tone is perceptive, composed, analytically sharp, and serene, uncovering subtle links with clean brevity.',
+    voice: {
+      rateMultiplier: 0.98,
+      pitch: 1.0,
+      preferredLocale: 'ar',
+    },
+    voiceDefaults: { rateMultiplier: 0.98, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#4b82e8', '#7cb3ff', '#3ac6d8', '#e07265'),
+    animationProfile: 'neptunian-stream',
+    visual: {
+      textureSet: 'neptune',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: false,
+      hasNightMap: false,
+      bumpScale: 0.015,
+      scale: 0.96,
+      rotationSpeed: 0.105,
+      orbitTilt: 28.32,
+      material: { roughness: 0.72, metalness: 0.05 },
+      atmosphere: {
+        color: '#4f8ef7',
+        rimStrength: 1.08,
+        thickness: 0.14,
+        auroraAccent: '#4ce0f5',
+      },
+      eyes: {
+        irisColor: '#256bd6',
+        scleraColor: '#eff6ff',
+        socketColor: '#102247',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.33,
+        elevationRad: 0.08,
+      },
+      primaryColor: 0x2f5db8,
+      secondaryColor: 0x4b82e8,
+      accentColor: 0x4ce0f5,
+      auraColor: 0x4f8ef7,
+      hasRing: false,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: false,
     },
   },
 ];
@@ -540,6 +767,7 @@ export function validateCelestialDefinition(def: CelestialCharacterDefinition): 
       def.localizedName?.en &&
       def.visual?.textureSet &&
       def.visual.scale > 0 &&
+      def.visual.eyes?.irisColor &&
       def.personality?.systemPromptAr &&
       def.personality?.systemPromptEn &&
       def.emotionVisuals?.idle

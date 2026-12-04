@@ -42,6 +42,7 @@ export interface CelestialSceneOptions {
   reducedMotion?: boolean;
   compact?: boolean;
   transparentBackground?: boolean;
+  cameraDistanceFactor?: number;
   resolveTextures?: TextureManifestResolver;
   onStatusChange?: (status: SceneEngineStatus) => void;
   rendererFactory?: (
@@ -76,6 +77,7 @@ export class CelestialSceneEngine {
   ) => THREE.WebGLRenderer;
   private transparentBackground: boolean;
   private compact: boolean;
+  private cameraDistanceFactor: number;
 
   private textureCache = new CelestialTextureCache();
   private loadGeneration = 0;
@@ -117,6 +119,7 @@ export class CelestialSceneEngine {
     this.currentEmotion = options.emotion ?? 'idle';
     this.compact = Boolean(options.compact);
     this.transparentBackground = Boolean(options.transparentBackground);
+    this.cameraDistanceFactor = Math.max(1.0, Math.min(2.2, options.cameraDistanceFactor ?? 1.0));
     this.resolveTextures = options.resolveTextures;
     this.onStatusChange = options.onStatusChange;
     this.rendererFactory = options.rendererFactory;
@@ -128,7 +131,8 @@ export class CelestialSceneEngine {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 120);
-    this.camera.position.set(0, 0.08, this.compact ? 4.35 : 4.55);
+    const initialBaseZ = this.compact ? 4.35 : 4.55;
+    this.camera.position.set(0, 0.08, initialBaseZ * this.cameraDistanceFactor);
 
     this.bodyPivot = new THREE.Group();
     this.scene.add(this.bodyPivot);
@@ -193,7 +197,9 @@ export class CelestialSceneEngine {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
-      if (!this.transparentBackground) {
+      if (this.transparentBackground) {
+        renderer.setClearColor(0x000000, 0);
+      } else {
         renderer.setClearColor('#05060a', 1);
       }
 
@@ -301,6 +307,27 @@ export class CelestialSceneEngine {
     this.setQuality(this.qualityProfile.requestedTier, reduced);
   }
 
+  public setCameraDistanceFactor(factor: number): void {
+    const nextFactor = Math.max(1.0, Math.min(2.2, factor));
+    if (nextFactor === this.cameraDistanceFactor) return;
+    this.cameraDistanceFactor = nextFactor;
+    this.updateCameraDistance();
+    if (this.paused || this.qualityProfile.reducedMotion) {
+      this.renderSingleFrame();
+    }
+  }
+
+  private updateCameraDistance(): void {
+    const baseZ = this.compact
+      ? this.activeProfile.visual.rings
+        ? 4.72
+        : 4.35
+      : this.activeProfile.visual.rings
+        ? 4.92
+        : 4.55;
+    this.camera.position.z = baseZ * this.cameraDistanceFactor;
+  }
+
   public setPaused(paused: boolean): void {
     this.paused = paused;
     if (paused) {
@@ -349,6 +376,8 @@ export class CelestialSceneEngine {
     }
 
     const def = this.activeProfile;
+    this.updateCameraDistance();
+
     if (def.visual.emission) {
       this.keyLight.intensity = 1.1;
       this.ambientLight.intensity = 0.45;
@@ -397,6 +426,10 @@ export class CelestialSceneEngine {
       rimMultiplier: this.smoothedRim,
       coronaMultiplier: this.smoothedCorona,
       audioLevel: this.smoothedAudio,
+      emotion: this.currentEmotion,
+      pointerX: this.pointerX,
+      pointerY: this.pointerY,
+      blinkEnabled: !this.paused,
     });
   }
 
@@ -416,6 +449,9 @@ export class CelestialSceneEngine {
       }
       if (this.assembly.subMoonPivot && def.visual.subMoon) {
         this.assembly.subMoonPivot.rotation.y += def.visual.subMoon.orbitSpeed * dtSec;
+      }
+      if (this.assembly.orbitalAccentPivot && def.visual.orbitalAccent) {
+        this.assembly.orbitalAccentPivot.rotation.y += def.visual.orbitalAccent.speed * dtSec;
       }
     }
 

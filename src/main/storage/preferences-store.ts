@@ -9,6 +9,12 @@
 
 import Store from 'electron-store';
 import {
+  DEFAULT_BUBBLE_DELAY_MS,
+  DEFAULT_BUBBLE_DURATION_MS,
+  DEFAULT_PET_SIZE,
+  normalizePetSizePreset,
+} from '../../shared/celestial/overlay-motion';
+import {
   DEFAULT_CHARACTER_ID,
   normalizeCharacterId,
   type CharacterId,
@@ -28,6 +34,8 @@ export const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
   'moon',
   'earth',
   'mars',
+  'saturn',
+  'neptune',
 ]);
 
 export const VALID_QUALITY_TIERS: ReadonlySet<string> = new Set<QualityTier>([
@@ -46,6 +54,10 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   reducedMotion: false,
   activeCharacterId: DEFAULT_CHARACTER_ID,
   qualityTier: 'auto',
+  petSize: DEFAULT_PET_SIZE,
+  autonomousMovement: true,
+  bubbleDelayMs: DEFAULT_BUBBLE_DELAY_MS,
+  bubbleDurationMs: DEFAULT_BUBBLE_DURATION_MS,
   proactiveEnabled: true,
   humorEnabled: true,
   quietHoursEnabled: false,
@@ -135,6 +147,18 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
   }
   if (typeof patch.qualityTier === 'string' && VALID_QUALITY_TIERS.has(patch.qualityTier)) {
     next.qualityTier = patch.qualityTier as QualityTier;
+  }
+  if (patch.petSize === 'small' || patch.petSize === 'medium' || patch.petSize === 'large') {
+    next.petSize = normalizePetSizePreset(patch.petSize);
+  }
+  if (typeof patch.autonomousMovement === 'boolean') {
+    next.autonomousMovement = patch.autonomousMovement;
+  }
+  if (typeof patch.bubbleDelayMs === 'number' && Number.isFinite(patch.bubbleDelayMs)) {
+    next.bubbleDelayMs = Math.min(3000, Math.max(0, Math.round(patch.bubbleDelayMs)));
+  }
+  if (typeof patch.bubbleDurationMs === 'number' && Number.isFinite(patch.bubbleDurationMs)) {
+    next.bubbleDurationMs = Math.min(10_000, Math.max(2000, Math.round(patch.bubbleDurationMs)));
   }
   if (typeof patch.proactiveEnabled === 'boolean') {
     next.proactiveEnabled = patch.proactiveEnabled;
@@ -230,6 +254,9 @@ export function mergeVoiceSettings(
       const prev = mergedMap[typedKey] ?? {};
       mergedMap[typedKey] = {
         ...prev,
+        ...(typeof entry.providerPreference === 'string'
+          ? { providerPreference: entry.providerPreference.trim() || undefined }
+          : {}),
         ...(typeof entry.voiceIdAr === 'string' ? { voiceIdAr: entry.voiceIdAr } : {}),
         ...(typeof entry.voiceIdEn === 'string' ? { voiceIdEn: entry.voiceIdEn } : {}),
         ...(typeof entry.rateMultiplier === 'number' && Number.isFinite(entry.rateMultiplier)

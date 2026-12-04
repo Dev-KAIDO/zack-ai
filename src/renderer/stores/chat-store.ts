@@ -6,7 +6,12 @@
  */
 
 import { create } from 'zustand';
-import { buildCharacterSystemPrompt } from '../../shared/characters/catalog';
+import {
+  buildCharacterSystemPrompt,
+  DEFAULT_CHARACTER_ID,
+  normalizeCharacterId,
+  type CharacterId,
+} from '../../shared/characters/catalog';
 import {
   extractMemoryCandidates,
   type MemoryCandidateSuggestion,
@@ -25,9 +30,11 @@ import {
   addMessage,
   createConversation,
   deleteConversation as dbDeleteConversation,
+  deleteMessagesByIds,
   getAllConversations,
   getConversation,
   updateConversationTitle,
+  updateMessageContent,
 } from '../db/database';
 import { useDocumentStore } from './document-store';
 import { useVoiceStore } from './voice-store';
@@ -52,6 +59,47 @@ const DEFAULT_PET_SETTINGS: PetSettings = {
   quietHoursEnd: '07:00',
 };
 
+export interface PendingRequestMeta {
+  requestId: string;
+  characterId: CharacterId;
+  providerId?: string;
+  modelId?: string;
+}
+
+export interface ResolvedSpeakerAttribution {
+  characterId: CharacterId;
+  isLegacyFallback: boolean;
+  providerId?: string;
+  modelId?: string;
+  modelName?: string;
+}
+
+/**
+ * Resolve a historical or new assistant message's speaker metadata without
+ * fabricating specific historical identity for legacy messages created before
+ * `characterId` persistence existed.
+ */
+export function resolveMessageSpeakerAttribution(
+  msg: Pick<ChatMessage, 'characterId' | 'providerId' | 'modelId' | 'modelName'>
+): ResolvedSpeakerAttribution {
+  if (msg.characterId) {
+    return {
+      characterId: normalizeCharacterId(msg.characterId),
+      isLegacyFallback: false,
+      providerId: msg.providerId,
+      modelId: msg.modelId,
+      modelName: msg.modelName,
+    };
+  }
+  return {
+    characterId: DEFAULT_CHARACTER_ID,
+    isLegacyFallback: true,
+    providerId: msg.providerId,
+    modelId: msg.modelId,
+    modelName: msg.modelName,
+  };
+}
+
 interface ChatState {
   currentConversationId: string | null;
   messages: ChatMessage[];
@@ -60,6 +108,7 @@ interface ChatState {
   isStreaming: boolean;
   streamingText: string;
   currentRequestId: string | null;
+  pendingRequestMeta: PendingRequestMeta | null;
   error: string | null;
   lastUsage: TokenUsage | null;
   lastRoute: RoutingDecision | null;
@@ -88,6 +137,8 @@ interface ChatState {
   loadConversation: (id: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
   sendMessage: (content: string) => Promise<boolean>;
+  regenerateResponse: (assistantMessageId?: string) => Promise<boolean>;
+  editAndResendMessage: (userMessageId: string, nextContent: string) => Promise<boolean>;
   cancelStream: () => void;
   clearError: () => void;
   setKnowledgeEnabled: (enabled: boolean) => void;
@@ -114,7 +165,153 @@ function deriveConversationTitle(firstMessage: string): string {
   return clean.length > 32 ? `${clean.slice(0, 32)}...` : clean;
 }
 
-export const useChatStore = create<ChatState>((set, get) => ({
+export const useChatStore = create<ChatState>((set, get) => {
+  const canDispatchTurn = (): boolean => {
+    const state = get();
+    if (state.isStreaming) return false;
+
+    const canSendOfflineLocal =
+      state.hasLocalProvider &&
+      (state.routingMode === 'auto' ||
+        state.routingPolicy?.localOnly ||
+        state.selectedProviderId === 'ollama');
+
+    if (!state.isOnline && !canSendOfflineLocal) {
+      set({ error: i18n.t('chat.errorOffline') });
+      return false;
+    }
+
+    if (!state.hasConfiguredProvider) {
+      set({ error: i18n.t('chat.errorMissingKey') });
+      return false;
+    }
+
+    return true;
+  };
+
+  const dispatchCompletionTurn = async (params: {
+    convId: string;
+    messagesHistory: ChatMessage[];
+    turnUserText: string;
+  }): Promise<boolean> => {
+    const { convId, messagesHistory, turnUserText } = params;
+    const state = get();
+    const requestId = crypto.randomUUID();
+    const capturedChar = normalizeCharacterId(state.petSettings.activeCharacterId);
+    const capturedProvider = state.routingMode === 'auto' ? undefined : state.selectedProviderId;
+    const capturedModel = state.routingMode === 'auto' ? undefined : state.selectedModelId;
+
+    set({
+      messages: messagesHistory,
+      isStreaming: true,
+      streamingText: '',
+      currentRequestId: requestId,
+      pendingRequestMeta: {
+        requestId,
+        characterId: capturedChar,
+        providerId: capturedProvider,
+        modelId: capturedModel,
+      },
+      error: null,
+      lastUsage: null,
+      pendingKnowledgeSources: [],
+      pendingMemoryCandidates: [],
+      lastTurnUserText: turnUserText,
+    });
+
+    await get().loadConversations();
+    window.electronAPI?.chat.updateState('thinking');
+
+    const allowHumor =
+      state.petSettings.humorEnabled !== false &&
+      state.petSettings.mode !== 'focus' &&
+      state.petSettings.mode !== 'quiet';
+    const activeLang: 'ar' | 'en' = i18n.language === 'en' ? 'en' : 'ar';
+
+    let systemPrompt = buildCharacterSystemPrompt(capturedChar, {
+      allowHumor,
+      language: activeLang,
+    });
+
+    // 1. Long-term Personal Memory lookup (strictly separate from Knowledge Base)
+    try {
+      const memApi = window.electronAPI?.memory;
+      if (memApi) {
+        const memSettings = await memApi.getSettings();
+        if (
+          memSettings.retrievalEnabled &&
+          !memSettings.excludedConversationIds.includes(convId)
+        ) {
+          const hits = await memApi.searchRelevant(turnUserText, 4);
+          if (hits.length > 0) {
+            const memLines = hits.map((m) => `- [${m.category}] ${m.title}: ${m.content}`);
+            systemPrompt = `${systemPrompt}\n\n[Relevant Long-Term Memory]\n${memLines.join('\n')}`;
+          }
+        }
+      }
+    } catch {
+      // Ignore memory lookup errors so chat delivery continues uninterrupted
+    }
+
+    // 2. Indexed Local Knowledge Base RAG lookup (opt-in / threshold-gated, AUD-017)
+    let matchedKnowledge: Array<{ fileName: string; filePath: string; lineRange: string }> = [];
+    if (state.knowledgeEnabled) {
+      try {
+        const kbApi = window.electronAPI?.knowledge;
+        if (kbApi) {
+          const kbHits = await kbApi.search(turnUserText, 4);
+          if (kbHits.length > 0) {
+            matchedKnowledge = kbHits.map((h) => ({
+              fileName: h.fileName,
+              filePath: h.filePath,
+              lineRange: h.lineRange,
+            }));
+            const kbLines = kbHits.map(
+              (h) => `- [${h.fileName} ${h.lineRange}] (${h.filePath}): ${h.snippet}`
+            );
+            systemPrompt = `${systemPrompt}\n\n[Local Knowledge Base References]\nCite file names and line ranges when using these local sources:\n${kbLines.join('\n')}`;
+          }
+        }
+      } catch {
+        // Ignore knowledge search error
+      }
+    }
+
+    // 3. Conversation Attachments + Document-Level PDF Retrieval
+    const attachmentContext = useDocumentStore
+      .getState()
+      .buildPromptContext(convId, turnUserText);
+
+    if (attachmentContext.contextBlock) {
+      systemPrompt = `${systemPrompt}\n\n[Attached Conversation Context]\n${attachmentContext.contextBlock}`;
+    }
+
+    if (matchedKnowledge.length > 0) {
+      set({ pendingKnowledgeSources: matchedKnowledge });
+    }
+
+    const requireVision = attachmentContext.images.length > 0;
+    const inferredTask = requireVision
+      ? 'vision'
+      : attachmentContext.hasDocuments
+        ? 'document_analysis'
+        : undefined;
+
+    window.electronAPI?.ai.sendMessage(requestId, messagesHistory, {
+      providerId: state.routingMode === 'auto' ? 'auto' : state.selectedProviderId,
+      model: state.routingMode === 'auto' ? undefined : state.selectedModelId,
+      routingMode: state.routingMode,
+      taskType: inferredTask,
+      requireVision,
+      images: attachmentContext.images.length > 0 ? attachmentContext.images : undefined,
+      isOffline: !state.isOnline,
+      systemPrompt,
+    });
+
+    return true;
+  };
+
+  return {
   currentConversationId: null,
   messages: [],
   conversations: [],
@@ -122,6 +319,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
   isStreaming: false,
   streamingText: '',
   currentRequestId: null,
+  pendingRequestMeta: null,
   error: null,
   lastUsage: null,
   lastRoute: null,
@@ -133,7 +331,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
   selectedModelId: 'gemini-3.8-flash',
   hasConfiguredProvider: false,
   hasLocalProvider: false,
-  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
+  isOnline:
+    typeof navigator !== 'undefined' && typeof navigator.onLine === 'boolean'
+      ? navigator.onLine
+      : true,
 
   knowledgeEnabled: true,
   visionConsentGranted: false,
@@ -174,11 +375,18 @@ export const useChatStore = create<ChatState>((set, get) => ({
 
         const convId = state.currentConversationId;
         const cleanText = fullText.trim() || state.streamingText.trim();
+        const capturedMeta =
+          state.pendingRequestMeta?.requestId === requestId ? state.pendingRequestMeta : null;
+        const speakerCharacterId: CharacterId =
+          capturedMeta?.characterId ?? normalizeCharacterId(state.petSettings.activeCharacterId);
+        const resolvedProviderId = route?.providerId ?? capturedMeta?.providerId;
+        const resolvedModelId = route?.modelId ?? capturedMeta?.modelId;
 
         set({
           isStreaming: false,
           streamingText: '',
           currentRequestId: null,
+          pendingRequestMeta: null,
           lastUsage: usage ?? null,
           lastRoute: route ?? null,
         });
@@ -190,6 +398,10 @@ export const useChatStore = create<ChatState>((set, get) => ({
             id: crypto.randomUUID(),
             role: 'assistant',
             content: cleanText,
+            characterId: speakerCharacterId,
+            providerId: resolvedProviderId,
+            modelId: resolvedModelId,
+            modelName: route?.modelName,
             timestamp: Date.now(),
             knowledgeSources: sourcesSnapshot,
           };
@@ -239,7 +451,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
             petCfg.mode !== 'quiet' &&
             petCfg.mode !== 'hidden'
           ) {
-            void voiceState.speakText(cleanText);
+            void voiceState.speakText(cleanText, undefined, speakerCharacterId);
           }
         }
       });
@@ -252,6 +464,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
           isStreaming: false,
           streamingText: '',
           currentRequestId: null,
+          pendingRequestMeta: null,
           error,
         });
 
@@ -288,6 +501,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       currentConversationId: null,
       messages: [],
       streamingText: '',
+      pendingRequestMeta: null,
       error: null,
       lastUsage: null,
       pendingKnowledgeSources: [],
@@ -309,6 +523,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       currentConversationId: conv.id,
       messages: conv.messages,
       streamingText: '',
+      pendingRequestMeta: null,
       error: null,
       lastUsage: null,
       pendingKnowledgeSources: [],
@@ -341,26 +556,9 @@ export const useChatStore = create<ChatState>((set, get) => ({
     const hasReadyAttachments = currentDocs.some((d) => d.status === 'ready');
 
     if (!trimmed && !hasReadyAttachments) return false;
+    if (!canDispatchTurn()) return false;
 
     const state = get();
-    if (state.isStreaming) return false;
-
-    const canSendOfflineLocal =
-      state.hasLocalProvider &&
-      (state.routingMode === 'auto' ||
-        state.routingPolicy?.localOnly ||
-        state.selectedProviderId === 'ollama');
-
-    if (!state.isOnline && !canSendOfflineLocal) {
-      set({ error: i18n.t('chat.errorOffline') });
-      return false;
-    }
-
-    if (!state.hasConfiguredProvider) {
-      set({ error: i18n.t('chat.errorMissingKey') });
-      return false;
-    }
-
     let convId = state.currentConversationId;
     const isFirstMessage = state.messages.length === 0;
     const displayContent = trimmed || currentDocs.map((d) => d.fileName).join(', ');
@@ -403,112 +601,85 @@ export const useChatStore = create<ChatState>((set, get) => ({
     };
 
     await addMessage(convId, userMsg);
-    const updatedMessages = [...get().messages, userMsg];
-    const requestId = crypto.randomUUID();
-
-    set({
-      messages: updatedMessages,
-      isStreaming: true,
-      streamingText: '',
-      currentRequestId: requestId,
-      error: null,
-      lastUsage: null,
-      pendingKnowledgeSources: [],
-      pendingMemoryCandidates: [],
-      lastTurnUserText: userMsg.content,
+    return dispatchCompletionTurn({
+      convId,
+      messagesHistory: [...get().messages, userMsg],
+      turnUserText: userMsg.content,
     });
+  },
 
-    await get().loadConversations();
-    window.electronAPI?.chat.updateState('thinking');
+  regenerateResponse: async (assistantMessageId?: string) => {
+    if (!canDispatchTurn()) return false;
+    const state = get();
+    const convId = state.currentConversationId;
+    if (!convId || state.messages.length === 0) return false;
 
-    const activeChar = state.petSettings.activeCharacterId ?? 'earth';
-    const allowHumor =
-      state.petSettings.humorEnabled !== false &&
-      state.petSettings.mode !== 'focus' &&
-      state.petSettings.mode !== 'quiet';
-    const activeLang: 'ar' | 'en' = i18n.language === 'en' ? 'en' : 'ar';
-
-    let systemPrompt = buildCharacterSystemPrompt(activeChar, {
-      allowHumor,
-      language: activeLang,
-    });
-
-    // 1. Long-term Personal Memory lookup (strictly separate from Knowledge Base)
-    try {
-      const memApi = window.electronAPI?.memory;
-      if (memApi) {
-        const memSettings = await memApi.getSettings();
-        if (
-          memSettings.retrievalEnabled &&
-          !memSettings.excludedConversationIds.includes(convId)
-        ) {
-          const hits = await memApi.searchRelevant(userMsg.content, 4);
-          if (hits.length > 0) {
-            const memLines = hits.map((m) => `- [${m.category}] ${m.title}: ${m.content}`);
-            systemPrompt = `${systemPrompt}\n\n[Relevant Long-Term Memory]\n${memLines.join('\n')}`;
-          }
+    let targetIdx = -1;
+    if (assistantMessageId) {
+      targetIdx = state.messages.findIndex(
+        (m) => m.id === assistantMessageId && m.role === 'assistant'
+      );
+    } else {
+      for (let i = state.messages.length - 1; i >= 0; i--) {
+        if (state.messages[i].role === 'assistant') {
+          targetIdx = i;
+          break;
         }
       }
-    } catch {
-      // Ignore memory lookup errors so chat delivery continues uninterrupted
     }
+    if (targetIdx < 0) return false;
 
-    // 2. Indexed Local Knowledge Base RAG lookup (opt-in / threshold-gated, AUD-017)
-    let matchedKnowledge: Array<{ fileName: string; filePath: string; lineRange: string }> = [];
-    if (state.knowledgeEnabled) {
-      try {
-        const kbApi = window.electronAPI?.knowledge;
-        if (kbApi) {
-          const kbHits = await kbApi.search(userMsg.content, 4);
-          if (kbHits.length > 0) {
-            matchedKnowledge = kbHits.map((h) => ({
-              fileName: h.fileName,
-              filePath: h.filePath,
-              lineRange: h.lineRange,
-            }));
-            const kbLines = kbHits.map(
-              (h) => `- [${h.fileName} ${h.lineRange}] (${h.filePath}): ${h.snippet}`
-            );
-            systemPrompt = `${systemPrompt}\n\n[Local Knowledge Base References]\nCite file names and line ranges when using these local sources:\n${kbLines.join('\n')}`;
-          }
-        }
-      } catch {
-        // Ignore knowledge search error
+    let userIdx = -1;
+    for (let i = targetIdx - 1; i >= 0; i--) {
+      if (state.messages[i].role === 'user') {
+        userIdx = i;
+        break;
       }
     }
+    if (userIdx < 0) return false;
 
-    // 3. Conversation Attachments + Document-Level PDF Retrieval
-    const attachmentContext = useDocumentStore
-      .getState()
-      .buildPromptContext(convId, userMsg.content);
-
-    if (attachmentContext.contextBlock) {
-      systemPrompt = `${systemPrompt}\n\n[Attached Conversation Context]\n${attachmentContext.contextBlock}`;
-    }
-
-    if (matchedKnowledge.length > 0) {
-      set({ pendingKnowledgeSources: matchedKnowledge });
-    }
-
-    const requireVision = attachmentContext.images.length > 0;
-    const inferredTask = requireVision
-      ? 'vision'
-      : attachmentContext.hasDocuments
-        ? 'document_analysis'
-        : undefined;
-
-    window.electronAPI?.ai.sendMessage(requestId, updatedMessages, {
-      providerId: state.routingMode === 'auto' ? 'auto' : state.selectedProviderId,
-      model: state.routingMode === 'auto' ? undefined : state.selectedModelId,
-      routingMode: state.routingMode,
-      taskType: inferredTask,
-      requireVision,
-      images: attachmentContext.images.length > 0 ? attachmentContext.images : undefined,
-      isOffline: !state.isOnline,
-      systemPrompt,
+    const staleIds = state.messages.slice(userIdx + 1).map((m) => m.id);
+    await deleteMessagesByIds(convId, staleIds);
+    const preservedHistory = state.messages.slice(0, userIdx + 1);
+    return dispatchCompletionTurn({
+      convId,
+      messagesHistory: preservedHistory,
+      turnUserText: preservedHistory[userIdx].content,
     });
+  },
 
-    return true;
+  editAndResendMessage: async (userMessageId: string, nextContent: string) => {
+    const trimmed = nextContent.trim();
+    if (!trimmed) return false;
+    if (!canDispatchTurn()) return false;
+
+    const state = get();
+    const convId = state.currentConversationId;
+    if (!convId) return false;
+
+    const userIdx = state.messages.findIndex(
+      (m) => m.id === userMessageId && m.role === 'user'
+    );
+    if (userIdx < 0) return false;
+
+    const staleIds = state.messages.slice(userIdx + 1).map((m) => m.id);
+    await deleteMessagesByIds(convId, staleIds);
+    await updateMessageContent(convId, userMessageId, trimmed);
+    if (userIdx === 0) {
+      await updateConversationTitle(convId, deriveConversationTitle(trimmed));
+    }
+
+    const updatedUserMsg: ChatMessage = {
+      ...state.messages[userIdx],
+      content: trimmed,
+      timestamp: Date.now(),
+    };
+    const nextHistory = [...state.messages.slice(0, userIdx), updatedUserMsg];
+    return dispatchCompletionTurn({
+      convId,
+      messagesHistory: nextHistory,
+      turnUserText: trimmed,
+    });
   },
 
   cancelStream: () => {
@@ -520,6 +691,7 @@ export const useChatStore = create<ChatState>((set, get) => ({
       isStreaming: false,
       streamingText: '',
       currentRequestId: null,
+      pendingRequestMeta: null,
     });
     window.electronAPI?.chat.updateState('idle');
   },
@@ -643,4 +815,5 @@ export const useChatStore = create<ChatState>((set, get) => ({
       pendingMemoryCandidates: s.pendingMemoryCandidates.filter((c) => c.id !== candidateId),
     }));
   },
-}));
+  };
+});

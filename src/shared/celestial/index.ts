@@ -38,6 +38,10 @@ export {
   createSolarSurfaceMaterial,
 } from './shaders';
 export {
+  createCelestialEyeRig,
+  type CelestialEyeRig,
+} from './eye-system';
+export {
   canSurfaceProactiveBubble,
   evaluateCompanionBehavior,
   resolveAnimationForEmotion,
@@ -45,6 +49,23 @@ export {
   type CelestialAnimationState,
   type CompanionBehaviorEvent,
 } from './behavior-engine';
+export {
+  clampOverlayToWorkArea,
+  computeSafePatrolWaypoints,
+  computeSmartBubbleLayout,
+  DEFAULT_BUBBLE_DELAY_MS,
+  DEFAULT_BUBBLE_DURATION_MS,
+  DEFAULT_PET_SIZE,
+  easeInOutCubic,
+  isAutonomousMovementAllowed,
+  MANUAL_INTERACTION_PRIORITY_MS,
+  normalizePetSizePreset,
+  resolveBubbleSchedule,
+  resolvePetWindowMetrics,
+  type OverlayWindowMetrics,
+  type SmartBubbleLayout,
+  type WorkAreaRect,
+} from './overlay-motion';
 export {
   getVisemeEnergy,
   resolveSpeechTelemetrySample,

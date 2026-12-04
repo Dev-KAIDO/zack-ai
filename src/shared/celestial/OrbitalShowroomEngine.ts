@@ -469,6 +469,9 @@ export class OrbitalShowroomEngine {
         if (assembly.subMoonPivot && def.visual.subMoon) {
           assembly.subMoonPivot.rotation.y += def.visual.subMoon.orbitSpeed * dtSec;
         }
+        if (assembly.orbitalAccentPivot && def.visual.orbitalAccent) {
+          assembly.orbitalAccentPivot.rotation.y += def.visual.orbitalAccent.speed * dtSec;
+        }
       }
 
       if (assembly.surfaceMaterial && !def.visual.emission) {
@@ -486,6 +489,10 @@ export class OrbitalShowroomEngine {
         coronaMultiplier: isFocused ? emoProfile.coronaMultiplier : 0.75,
         audioLevel: 0,
         depthBrightness: pose.brightness,
+        emotion: isFocused ? this.currentEmotion : 'idle',
+        pointerX: isFocused ? this.pointerX : 0,
+        pointerY: isFocused ? this.pointerY : 0,
+        blinkEnabled: !this.paused,
       });
     }
   }

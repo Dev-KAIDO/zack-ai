@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/Three.js-0.187-ffffff?style=flat-square&logo=threedotjs&logoColor=black" alt="Three.js 0.187" />
-  <img src="https://img.shields.io/badge/Vitest-99_Passing_%2825_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 99 Passing" />
+  <img src="docs/assets/vitest-badge" alt="" style="display:none" /><img src="https://img.shields.io/badge/Vitest-112_Passing_%2826_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 112 Passing" />
   <img src="https://img.shields.io/badge/License-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -59,22 +59,25 @@
 
 <br />
 
-Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migrate cleanly to **Earth**), four extensible celestial companions share your providers, permissions, memory, and tools while bringing distinct Three.js shaders/CC-BY-4.0 textures, Arabic & English personality prompts, and per-character voice profiles (`src/shared/characters/catalog.ts`):
+Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migrate cleanly to **Earth**), **six extensible celestial companions** share your providers, permissions, memory, and tools while bringing distinct Three.js shaders/CC-BY-4.0 textures, sculpted 3D integrated orbital eyes, Arabic & English personality prompts, and per-character voice profiles (`src/shared/characters/catalog.ts`):
 
 | Companion | Classification | Role & Specialty | Visual Signature |
 | :---: | :--- | :--- | :--- |
-| 🌍 **Earth (Primary Default)** | Planet | Balanced daily companion & patient explainer | Textured oceans & land, clouds, city lights & atmospheric rim |
-| ☀️ **Sun** | Star | High-energy motivation, crisp summaries & study momentum | Convective photosphere granulation & luminous GLSL corona |
-| 🌙 **Moon** | Natural Satellite | Calm deep-focus reading, quiet explanations & low distraction | Cratered lunar relief with soft horizon luminescence |
-| 🔴 **Mars** | Planet | Bold active-recall partner for quizzes & fast execution | Iron-oxide cratered sphere with thin ochre limb atmosphere |
+| 🌍 **Earth (Primary Default)** | Planet | Balanced daily companion & patient explainer | Textured oceans & land, clouds, city lights, integrated 3D eyes & atmospheric rim |
+| ☀️ **Sun** | Star | High-energy motivation, crisp summaries & study momentum | Convective photosphere granulation, sunspots, integrated eyes & premultiplied GLSL corona |
+| 🌙 **Moon** | Natural Satellite | Calm deep-focus reading, quiet explanations & low distraction | Cratered lunar relief, soft horizon luminescence & serene 3D eyes |
+| 🔴 **Mars** | Planet | Bold active-recall partner for quizzes & fast execution | Iron-oxide cratered basalt, ochre limb atmosphere & stylized Phobos/Deimos orbital motif |
+| 🪐 **Saturn** | Planet | Architectural planning, structured summaries & long-horizon synthesis | Banded golden gas giant with concentric Cassini-division translucent ring system |
+| 🔵 **Neptune** | Planet | Deep exploratory research, nuanced analysis & serene focus | Deep cerulean ice giant with banded cloud currents & cool azure aurora limb |
 
 <details>
-<summary><b>🎮 Interactive Overlay Behaviors, Modes & Hotkeys</b></summary>
+<summary><b>🎮 Interactive Overlay Behaviors, Sizing, Bounded Motion & Smart Bubbles</b></summary>
 
 - **Global Summon Hotkey:** Press <kbd>Ctrl</kbd>+<kbd>Space</kbd> anywhere on Windows to summon or hide the main workspace while Zack stays alive in the system tray.
-- **5 Interaction Modes:** `normal` · `focus` · `playful` · `quiet` · `hidden` — plus scheduled **Quiet Hours** and OS `prefers-reduced-motion` support.
-- **10 Live Animation States:** `idle` · `thinking` · `talking` · `listening` · `happy` · `sad` · `excited` · `sleeping` · `dragging` · `curious` — synchronized with real-time chat streaming, voice lip-sync amplitudes, agent approvals, and screen capture sessions.
-- **Display & Power Resilience:** Automatically re-clamps the overlay into valid monitor work areas on multi-display connect/disconnect, DPI scaling changes, and Windows sleep/resume (`powerMonitor`).
+- **Scalable Transparent Overlay:** Choose **Compact / Medium / Large** companion sizing cleanly preserving center point and work-area clamping, with zero window frame or corona-box clipping (`CustomBlending` premultiplied alpha + `backgroundColor: '#00000000'`).
+- **Bounded Autonomous Movement & Drag Priority:** Gently drifts across safe resting corner/edge waypoints while yielding immediately (`25s` manual cooldown) whenever dragged or clicked, pausing in `focus` / `quiet` / `hidden` / `reducedMotion` modes.
+- **Smart Edge-Aware Speech Bubbles:** Automatically aligns top/bottom & inward horizontally without covering the planet's eyes or clipping monitor edges, with configurable delay/duration and click-to-dismiss.
+- **5 Interaction Modes & 10+ States:** `normal` · `focus` · `playful` · `quiet` · `hidden` — plus **Quiet Hours**, **Rich Markdown & Message Action Toolbar** (`Copy`, `Regenerate`, `Edit & Resend`, `Stop`, saved speaker attribution), and OS `prefers-reduced-motion` support.
 
 </details>
 
@@ -115,7 +118,7 @@ Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migr
     <td width="50%" valign="top">
       <h3>🎤 Bilingual Voice Loop & Lip-Sync</h3>
       <ul>
-        <li><b>Arabic & English Voice:</b> Push-to-talk / hold-to-talk microphone capture with Gemini STT and Windows SAPI / Browser Speech TTS.</li>
+        <li><b>Arabic &amp; English Voice:</b> Push-to-talk / hold-to-talk microphone capture (pointer-capture race-safe cancel) via <b>Gemini Cloud STT</b> (requires internet + API key) and offline <b>Windows SAPI (SSML pitch) / Browser Speech</b> TTS across all 6 companions.</li>
         <li><b>Barge-In & Device Control:</b> Interrupt playback mid-sentence, toggle auto-speak, tune speed/volume, and pick input/output audio devices.</li>
         <li><b>Luminescence Speech Telemetry:</b> Streams viseme cues or labeled RMS acoustic / speech-boundary envelopes (<code>speech-telemetry.ts</code>) onto 3D atmosphere &amp; corona glow across both windows.</li>
       </ul>
@@ -193,7 +196,7 @@ flowchart TB
 
   subgraph RENDERER["Sandboxed Renderers (contextIsolation: true, sandbox: true)"]
     UI["⚛️ React 19 + Zustand + Dexie v4 + PDF.js + 3D Showroom"]
-    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars)"]
+    PET["🪐 Three.js 3D Desktop Overlay (Sun · Moon · Earth · Mars · Saturn · Neptune)"]
   end
 
   UI <--> P1
@@ -325,16 +328,16 @@ npm run dev
 | `npm run dev` | Launch Electron + Vite hot-reload development environment |
 | `npm run lint` | Run ESLint v9 static checks across `src/` |
 | `npm run typecheck` | Run strict TypeScript checking (`tsc --noEmit`) |
-| `npm run test` | Run all **25 test suites / 99 tests** (unit, security, integration & E2E smoke) |
+| `npm run test` | Run all **26 test suites / 112 tests** (unit, security, integration & E2E smoke) |
 | `npm run build` | Compile production bundles into `dist/` and `dist-electron/` |
 | `npm run package:dir` | Build unpacked Windows desktop directory (`release/win-unpacked/`) |
 | `npm run package` | Package Windows NSIS setup installer (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ Security & Test Suite Breakdown (25 Files · 99 Tests)</b></summary>
+<summary><b>🛡️ Security & Test Suite Breakdown (26 Files · 112 Tests)</b></summary>
 
 - **Security Suites (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **Unit Suites (`17`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`
+- **Unit Suites (`18`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`
 - **Integration & E2E (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
 - **Automated CI:** Runs on every push/PR to `main` and `develop` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `windows-latest` with Node 22.
 

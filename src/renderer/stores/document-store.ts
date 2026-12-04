@@ -139,7 +139,9 @@ interface DocumentStoreState {
   byConv: Record<string, ActiveAttachment[]>;
   activePdfDocId: string | null;
   isParsingFiles: boolean;
+  attachmentError: string | null;
 
+  clearAttachmentError: () => void;
   getDocsForConv: (convId: string | null) => ActiveAttachment[];
   loadConversationDocs: (convId: string | null) => Promise<void>;
   promoteDraftDocs: (targetConvId: string) => Promise<void>;
@@ -198,6 +200,9 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
   byConv: {},
   activePdfDocId: null,
   isParsingFiles: false,
+  attachmentError: null,
+
+  clearAttachmentError: () => set({ attachmentError: null }),
 
   getDocsForConv: (convId) => {
     const key = convId || DRAFT_CONV_KEY;
@@ -250,8 +255,16 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
 
   pickAndAttach: async (convId, locale) => {
     const api = window.electronAPI?.docs;
-    if (!api?.pickFiles) return;
-    set({ isParsingFiles: true });
+    if (!api?.pickFiles) {
+      set({
+        attachmentError:
+          locale === 'en'
+            ? 'Document attachment service is unavailable.'
+            : 'خدمة إرفاق الملفات غير متوفرة حالياً.',
+      });
+      return;
+    }
+    set({ isParsingFiles: true, attachmentError: null });
     try {
       const picked = await api.pickFiles(locale);
       if (!picked || picked.length === 0) return;
@@ -259,13 +272,25 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
       const convKey = convId || DRAFT_CONV_KEY;
       const enriched: ActiveAttachment[] = [];
       for (const raw of picked) {
-        const item = await enrichParsedAttachment(convKey, raw);
-        enriched.push(item);
-        if (convId && item.status === 'ready') {
-          await upsertAttachedDoc(toRecord(item));
+        try {
+          const item = await enrichParsedAttachment(convKey, raw);
+          enriched.push(item);
+          if (convId && item.status === 'ready') {
+            await upsertAttachedDoc(toRecord(item));
+          }
+        } catch (fileErr) {
+          const msg = fileErr instanceof Error ? fileErr.message : 'Failed to process attachment.';
+          enriched.push({
+            ...raw,
+            conversationId: convKey,
+            status: 'error',
+            error: msg,
+            updatedAt: Date.now(),
+          });
         }
       }
 
+      const failed = enriched.filter((d) => d.status !== 'ready');
       const newPdf = enriched.find((d) => d.kind === 'pdf' && d.status === 'ready')?.id;
       set((s) => ({
         byConv: {
@@ -273,7 +298,20 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
           [convKey]: [...(s.byConv[convKey] ?? []), ...enriched],
         },
         activePdfDocId: newPdf ?? s.activePdfDocId,
+        attachmentError:
+          failed.length > 0
+            ? failed.map((f) => `${f.fileName}: ${f.error ?? 'Failed'}`).join(' · ')
+            : null,
       }));
+    } catch (err) {
+      set({
+        attachmentError:
+          err instanceof Error
+            ? err.message
+            : locale === 'en'
+              ? 'Failed to open or attach selected files.'
+              : 'تعذر فتح أو إرفاق الملفات المحددة.',
+      });
     } finally {
       set({ isParsingFiles: false });
     }
@@ -283,53 +321,94 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
     if (!files || files.length === 0) return;
     const convKey = convId || DRAFT_CONV_KEY;
     const api = window.electronAPI?.docs;
-    set({ isParsingFiles: true });
+    set({ isParsingFiles: true, attachmentError: null });
 
     try {
       const results: ActiveAttachment[] = [];
       for (const file of files.slice(0, 8)) {
-        const spec = classifyFileCapability(file.name, file.type, file.size);
-        if (spec.status !== 'supported') {
+        try {
+          const spec = classifyFileCapability(file.name, file.type, file.size);
+          if (spec.status !== 'supported') {
+            results.push({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              conversationId: convKey,
+              fileName: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              byteLength: file.size,
+              kind: spec.kind,
+              status: spec.status === 'too_large' ? 'error' : 'unsupported',
+              error: locale === 'en' ? spec.reasonEn : spec.reasonAr,
+              updatedAt: Date.now(),
+            });
+            continue;
+          }
+
+          const buf = await file.arrayBuffer();
+          const dataBase64 = arrayBufferToBase64(buf);
+          const parsed = api?.parseBuffer
+            ? await api.parseBuffer({
+                fileName: file.name,
+                mimeType: file.type,
+                dataBase64,
+                locale,
+              })
+            : {
+                id: `${Date.now()}`,
+                fileName: file.name,
+                mimeType: file.type || 'application/octet-stream',
+                byteLength: file.size,
+                kind: spec.kind,
+                status: 'error' as const,
+                error:
+                  locale === 'en'
+                    ? 'Docs parser IPC unavailable.'
+                    : 'خدمة تحليل المستندات غير متوفرة.',
+              };
+
+          const item = await enrichParsedAttachment(convKey, parsed);
+          results.push(item);
+          if (convId && item.status === 'ready') {
+            await upsertAttachedDoc(toRecord(item));
+          }
+        } catch (fileErr) {
+          const msg =
+            fileErr instanceof Error
+              ? fileErr.message
+              : locale === 'en'
+                ? 'Could not process dropped/pasted file.'
+                : 'تعذرت معالجة الملف المضاف.';
           results.push({
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
             conversationId: convKey,
             fileName: file.name,
             mimeType: file.type || 'application/octet-stream',
             byteLength: file.size,
-            kind: spec.kind,
-            status: spec.status === 'too_large' ? 'error' : 'unsupported',
-            error: locale === 'en' ? spec.reasonEn : spec.reasonAr,
+            kind: 'unsupported',
+            status: 'error',
+            error: msg,
             updatedAt: Date.now(),
           });
-          continue;
-        }
-
-        const buf = await file.arrayBuffer();
-        const dataBase64 = arrayBufferToBase64(buf);
-        const parsed = api?.parseBuffer
-          ? await api.parseBuffer({
-              fileName: file.name,
-              mimeType: file.type,
-              dataBase64,
-              locale,
-            })
-          : {
-              id: `${Date.now()}`,
-              fileName: file.name,
-              mimeType: file.type || 'application/octet-stream',
-              byteLength: file.size,
-              kind: spec.kind,
-              status: 'error' as const,
-              error: 'Docs parser IPC unavailable.',
-            };
-
-        const item = await enrichParsedAttachment(convKey, parsed);
-        results.push(item);
-        if (convId && item.status === 'ready') {
-          await upsertAttachedDoc(toRecord(item));
         }
       }
 
+      if (files.length > 8) {
+        results.push({
+          id: `${Date.now()}-limit`,
+          conversationId: convKey,
+          fileName: `+${files.length - 8}`,
+          mimeType: 'text/plain',
+          byteLength: 0,
+          kind: 'unsupported',
+          status: 'unsupported',
+          error:
+            locale === 'en'
+              ? 'Only up to 8 files can be attached per batch.'
+              : 'الحد الأقصى هو 8 ملفات في الدفعة الواحدة.',
+          updatedAt: Date.now(),
+        });
+      }
+
+      const failed = results.filter((d) => d.status !== 'ready');
       const newPdf = results.find((d) => d.kind === 'pdf' && d.status === 'ready')?.id;
       set((s) => ({
         byConv: {
@@ -337,7 +416,20 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
           [convKey]: [...(s.byConv[convKey] ?? []), ...results],
         },
         activePdfDocId: newPdf ?? s.activePdfDocId,
+        attachmentError:
+          failed.length > 0
+            ? failed.map((f) => `${f.fileName}: ${f.error ?? 'Failed'}`).join(' · ')
+            : null,
       }));
+    } catch (err) {
+      set({
+        attachmentError:
+          err instanceof Error
+            ? err.message
+            : locale === 'en'
+              ? 'Attachment ingestion failed unexpectedly.'
+              : 'حدث خطأ غير متوقع أثناء إرفاق الملفات.',
+      });
     } finally {
       set({ isParsingFiles: false });
     }

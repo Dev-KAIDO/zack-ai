@@ -44,12 +44,23 @@ $rateVal = 0
 [int]::TryParse($env:ZACK_TTS_RATE, [ref]$rateVal) | Out-Null
 $rateVal = [Math]::Max(-10, [Math]::Min(10, $rateVal))
 $synth.Rate = $rateVal
+$pitchNum = 1.0
+[double]::TryParse($env:ZACK_TTS_PITCH, [System.Globalization.CultureInfo]::InvariantCulture, [ref]$pitchNum) | Out-Null
+$pitchPct = [int][Math]::Round(($pitchNum - 1.0) * 100)
+$pitchPct = [Math]::Max(-25, [Math]::Min(25, $pitchPct))
 if (-not [string]::IsNullOrWhiteSpace($voiceName)) {
   try { $synth.SelectVoice($voiceName) } catch {}
 }
 $ms = New-Object System.IO.MemoryStream
 $synth.SetOutputToWaveStream($ms)
-$synth.Speak($text)
+$escaped = [System.Security.SecurityElement]::Escape($text)
+if ($pitchPct -ne 0) {
+  $pitchAttr = if ($pitchPct -gt 0) { "+$pitchPct%" } else { "$pitchPct%" }
+  $ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'><prosody pitch='$pitchAttr'>$escaped</prosody></speak>"
+  try { $synth.SpeakSsml($ssml) } catch { $synth.Speak($text) }
+} else {
+  $synth.Speak($text)
+}
 $synth.SetOutputToNull()
 $synth.Dispose()
 [Convert]::ToBase64String($ms.ToArray())
@@ -197,6 +208,7 @@ export class WindowsSapiTTSProvider implements TTSProvider {
           effectiveSpeed: speed,
           effectivePitch: req.pitch,
           voiceLocaleMissing: 'ar',
+          diagnosticReason: 'sapi-missing-ar-fallback',
         };
       }
     }
@@ -213,6 +225,7 @@ export class WindowsSapiTTSProvider implements TTSProvider {
           ZACK_TTS_TEXT: cleanText,
           ZACK_TTS_VOICE: chosenVoice ?? '',
           ZACK_TTS_RATE: String(sapiRate),
+          ZACK_TTS_PITCH: String(req.pitch ?? 1.0),
         },
       }
     );
@@ -227,6 +240,7 @@ export class WindowsSapiTTSProvider implements TTSProvider {
         syncStrategy: 'speech-boundary-approx',
         effectiveSpeed: speed,
         effectivePitch: req.pitch,
+        diagnosticReason: 'sapi-empty-wav-fallback',
       };
     }
 

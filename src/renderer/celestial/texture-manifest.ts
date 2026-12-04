@@ -29,12 +29,22 @@ import mars2k from '../assets/celestial/mars/albedo_2k.webp';
 import mars1k from '../assets/celestial/mars/albedo_1k.webp';
 import mars512 from '../assets/celestial/mars/albedo_512.webp';
 
+import saturn2k from '../assets/celestial/saturn/albedo_2k.webp';
+import saturn1k from '../assets/celestial/saturn/albedo_1k.webp';
+import saturn512 from '../assets/celestial/saturn/albedo_512.webp';
+import saturnRing1k from '../assets/celestial/saturn/ring_1k.webp';
+
+import neptune2k from '../assets/celestial/neptune/albedo_2k.webp';
+import neptune1k from '../assets/celestial/neptune/albedo_1k.webp';
+import neptune512 from '../assets/celestial/neptune/albedo_512.webp';
+
 interface TextureSetEntry {
   albedo: Record<TextureResolution, string>;
   normal?: string;
   roughness?: string;
   clouds?: string;
   night?: string;
+  ringAlpha?: string;
 }
 
 const TEXTURE_MANIFEST: Record<string, TextureSetEntry> = {
@@ -54,6 +64,13 @@ const TEXTURE_MANIFEST: Record<string, TextureSetEntry> = {
   mars: {
     albedo: { '2k': mars2k, '1k': mars1k, '512': mars512 },
   },
+  saturn: {
+    albedo: { '2k': saturn2k, '1k': saturn1k, '512': saturn512 },
+    ringAlpha: saturnRing1k,
+  },
+  neptune: {
+    albedo: { '2k': neptune2k, '1k': neptune1k, '512': neptune512 },
+  },
 };
 
 export function resolveCelestialTextures(
@@ -69,6 +86,7 @@ export function resolveCelestialTextures(
     roughness: resolution === '512' ? undefined : entry.roughness,
     clouds: resolution === '512' ? undefined : entry.clouds,
     night: resolution === '512' ? undefined : entry.night,
+    ringAlpha: entry.ringAlpha,
   };
 }
 

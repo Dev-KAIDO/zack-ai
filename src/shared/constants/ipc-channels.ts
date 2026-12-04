@@ -18,6 +18,8 @@ export const IPC = {
   PET_SET_POSITION: 'pet:setPosition',
   PET_GET_POSITION: 'pet:getPosition',
   PET_GET_SCREEN_SIZE: 'pet:getScreenSize',
+  PET_GET_OVERLAY_CONTEXT: 'pet:getOverlayContext',
+  PET_MANUAL_INTERACTION: 'pet:manualInteraction',
   PET_RESET_POSITION: 'pet:resetPosition',
   PET_GET_SETTINGS: 'pet:getSettings',
   PET_UPDATE_SETTINGS: 'pet:updateSettings',

@@ -2,9 +2,9 @@
  * Zack AI Desktop Companion Overlay — Unified Three.js Runtime
  *
  * Shares the exact same `CelestialSceneEngine` kernel used in `mainWindow`,
- * rendering transparent-background 3D celestial bodies with speech-reactive
- * atmospheric luminescence, click-to-focus, drag bounds clamping, reduced motion,
- * and automatic 2D spherical fallback (replaces legacy PixiJS cartoon rig).
+ * rendering transparent-background 3D celestial bodies with pre-multiplied
+ * safe coronal glow, user-scalable framing, manual-priority drag bounds,
+ * smart screen-aware bubbles, reduced motion, and 2D spherical fallback.
  *
  * @module pet/main
  */
@@ -15,7 +15,12 @@ import {
 } from '../renderer/celestial/texture-manifest';
 import {
   CelestialSceneEngine,
+  computeSmartBubbleLayout,
+  DEFAULT_BUBBLE_DELAY_MS,
+  DEFAULT_BUBBLE_DURATION_MS,
   mapCharacterStateToEmotion,
+  resolveBubbleSchedule,
+  resolvePetWindowMetrics,
 } from '../shared/celestial';
 import {
   getCharacterProfile,
@@ -24,7 +29,7 @@ import {
 import type { CompanionEmotion, PetSettings } from '../shared/types';
 
 const DRAG_THRESHOLD_PX = 5;
-const PET_HIT_RADIUS_PX = 68;
+const DUPLICATE_BUBBLE_COOLDOWN_MS = 1500;
 
 let currentEmotion: CompanionEmotion = 'idle';
 let petSettings: PetSettings = {
@@ -34,6 +39,10 @@ let petSettings: PetSettings = {
   reducedMotion: false,
   activeCharacterId: 'earth',
   qualityTier: 'auto',
+  petSize: 'medium',
+  autonomousMovement: true,
+  bubbleDelayMs: DEFAULT_BUBBLE_DELAY_MS,
+  bubbleDurationMs: DEFAULT_BUBBLE_DURATION_MS,
 };
 
 let isPointerDown = false;
@@ -42,13 +51,31 @@ let isInsideHitArea = false;
 let dragStartWin = { x: 0, y: 0 };
 let dragStartScreen = { x: 0, y: 0 };
 let moodTimeout: ReturnType<typeof setTimeout> | null = null;
-let bubbleTimeout: ReturnType<typeof setTimeout> | null = null;
+let bubbleDelayTimeout: ReturnType<typeof setTimeout> | null = null;
+let bubbleHideTimeout: ReturnType<typeof setTimeout> | null = null;
 let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
+let lastBubbleText = '';
+let lastBubbleAtMs = 0;
 
-function isPointInsideSphere(clientX: number, clientY: number): boolean {
+function isPointInsideSphere(clientX: number, clientY: number, hitRadiusPx: number): boolean {
   const cx = window.innerWidth / 2;
   const cy = window.innerHeight / 2;
-  return Math.hypot(clientX - cx, clientY - cy) <= PET_HIT_RADIUS_PX;
+  return Math.hypot(clientX - cx, clientY - cy) <= hitRadiusPx;
+}
+
+function isPointInsideVisibleBubble(
+  bubbleEl: HTMLElement | null,
+  clientX: number,
+  clientY: number
+): boolean {
+  if (!bubbleEl || !bubbleEl.classList.contains('visible')) return false;
+  const rect = bubbleEl.getBoundingClientRect();
+  return (
+    clientX >= rect.left &&
+    clientX <= rect.right &&
+    clientY >= rect.top &&
+    clientY <= rect.bottom
+  );
 }
 
 async function init(): Promise<void> {
@@ -66,6 +93,12 @@ async function init(): Promise<void> {
   } catch {
     // Keep defaults
   }
+
+  let activeMetrics = resolvePetWindowMetrics(petSettings.petSize);
+  document.documentElement.style.setProperty(
+    '--fallback-orb-size',
+    `${activeMetrics.fallbackOrbPx}px`
+  );
 
   const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
   let osReducedMotion = reducedMotionQuery.matches;
@@ -89,21 +122,86 @@ async function init(): Promise<void> {
     engine.setEmotion(effective);
   };
 
+  const clearBubbleTimers = () => {
+    if (bubbleDelayTimeout) {
+      clearTimeout(bubbleDelayTimeout);
+      bubbleDelayTimeout = null;
+    }
+    if (bubbleHideTimeout) {
+      clearTimeout(bubbleHideTimeout);
+      bubbleHideTimeout = null;
+    }
+  };
+
+  const hideBubble = () => {
+    clearBubbleTimers();
+    if (bubbleEl) {
+      bubbleEl.classList.remove('visible');
+    }
+  };
+
+  const positionBubbleSmartly = async () => {
+    if (!bubbleEl) return;
+    let ctx: {
+      bounds: { x: number; y: number; width: number; height: number };
+      workArea: { x: number; y: number; width: number; height: number };
+    } | null = null;
+    try {
+      ctx = (await window.petAPI?.getOverlayContext?.()) ?? null;
+    } catch {
+      ctx = null;
+    }
+
+    const bounds = ctx?.bounds ?? {
+      x: 100,
+      y: 100,
+      width: window.innerWidth || activeMetrics.windowWidth,
+      height: window.innerHeight || activeMetrics.windowHeight,
+    };
+    const workArea = ctx?.workArea ?? {
+      x: 0,
+      y: 0,
+      width: window.screen?.availWidth || 1920,
+      height: window.screen?.availHeight || 1040,
+    };
+
+    const layout = computeSmartBubbleLayout({
+      bounds,
+      workArea,
+      orbHitRadiusPx: activeMetrics.orbHitRadiusPx,
+    });
+
+    bubbleEl.dataset.align = layout.horizontalAlign;
+    bubbleEl.style.maxWidth = `${layout.maxWidthPx}px`;
+    if (layout.placement === 'top') {
+      const safeClearancePx = Math.round(activeMetrics.orbHitRadiusPx * 1.18);
+      const bottomOffset = Math.max(8, Math.round(bounds.height - (bounds.height / 2 - safeClearancePx)));
+      bubbleEl.style.top = '';
+      bubbleEl.style.bottom = `${bottomOffset}px`;
+    } else {
+      const safeClearancePx = Math.round(activeMetrics.orbHitRadiusPx * 1.18);
+      const topOffset = Math.max(8, Math.round(bounds.height / 2 + safeClearancePx));
+      bubbleEl.style.bottom = '';
+      bubbleEl.style.top = `${topOffset}px`;
+    }
+  };
+
   const syncEngineLifecycle = () => {
     const hidden = !petSettings.visible || petSettings.mode === 'hidden' || document.hidden;
     engine.setPaused(hidden);
-    if (hidden && bubbleEl) {
-      bubbleEl.classList.remove('visible');
+    if (hidden) {
+      hideBubble();
     }
   };
 
   const engine = new CelestialSceneEngine({
     characterId: normalizeCharacterId(petSettings.activeCharacterId),
     emotion: currentEmotion,
-    qualityTier: petSettings.qualityTier ?? 'balanced',
+    qualityTier: petSettings.qualityTier ?? 'auto',
     reducedMotion: osReducedMotion || petSettings.reducedMotion,
     compact: true,
     transparentBackground: true,
+    cameraDistanceFactor: activeMetrics.cameraDistanceFactor,
     resolveTextures: resolveCelestialTextures,
     onStatusChange: (status) => {
       const showFallback = status === 'fallback-2d' || status === 'context-lost';
@@ -125,7 +223,7 @@ async function init(): Promise<void> {
   const onReducedChange = (e: MediaQueryListEvent) => {
     osReducedMotion = e.matches;
     engine.setQuality(
-      petSettings.qualityTier ?? 'balanced',
+      petSettings.qualityTier ?? 'auto',
       osReducedMotion || petSettings.reducedMotion
     );
   };
@@ -134,11 +232,27 @@ async function init(): Promise<void> {
   const onVisChange = () => syncEngineLifecycle();
   document.addEventListener('visibilitychange', onVisChange);
 
-  const onResize = () => engine.resize(window.innerWidth, window.innerHeight);
+  const onResize = () => {
+    engine.resize(window.innerWidth, window.innerHeight);
+    if (bubbleEl?.classList.contains('visible')) {
+      void positionBubbleSmartly();
+    }
+  };
   window.addEventListener('resize', onResize);
 
-  // Pointer hit-testing + click-through transparency + smooth desktop drag
+  const onPointerLeave = () => {
+    engine.setPointerNormalized(0, 0);
+  };
+  window.addEventListener('pointerleave', onPointerLeave);
+
+  // Pointer hit-testing + click-through transparency + smooth desktop drag with manual priority
   window.addEventListener('pointermove', (e: PointerEvent) => {
+    if (window.innerWidth > 0 && window.innerHeight > 0) {
+      const nx = (e.clientX / window.innerWidth) * 2 - 1;
+      const ny = (e.clientY / window.innerHeight) * 2 - 1;
+      engine.setPointerNormalized(nx, ny);
+    }
+
     if (isPointerDown) {
       const dx = e.screenX - dragStartScreen.x;
       const dy = e.screenY - dragStartScreen.y;
@@ -147,6 +261,7 @@ async function init(): Promise<void> {
         isDragging = true;
         engine.setEmotion('focused');
         document.body.style.cursor = 'grabbing';
+        window.petAPI?.notifyManualInteraction?.();
       }
 
       if (isDragging) {
@@ -155,24 +270,39 @@ async function init(): Promise<void> {
       return;
     }
 
-    const inside = isPointInsideSphere(e.clientX, e.clientY);
+    const overSphere = isPointInsideSphere(e.clientX, e.clientY, activeMetrics.orbHitRadiusPx);
+    const overBubble = isPointInsideVisibleBubble(bubbleEl, e.clientX, e.clientY);
+    const inside = overSphere || overBubble;
+
     if (inside !== isInsideHitArea) {
       isInsideHitArea = inside;
       if (inside) {
         window.petAPI?.setIgnoreMouseEvents(false);
-        document.body.style.cursor = 'grab';
+        document.body.style.cursor = overBubble ? 'pointer' : 'grab';
       } else {
         window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
         document.body.style.cursor = 'default';
       }
+    } else if (inside) {
+      document.body.style.cursor = overBubble ? 'pointer' : 'grab';
     }
   });
 
   window.addEventListener('pointerdown', async (e: PointerEvent) => {
-    if (!isPointInsideSphere(e.clientX, e.clientY)) return;
+    if (isPointInsideVisibleBubble(bubbleEl, e.clientX, e.clientY)) {
+      hideBubble();
+      window.petAPI?.notifyManualInteraction?.();
+      window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+      isInsideHitArea = false;
+      document.body.style.cursor = 'default';
+      return;
+    }
+
+    if (!isPointInsideSphere(e.clientX, e.clientY, activeMetrics.orbHitRadiusPx)) return;
     isPointerDown = true;
     isDragging = false;
     dragStartScreen = { x: e.screenX, y: e.screenY };
+    window.petAPI?.notifyManualInteraction?.();
 
     const pos = await window.petAPI?.getPosition();
     if (pos) {
@@ -193,6 +323,8 @@ async function init(): Promise<void> {
     }
     if (wasClick) {
       window.petAPI?.focusMainWindow();
+    } else if (bubbleEl?.classList.contains('visible')) {
+      void positionBubbleSmartly();
     }
   };
 
@@ -201,17 +333,43 @@ async function init(): Promise<void> {
 
   const unsubSettings = window.petAPI?.onSettingsChanged((next) => {
     const prevChar = petSettings.activeCharacterId;
+    const prevSize = petSettings.petSize;
     petSettings = next;
+
+    activeMetrics = resolvePetWindowMetrics(next.petSize);
+    document.documentElement.style.setProperty(
+      '--fallback-orb-size',
+      `${activeMetrics.fallbackOrbPx}px`
+    );
+
     if (next.activeCharacterId && next.activeCharacterId !== prevChar) {
       engine.setCharacter(normalizeCharacterId(next.activeCharacterId));
       updateFallbackImage();
     }
+    if (next.petSize !== prevSize) {
+      engine.setCameraDistanceFactor(activeMetrics.cameraDistanceFactor);
+      engine.resize(window.innerWidth, window.innerHeight);
+      if (bubbleEl?.classList.contains('visible')) {
+        void positionBubbleSmartly();
+      }
+    }
+
     engine.setQuality(
-      next.qualityTier ?? 'balanced',
+      next.qualityTier ?? 'auto',
       osReducedMotion || next.reducedMotion
     );
     applyEffectiveEmotion();
     syncEngineLifecycle();
+
+    if (
+      next.muted ||
+      next.proactiveEnabled === false ||
+      next.mode === 'quiet' ||
+      next.mode === 'focus' ||
+      next.mode === 'hidden'
+    ) {
+      hideBubble();
+    }
   });
 
   const unsubState = window.petAPI?.onStateChanged((state: string) => {
@@ -237,20 +395,50 @@ async function init(): Promise<void> {
   const unsubBubble = window.petAPI?.onBubbleText((text: string) => {
     if (
       !bubbleEl ||
+      !petSettings.visible ||
       petSettings.muted ||
+      petSettings.proactiveEnabled === false ||
       petSettings.mode === 'quiet' ||
       petSettings.mode === 'focus' ||
       petSettings.mode === 'hidden'
     ) {
       return;
     }
-    bubbleEl.textContent = text;
-    bubbleEl.classList.add('visible');
-    if (bubbleTimeout) clearTimeout(bubbleTimeout);
-    bubbleTimeout = setTimeout(() => {
-      bubbleEl.classList.remove('visible');
-      bubbleTimeout = null;
-    }, 4000);
+
+    const cleanText = text.trim();
+    if (!cleanText) return;
+    const now = Date.now();
+    if (
+      cleanText === lastBubbleText &&
+      now - lastBubbleAtMs < DUPLICATE_BUBBLE_COOLDOWN_MS &&
+      bubbleEl.classList.contains('visible')
+    ) {
+      return;
+    }
+    lastBubbleText = cleanText;
+    lastBubbleAtMs = now;
+
+    clearBubbleTimers();
+    const schedule = resolveBubbleSchedule({
+      text: cleanText,
+      isSpeech: currentEmotion === 'speaking',
+      delayMs: petSettings.bubbleDelayMs,
+      durationMs: petSettings.bubbleDurationMs,
+    });
+
+    bubbleDelayTimeout = setTimeout(() => {
+      bubbleDelayTimeout = null;
+      void positionBubbleSmartly().then(() => {
+        if (!bubbleEl) return;
+        bubbleEl.textContent = cleanText;
+        bubbleEl.classList.add('visible');
+
+        bubbleHideTimeout = setTimeout(() => {
+          bubbleEl.classList.remove('visible');
+          bubbleHideTimeout = null;
+        }, schedule.durationMs);
+      });
+    }, schedule.delayMs);
   });
 
   const unsubLipSync = window.petAPI?.onLipSync?.((amplitude: number) => {
@@ -264,6 +452,9 @@ async function init(): Promise<void> {
   });
 
   window.addEventListener('beforeunload', () => {
+    clearBubbleTimers();
+    if (moodTimeout) clearTimeout(moodTimeout);
+    if (lipSyncTimeout) clearTimeout(lipSyncTimeout);
     unsubSettings?.();
     unsubState?.();
     unsubMood?.();
@@ -272,6 +463,7 @@ async function init(): Promise<void> {
     reducedMotionQuery.removeEventListener('change', onReducedChange);
     document.removeEventListener('visibilitychange', onVisChange);
     window.removeEventListener('resize', onResize);
+    window.removeEventListener('pointerleave', onPointerLeave);
     engine.dispose();
   });
 }

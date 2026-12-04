@@ -26,6 +26,14 @@ const petAPI: PetAPI = {
     return ipcRenderer.invoke(IPC.PET_GET_SCREEN_SIZE);
   },
 
+  getOverlayContext: () => {
+    return ipcRenderer.invoke(IPC.PET_GET_OVERLAY_CONTEXT);
+  },
+
+  notifyManualInteraction: () => {
+    ipcRenderer.send(IPC.PET_MANUAL_INTERACTION);
+  },
+
   focusMainWindow: () => {
     ipcRenderer.send(IPC.PET_FOCUS_MAIN);
   },

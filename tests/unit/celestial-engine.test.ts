@@ -1,9 +1,11 @@
 import fs from 'fs';
 import path from 'path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import {
+  buildCelestialBodyAssembly,
   CelestialSceneEngine,
+  CelestialTextureCache,
   computeOrbitalSlotPose,
   mapCharacterStateToEmotion,
   OrbitalShowroomEngine,
@@ -12,6 +14,7 @@ import {
   wrapAngleDelta,
   type SceneEngineStatus,
 } from '../../src/shared/celestial';
+import { getCharacterProfile } from '../../src/shared/characters/catalog';
 
 interface MockListenerMap {
   [event: string]: Array<(ev: { preventDefault: () => void }) => void>;
@@ -148,11 +151,15 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(engine.getStatus()).toBe('ready');
     expect(rendererRender).toHaveBeenCalled();
 
-    // Hot-swap across Moon, Sun, Mars cleanly
+    // Hot-swap across Moon, Sun, Mars, Saturn, Neptune cleanly
     engine.setCharacter('moon');
     expect(engine.getActiveCharacterId()).toBe('moon');
     engine.setCharacter('sun');
     expect(engine.getActiveCharacterId()).toBe('sun');
+    engine.setCharacter('saturn');
+    expect(engine.getActiveCharacterId()).toBe('saturn');
+    engine.setCharacter('neptune');
+    expect(engine.getActiveCharacterId()).toBe('neptune');
     engine.setEmotion('speaking');
     engine.setAudioAmplitude(0.65);
     engine.nudgeOrbit(0.25, -0.1);
@@ -225,7 +232,17 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
       'mars/albedo_2k.webp',
       'mars/albedo_1k.webp',
       'mars/albedo_512.webp',
+      'saturn/albedo_2k.webp',
+      'saturn/albedo_1k.webp',
+      'saturn/albedo_512.webp',
+      'saturn/ring_1k.webp',
+      'neptune/albedo_2k.webp',
+      'neptune/albedo_1k.webp',
+      'neptune/albedo_512.webp',
     ];
+
+    expect(provenance).toContain('2k_saturn_ring_alpha.png');
+    expect(provenance).toContain('2k_neptune.jpg');
 
     for (const rel of expectedAssets) {
       const full = path.join(root, 'src/renderer/assets/celestial', rel);
@@ -234,15 +251,76 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     }
   });
 
+  it('builds 3D eye rigs across all companions, radial ring UVs on Saturn, and orbital accent on Mars', () => {
+    const cache = new CelestialTextureCache();
+    const quality = resolveRenderQualityProfile({ tier: 'balanced', compact: false });
+    const lightDir = new THREE.Vector3(4, 2, 3);
+
+    const saturn = buildCelestialBodyAssembly({
+      profile: getCharacterProfile('saturn'),
+      quality,
+      keyLightDirection: lightDir,
+      textureCache: cache,
+      isStale: () => false,
+    });
+    expect(saturn.eyeRig).not.toBeNull();
+    expect(saturn.orbitalAccentPivot).toBeNull();
+
+    // Verify radial UV mapping on Saturn's ring mesh (u spans 0..1 linearly from inner to outer edge)
+    const ringMesh = saturn.root.children[0].children.find(
+      (obj) => (obj as THREE.Mesh).geometry instanceof THREE.RingGeometry
+    ) as THREE.Mesh | undefined;
+    expect(ringMesh).toBeDefined();
+    const uvAttr = ringMesh!.geometry.attributes.uv;
+    let minU = 1;
+    let maxU = 0;
+    for (let i = 0; i < uvAttr.count; i++) {
+      minU = Math.min(minU, uvAttr.getX(i));
+      maxU = Math.max(maxU, uvAttr.getX(i));
+    }
+    expect(minU).toBeCloseTo(0, 2);
+    expect(maxU).toBeCloseTo(1, 2);
+
+    // Exercise eye animation across open/curious and blink phases without throwing
+    saturn.eyeRig!.update({
+      elapsedSec: 0.5,
+      emotion: 'curious',
+      pointerX: 0.7,
+      pointerY: -0.3,
+      audioLevel: 0.4,
+      reducedMotion: false,
+    });
+    saturn.eyeRig!.update({
+      elapsedSec: 4.3,
+      emotion: 'happy',
+      pointerX: -0.5,
+      pointerY: 0.2,
+      audioLevel: 0,
+      reducedMotion: false,
+    });
+    saturn.dispose();
+
+    const mars = buildCelestialBodyAssembly({
+      profile: getCharacterProfile('mars'),
+      quality,
+      keyLightDirection: lightDir,
+      textureCache: cache,
+      isStale: () => false,
+    });
+    expect(mars.eyeRig).not.toBeNull();
+    expect(mars.orbitalAccentPivot).not.toBeNull();
+    mars.dispose();
+  });
+
   it('computes curved orbital perspective poses, shortest-path wrapping, and index steps', () => {
-    expect(stepCatalogIndex(0, -1, 4)).toBe(3);
-    expect(stepCatalogIndex(3, 1, 4)).toBe(0);
+    expect(stepCatalogIndex(0, -1, 6)).toBe(5);
+    expect(stepCatalogIndex(5, 1, 6)).toBe(0);
     expect(wrapAngleDelta(0.1, Math.PI * 2 - 0.1)).toBeCloseTo(0.2, 4);
 
     // Focused index 0 sits at foreground center with highest scale & depth
-    const front = computeOrbitalSlotPose(0, 4, 0, 1.0);
-    const sideRight = computeOrbitalSlotPose(1, 4, 0, 1.0);
-    const farBack = computeOrbitalSlotPose(2, 4, 0, 1.0);
+    const front = computeOrbitalSlotPose(0, 6, 0, 1.0);
+    const sideRight = computeOrbitalSlotPose(1, 6, 0, 1.0);
+    const farBack = computeOrbitalSlotPose(3, 6, 0, 1.0);
 
     expect(front.x).toBeCloseTo(0, 4);
     expect(front.z).toBeGreaterThan(sideRight.z);
@@ -298,6 +376,11 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     showroom.setDragDeltaRadians(0.15);
     const snapped = showroom.commitDragAndResolveIndex();
     expect(snapped).toBe(3);
+
+    showroom.setFocusedCharacter('saturn');
+    expect(showroom.getFocusedCharacterId()).toBe('saturn');
+    showroom.setFocusedCharacter('neptune');
+    expect(showroom.getFocusedCharacterId()).toBe('neptune');
 
     showroom.dispose();
     expect(showroom.isDisposed()).toBe(true);

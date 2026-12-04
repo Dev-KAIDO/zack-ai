@@ -68,4 +68,17 @@ describe('PreferencesStore & mergePetSettings', () => {
       position: { x: 101, y: 200 },
     });
   });
+
+  it('validates and clamps Phase 3 petSize, autonomousMovement, and bubble timing preferences', () => {
+    const updated = mergePetSettings(DEFAULT_PET_SETTINGS, {
+      petSize: 'large',
+      autonomousMovement: false,
+      bubbleDelayMs: -100,
+      bubbleDurationMs: 99_000,
+    });
+    expect(updated.petSize).toBe('large');
+    expect(updated.autonomousMovement).toBe(false);
+    expect(updated.bubbleDelayMs).toBe(0);
+    expect(updated.bubbleDurationMs).toBe(10_000);
+  });
 });

@@ -12,18 +12,30 @@ import { join } from 'path';
 import log from 'electron-log';
 import type { PetSettings } from '../../shared/types';
 import { hardenWindowNavigation } from '../ipc/validator';
-import { clampPetCoordinates } from '../ipc/pet-handlers';
+import {
+  clampOverlayToWorkArea,
+  resolvePetWindowMetrics,
+} from '../../shared/celestial/overlay-motion';
 
-export const PET_WINDOW_SIZE = 240;
+export const PET_WINDOW_SIZE = 336;
+
+export function getPetWindowDimensions(settings?: PetSettings): {
+  width: number;
+  height: number;
+} {
+  const metrics = resolvePetWindowMetrics(settings?.petSize);
+  return { width: metrics.windowWidth, height: metrics.windowHeight };
+}
 
 /**
  * Compute default bottom-right coordinates on the primary display work area.
  */
-export function getDefaultPetPosition(): [number, number] {
+export function getDefaultPetPosition(settings?: PetSettings): [number, number] {
   const { workArea } = screen.getPrimaryDisplay();
+  const { width, height } = getPetWindowDimensions(settings);
   return [
-    workArea.x + workArea.width - PET_WINDOW_SIZE - 24,
-    workArea.y + workArea.height - PET_WINDOW_SIZE - 24,
+    workArea.x + workArea.width - width - 24,
+    workArea.y + workArea.height - height - 24,
   ];
 }
 
@@ -31,20 +43,72 @@ export function getDefaultPetPosition(): [number, number] {
  * Clamp the pet overlay cleanly inside the nearest display's workArea
  * (used after monitor connect/disconnect, DPI scaling changes, and sleep/resume).
  */
-export function reclampPetWindowToDisplay(petWindow: BrowserWindow | null): [number, number] | null {
+export function reclampPetWindowToDisplay(
+  petWindow: BrowserWindow | null,
+  settings?: PetSettings
+): [number, number] | null {
   if (!petWindow || petWindow.isDestroyed()) return null;
   const bounds = petWindow.getBounds();
+  const targetDims = settings ? getPetWindowDimensions(settings) : { width: bounds.width, height: bounds.height };
   const display = screen.getDisplayMatching(bounds);
-  const [clampedX, clampedY] = clampPetCoordinates(
+  const [clampedX, clampedY] = clampOverlayToWorkArea(
     bounds.x,
     bounds.y,
-    PET_WINDOW_SIZE,
-    PET_WINDOW_SIZE,
+    targetDims.width,
+    targetDims.height,
     display.workArea
   );
-  if (clampedX !== bounds.x || clampedY !== bounds.y) {
-    petWindow.setBounds({ x: clampedX, y: clampedY, width: PET_WINDOW_SIZE, height: PET_WINDOW_SIZE });
+  if (
+    clampedX !== bounds.x ||
+    clampedY !== bounds.y ||
+    targetDims.width !== bounds.width ||
+    targetDims.height !== bounds.height
+  ) {
+    petWindow.setBounds({
+      x: clampedX,
+      y: clampedY,
+      width: targetDims.width,
+      height: targetDims.height,
+    });
   }
+  return [clampedX, clampedY];
+}
+
+/**
+ * Resize the pet overlay while keeping the companion's visual screen center steady
+ * and clamped strictly inside the nearest display workArea.
+ */
+export function resizePetWindowPreservingCenter(
+  petWindow: BrowserWindow | null,
+  settings: PetSettings
+): [number, number] | null {
+  if (!petWindow || petWindow.isDestroyed()) return null;
+  const bounds = petWindow.getBounds();
+  const nextDims = getPetWindowDimensions(settings);
+  if (bounds.width === nextDims.width && bounds.height === nextDims.height) {
+    return [bounds.x, bounds.y];
+  }
+  const centerX = bounds.x + bounds.width / 2;
+  const centerY = bounds.y + bounds.height / 2;
+  const rawX = centerX - nextDims.width / 2;
+  const rawY = centerY - nextDims.height / 2;
+  const display = screen.getDisplayNearestPoint({
+    x: Math.round(centerX),
+    y: Math.round(centerY),
+  });
+  const [clampedX, clampedY] = clampOverlayToWorkArea(
+    rawX,
+    rawY,
+    nextDims.width,
+    nextDims.height,
+    display.workArea
+  );
+  petWindow.setBounds({
+    x: clampedX,
+    y: clampedY,
+    width: nextDims.width,
+    height: nextDims.height,
+  });
   return [clampedX, clampedY];
 }
 
@@ -54,28 +118,32 @@ export function reclampPetWindowToDisplay(petWindow: BrowserWindow | null): [num
 export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   const isDev = !app.isPackaged;
   const preloadPath = join(__dirname, '../preload/pet-preload.js');
+  const { width, height } = getPetWindowDimensions(initialSettings);
 
-  let [startX, startY] = getDefaultPetPosition();
+  let [startX, startY] = getDefaultPetPosition(initialSettings);
   if (initialSettings?.position) {
     const display = screen.getDisplayNearestPoint(initialSettings.position);
-    [startX, startY] = clampPetCoordinates(
+    [startX, startY] = clampOverlayToWorkArea(
       initialSettings.position.x,
       initialSettings.position.y,
-      PET_WINDOW_SIZE,
-      PET_WINDOW_SIZE,
+      width,
+      height,
       display.workArea
     );
   }
 
   const win = new BrowserWindow({
-    width: PET_WINDOW_SIZE,
-    height: PET_WINDOW_SIZE,
+    width,
+    height,
     x: startX,
     y: startY,
     show: initialSettings ? initialSettings.visible : true,
     transparent: true,
+    backgroundColor: '#00000000',
     frame: false,
     hasShadow: false,
+    thickFrame: false,
+    roundedCorners: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
@@ -88,6 +156,7 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
     },
   });
 
+  win.setBackgroundColor('#00000000');
   hardenWindowNavigation(win);
 
   // Click-through by default (transparent areas pass clicks)

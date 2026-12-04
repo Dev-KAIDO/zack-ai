@@ -112,49 +112,87 @@ export function setupDocsIPC(
       const parsed: ParsedAttachmentResult[] = [];
       for (const rawPath of result.filePaths.slice(0, 8)) {
         const selectedPath = path.resolve(rawPath);
-        const st = fs.lstatSync(selectedPath);
-        if (st.isSymbolicLink() || !st.isFile()) {
+        const fileName = path.basename(selectedPath);
+        try {
+          const st = fs.lstatSync(selectedPath);
+          if (st.isSymbolicLink() || !st.isFile()) {
+            parsed.push({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              fileName,
+              mimeType: 'application/octet-stream',
+              byteLength: 0,
+              kind: 'unsupported',
+              status: 'error',
+              error:
+                locale === 'en'
+                  ? 'Symbolic links and folders cannot be attached directly.'
+                  : 'لا يمكن إرفاق الروابط الرمزية أو المجلدات مباشرة.',
+            });
+            continue;
+          }
+
+          // Reject oversized files BEFORE reading into memory, keeping accurate byteLength & limit message
+          if (st.size > MAX_PDF_BYTES) {
+            parsed.push({
+              id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+              fileName,
+              mimeType: 'application/octet-stream',
+              byteLength: st.size,
+              kind: 'unsupported',
+              status: 'error',
+              error:
+                locale === 'en'
+                  ? `File exceeds the 50 MB size ceiling (${Math.round(st.size / (1024 * 1024))} MB).`
+                  : `يتجاوز حجم الملف الحد الأقصى المسموح (50 MB — الحجم الفعلي ${Math.round(st.size / (1024 * 1024))} MB).`,
+            });
+            continue;
+          }
+
+          const buf = fs.readFileSync(selectedPath);
+          const item = parseAttachmentBuffer({
+            fileName,
+            buffer: buf,
+            locale,
+          });
+          parsed.push(item);
+
+          permissions.logAudit({
+            category: 'tool',
+            action: 'chat_attach_file',
+            riskLevel: 'low',
+            outcome: item.status === 'ready' ? 'allowed' : 'denied',
+            detail: `${item.fileName} (${item.kind}: ${item.status})`,
+          });
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : 'Unable to read file.';
+          log.warn(`[Docs IPC] Failed reading picked file ${fileName}: ${reason}`);
           parsed.push({
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-            fileName: path.basename(selectedPath),
+            fileName,
             mimeType: 'application/octet-stream',
             byteLength: 0,
             kind: 'unsupported',
             status: 'error',
             error:
               locale === 'en'
-                ? 'Symbolic links and folders cannot be attached directly.'
-                : 'لا يمكن إرفاق الروابط الرمزية أو المجلدات مباشرة.',
+                ? `Could not read file: ${reason}`
+                : `تعذر قراءة الملف: ${reason}`,
           });
-          continue;
         }
+      }
 
-        // Prevent reading oversized files (> 55 MB) into memory
-        if (st.size > MAX_PDF_BYTES + 1024 * 1024) {
-          parsed.push(
-            parseAttachmentBuffer({
-              fileName: path.basename(selectedPath),
-              buffer: Buffer.alloc(0),
-              locale,
-            })
-          );
-          continue;
-        }
-
-        const buf = fs.readFileSync(selectedPath);
-        const item = parseAttachmentBuffer({
-          fileName: path.basename(selectedPath),
-          buffer: buf,
-          locale,
-        });
-        parsed.push(item);
-
-        permissions.logAudit({
-          category: 'tool',
-          action: 'chat_attach_file',
-          riskLevel: 'low',
-          outcome: item.status === 'ready' ? 'allowed' : 'denied',
-          detail: `${item.fileName} (${item.kind}: ${item.status})`,
+      if (result.filePaths.length > 8) {
+        parsed.push({
+          id: `${Date.now()}-limit`,
+          fileName: `+${result.filePaths.length - 8} more`,
+          mimeType: 'text/plain',
+          byteLength: 0,
+          kind: 'unsupported',
+          status: 'unsupported',
+          error:
+            locale === 'en'
+              ? 'Only up to 8 files can be attached per batch.'
+              : 'الحد الأقصى هو 8 ملفات في الدفعة الواحدة.',
         });
       }
 

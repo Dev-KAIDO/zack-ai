@@ -22,7 +22,13 @@ export function createAtmosphereMaterial(params: {
     transparent: true,
     depthWrite: false,
     side: THREE.FrontSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.SrcAlphaFactor,
+    blendDst: THREE.OneFactor,
+    blendEquationAlpha: THREE.AddEquation,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: {
       uColor: { value: new THREE.Color(params.color) },
       uAuroraColor: { value: new THREE.Color(params.auroraColor ?? params.color) },
@@ -162,23 +168,24 @@ export function createSolarSurfaceMaterial(baseMap: THREE.Texture | null): THREE
 
       void main() {
         float t = uTime * 0.14 * uActivity;
-        float gran = fbm(vLocalPos * 5.2 + vec3(t, -t * 0.7, t * 0.45));
-        float fineGran = noise3(vLocalPos * 16.0 - vec3(t * 1.4));
-        float plasma = mix(gran, fineGran, 0.32);
+        float gran = fbm(vLocalPos * 5.4 + vec3(t, -t * 0.7, t * 0.45));
+        float fineGran = noise3(vLocalPos * 16.5 - vec3(t * 1.4));
+        float plasma = mix(gran, fineGran, 0.34);
+        float sunspots = 1.0 - 0.38 * smoothstep(0.26, 0.09, gran);
 
         vec3 procCol = mix(uCoolColor, uBaseColor, smoothstep(0.24, 0.62, plasma));
         procCol = mix(procCol, uHotColor, smoothstep(0.58, 0.88, plasma));
 
         vec3 texCol = uHasMap > 0.5 ? texture2D(uMap, vUv).rgb : procCol;
-        vec3 surface = mix(texCol, texCol * (0.78 + plasma * 0.52), 0.55);
+        vec3 surface = mix(texCol, texCol * (0.76 + plasma * 0.50), 0.55) * sunspots;
 
-        // Physical solar limb darkening + warm chromosphere rim
+        // Physical solar limb darkening + warm chromosphere rim (controlled center so eyes remain crisp)
         float mu = clamp(dot(normalize(vNormalWorld), normalize(vViewDir)), 0.0, 1.0);
-        float limbDarkening = pow(mu, 0.42);
-        vec3 edgeTint = mix(vec3(0.85, 0.30, 0.08), vec3(1.0, 0.85, 0.55), limbDarkening);
+        float limbDarkening = pow(mu, 0.46);
+        vec3 edgeTint = mix(vec3(0.86, 0.28, 0.06), vec3(1.0, 0.84, 0.54), limbDarkening);
 
-        float boost = 1.0 + uWarmth * 0.22 + uAudioLevel * 0.26;
-        vec3 finalCol = surface * edgeTint * boost;
+        float boost = 0.94 + uWarmth * 0.20 + uAudioLevel * 0.24;
+        vec3 finalCol = clamp(surface * edgeTint * boost, 0.0, 1.12);
         gl_FragColor = vec4(finalCol, 1.0);
       }
     `,
@@ -193,7 +200,13 @@ export function createSolarCoronaMaterial(coronaColor: string): THREE.ShaderMate
     transparent: true,
     depthWrite: false,
     side: THREE.BackSide,
-    blending: THREE.AdditiveBlending,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.AddEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
+    blendEquationAlpha: THREE.AddEquation,
+    blendSrcAlpha: THREE.OneFactor,
+    blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
     uniforms: {
       uColor: { value: new THREE.Color(coronaColor) },
       uTime: { value: 0.0 },
@@ -225,9 +238,11 @@ export function createSolarCoronaMaterial(coronaColor: string): THREE.ShaderMate
 
       void main() {
         float facing = clamp(-dot(normalize(vNormalWorld), normalize(vViewDir)), 0.0, 1.0);
-        float streamer = 0.88 + 0.12 * sin(vLocalPos.x * 7.0 + uTime * 1.1) * cos(vLocalPos.y * 6.0 - uTime * 0.8);
-        float glow = pow(facing, 2.7) * uStrength * streamer * (1.0 + uAudioLevel * 0.32);
-        gl_FragColor = vec4(uColor * glow, clamp(glow * 0.85, 0.0, 0.85));
+        float streamer = 0.86 + 0.14 * sin(vLocalPos.x * 7.2 + uTime * 1.15) * cos(vLocalPos.y * 6.4 - uTime * 0.85);
+        float outerFade = smoothstep(0.06, 0.42, facing);
+        float glow = pow(facing, 3.25) * outerFade * uStrength * streamer * (1.0 + uAudioLevel * 0.30);
+        float alpha = clamp(glow * 0.82, 0.0, 0.82);
+        gl_FragColor = vec4(uColor * alpha, alpha);
       }
     `,
   });
