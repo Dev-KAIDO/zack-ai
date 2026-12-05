@@ -77,7 +77,8 @@ export class CelestialTextureCache {
     isColor: boolean,
     anisotropy: number,
     isStale: () => boolean,
-    onLoaded: (tex: THREE.Texture) => void
+    onLoaded: (tex: THREE.Texture) => void,
+    onError?: (failedUrl: string) => void
   ): void {
     if (!url) return;
     const key = `${url}:${isColor ? 'srgb' : 'lin'}`;
@@ -102,7 +103,9 @@ export class CelestialTextureCache {
       },
       undefined,
       () => {
-        // Retain fallback material shading silently if a texture asset fails to decode
+        if (!isStale()) {
+          onError?.(url);
+        }
       }
     );
   }
@@ -123,9 +126,18 @@ export function buildCelestialBodyAssembly(params: {
   resolveTextures?: TextureManifestResolver;
   isStale: () => boolean;
   onTextureReady?: () => void;
+  onTextureError?: (url: string) => void;
 }): CelestialBodyAssembly {
-  const { profile, quality, keyLightDirection, textureCache, resolveTextures, isStale, onTextureReady } =
-    params;
+  const {
+    profile,
+    quality,
+    keyLightDirection,
+    textureCache,
+    resolveTextures,
+    isStale,
+    onTextureReady,
+    onTextureError,
+  } = params;
   const { visual } = profile;
 
   const root = new THREE.Group();
@@ -161,11 +173,18 @@ export function buildCelestialBodyAssembly(params: {
     spinGroup.add(primaryMesh);
     shaderHandles.push({ kind: 'solar-surface', material: solarMat });
 
-    textureCache.loadAsync(texUrls?.albedo, true, anisotropy, isStale, (tex) => {
-      solarMat.uniforms.uMap.value = tex;
-      solarMat.uniforms.uHasMap.value = 1.0;
-      onTextureReady?.();
-    });
+    textureCache.loadAsync(
+      texUrls?.albedo,
+      true,
+      anisotropy,
+      isStale,
+      (tex) => {
+        solarMat.uniforms.uMap.value = tex;
+        solarMat.uniforms.uHasMap.value = 1.0;
+        onTextureReady?.();
+      },
+      onTextureError
+    );
 
     if (quality.enableCorona) {
       const coronaGeo = new THREE.SphereGeometry(1.24, Math.min(48, quality.sphereSegments), 32);
@@ -188,15 +207,22 @@ export function buildCelestialBodyAssembly(params: {
 
     const activeSurfaceMat = surfaceMaterial;
 
-    textureCache.loadAsync(texUrls?.albedo, true, anisotropy, isStale, (tex) => {
-      activeSurfaceMat.map = tex;
-      activeSurfaceMat.color.setHex(0xffffff);
-      if (visual.hasCraters && visual.bumpScale > 0) {
-        activeSurfaceMat.bumpMap = tex;
-      }
-      activeSurfaceMat.needsUpdate = true;
-      onTextureReady?.();
-    });
+    textureCache.loadAsync(
+      texUrls?.albedo,
+      true,
+      anisotropy,
+      isStale,
+      (tex) => {
+        activeSurfaceMat.map = tex;
+        activeSurfaceMat.color.setHex(0xffffff);
+        if (visual.hasCraters && visual.bumpScale > 0) {
+          activeSurfaceMat.bumpMap = tex;
+        }
+        activeSurfaceMat.needsUpdate = true;
+        onTextureReady?.();
+      },
+      onTextureError
+    );
 
     if (quality.enableNormalMap && visual.hasNormalMap && texUrls?.normal) {
       textureCache.loadAsync(texUrls.normal, false, anisotropy, isStale, (tex) => {
@@ -227,7 +253,7 @@ export function buildCelestialBodyAssembly(params: {
     }
 
     if (quality.enableClouds && visual.clouds && texUrls?.clouds) {
-      const cloudsGeo = new THREE.SphereGeometry(1.016, quality.sphereSegments, 36);
+      const cloudsGeo = new THREE.SphereGeometry(1.008, quality.sphereSegments, 36);
       const cloudsMat = new THREE.MeshStandardMaterial({
         color: '#f5f8fc',
         transparent: true,

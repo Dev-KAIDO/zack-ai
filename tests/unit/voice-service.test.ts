@@ -31,6 +31,7 @@ import {
 import { GeminiSTTProvider } from '../../src/main/voice/stt-gemini';
 import { computeWavLipSyncFrames } from '../../src/main/voice/tts-windows';
 import { resolveMicErrorMessage } from '../../src/renderer/voice/audio-engine';
+import { SecureStorage } from '../../src/main/providers/secure-storage';
 import { CHARACTER_CATALOG } from '../../src/shared/characters/catalog';
 import { resolveSpeechTelemetrySample } from '../../src/shared/celestial/speech-telemetry';
 
@@ -340,5 +341,70 @@ describe('Voice Service, WAV Lip-Sync, and Gemini STT', () => {
     const missingEn = resolveMicErrorMessage({ name: 'NotFoundError' }, 'en');
     expect(deniedAr).toContain('رفض');
     expect(missingEn).toContain('No microphone input device');
+  });
+
+  it('blocks cloud neural TTS unless explicit cloudTtsOptIn is enabled and extracts WAV frames when opted in', async () => {
+    const registry = new ProviderRegistry();
+    const preferences = new PreferencesStore(createMemBackend() as unknown as PreferencesBackend);
+    const permissions = new PermissionPolicyService(
+      createMemBackend() as unknown as PermissionsBackend
+    );
+    const secretMap = new Map<string, string>();
+    const secrets = new SecureStorage({
+      store: {
+        get: (k) => secretMap.get(k),
+        set: (k, v) => secretMap.set(k, v),
+        delete: (k) => secretMap.delete(k),
+        has: (k) => secretMap.has(k),
+      },
+      encryption: {
+        isEncryptionAvailable: () => true,
+        encryptString: (s) => Buffer.from(s, 'utf8'),
+        decryptString: (b) => b.toString('utf8'),
+      },
+    });
+    secrets.storeSecret('provider.openai.apiKey', 'sk-test-valid-mock-key-123456');
+
+    const service = new VoiceService({
+      providerRegistry: registry,
+      preferences,
+      permissions,
+      secretStorage: secrets,
+    });
+
+    // Cloud TTS must NOT run silently when cloudTtsOptIn is false
+    service.updateSettings({ ttsProviderId: 'openai-tts', cloudTtsOptIn: false });
+    const blocked = await service.synthesize({
+      text: 'مرحبا زاك',
+      language: 'ar',
+      characterId: 'earth',
+    });
+    expect(blocked.providerId).toBe('browser-speech');
+    expect(blocked.useBrowserSpeechFallback).toBe(true);
+    expect(blocked.diagnosticReason).toBe('cloud-tts-opt-in-required:openai-tts');
+
+    // When explicitly opted in, uses OpenAI WAV neural TTS endpoint safely
+    const synthWav = buildSyntheticWav([0, 14000, -14000, 12000], 8000);
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      arrayBuffer: async () => synthWav.buffer.slice(synthWav.byteOffset, synthWav.byteOffset + synthWav.byteLength),
+    });
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    try {
+      service.updateSettings({ cloudTtsOptIn: true });
+      const res = await service.synthesize({
+        text: 'مرحبا زاك',
+        language: 'ar',
+        characterId: 'earth',
+      });
+      expect(res.providerId).toBe('openai-tts');
+      expect(res.mimeType).toBe('audio/wav');
+      expect(res.audioBase64).toBeTruthy();
+      expect(res.frames.length).toBeGreaterThan(0);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      globalThis.fetch = prevFetch;
+    }
   });
 });

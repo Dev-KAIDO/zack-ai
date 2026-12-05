@@ -123,6 +123,7 @@ interface ChatState {
   isOnline: boolean;
 
   knowledgeEnabled: boolean;
+  webSearchEnabled: boolean;
   visionConsentGranted: boolean;
   pendingKnowledgeSources: Array<{ fileName: string; filePath: string; lineRange: string }>;
   pendingMemoryCandidates: MemoryCandidateSuggestion[];
@@ -142,6 +143,7 @@ interface ChatState {
   cancelStream: () => void;
   clearError: () => void;
   setKnowledgeEnabled: (enabled: boolean) => void;
+  setWebSearchEnabled: (enabled: boolean) => void;
   grantVisionConsent: () => void;
   approveMemoryCandidate: (
     candidateId: string,
@@ -175,6 +177,11 @@ export const useChatStore = create<ChatState>((set, get) => {
       (state.routingMode === 'auto' ||
         state.routingPolicy?.localOnly ||
         state.selectedProviderId === 'ollama');
+
+    if (state.webSearchEnabled && !state.isOnline) {
+      set({ error: i18n.t('chat.webSearchOfflineError') });
+      return false;
+    }
 
     if (!state.isOnline && !canSendOfflineLocal) {
       set({ error: i18n.t('chat.errorOffline') });
@@ -255,6 +262,27 @@ export const useChatStore = create<ChatState>((set, get) => {
 
     // 2. Indexed Local Knowledge Base RAG lookup (opt-in / threshold-gated, AUD-017)
     let matchedKnowledge: Array<{ fileName: string; filePath: string; lineRange: string }> = [];
+    if (state.webSearchEnabled) {
+      try {
+        const aiApi = window.electronAPI?.ai;
+        if (aiApi?.webSearch) {
+          const webRes = await aiApi.webSearch(turnUserText, 4);
+          if (webRes.results.length > 0) {
+            const webLines = webRes.results.map(
+              (r, idx) =>
+                `${idx + 1}. [${r.title}](${r.url})${r.snippet ? ` — ${r.snippet}` : ''}`
+            );
+            systemPrompt = `${systemPrompt}\n\n[Live HTTPS Web Research — ${webRes.fetchedAt}]\nUse these fetched web results carefully and cite source URLs clearly:\n${webLines.join('\n')}`;
+          } else {
+            systemPrompt = `${systemPrompt}\n\n[Live HTTPS Web Research — ${webRes.fetchedAt}]\nWeb search executed for "${webRes.query}" and returned 0 results. State clearly if verified web information could not be found; do NOT invent URLs.`;
+          }
+        }
+      } catch (webErr) {
+        const msg = webErr instanceof Error ? webErr.message : String(webErr);
+        systemPrompt = `${systemPrompt}\n\n[Live HTTPS Web Research Unavailable]\nWeb search could not be completed (${msg}). Tell the user honestly that live web lookup failed and do NOT fabricate URLs or live claims.`;
+      }
+    }
+
     if (state.knowledgeEnabled) {
       try {
         const kbApi = window.electronAPI?.knowledge;
@@ -291,11 +319,14 @@ export const useChatStore = create<ChatState>((set, get) => {
     }
 
     const requireVision = attachmentContext.images.length > 0;
+    const requireWeb = state.webSearchEnabled;
     const inferredTask = requireVision
       ? 'vision'
-      : attachmentContext.hasDocuments
-        ? 'document_analysis'
-        : undefined;
+      : requireWeb
+        ? 'web_research'
+        : attachmentContext.hasDocuments
+          ? 'document_analysis'
+          : undefined;
 
     window.electronAPI?.ai.sendMessage(requestId, messagesHistory, {
       providerId: state.routingMode === 'auto' ? 'auto' : state.selectedProviderId,
@@ -303,6 +334,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       routingMode: state.routingMode,
       taskType: inferredTask,
       requireVision,
+      requireWeb,
       images: attachmentContext.images.length > 0 ? attachmentContext.images : undefined,
       isOffline: !state.isOnline,
       systemPrompt,
@@ -337,6 +369,7 @@ export const useChatStore = create<ChatState>((set, get) => {
       : true,
 
   knowledgeEnabled: true,
+  webSearchEnabled: false,
   visionConsentGranted: false,
   pendingKnowledgeSources: [],
   pendingMemoryCandidates: [],
@@ -785,6 +818,8 @@ export const useChatStore = create<ChatState>((set, get) => {
   },
 
   setKnowledgeEnabled: (enabled) => set({ knowledgeEnabled: enabled }),
+
+  setWebSearchEnabled: (enabled) => set({ webSearchEnabled: enabled }),
 
   grantVisionConsent: () => set({ visionConsentGranted: true }),
 

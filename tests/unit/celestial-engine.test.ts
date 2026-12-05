@@ -310,6 +310,28 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(mars.eyeRig).not.toBeNull();
     expect(mars.orbitalAccentPivot).not.toBeNull();
     mars.dispose();
+
+    // Verify per-character eye calibration differs across the 6 celestial bodies cleanly
+    const ids = ['sun', 'moon', 'earth', 'mars', 'saturn', 'neptune'] as const;
+    const eyeSignatures = new Set(
+      ids.map((id) => {
+        const p = getCharacterProfile(id);
+        return `${p.visual.eyes.eyeScale}:${p.visual.eyes.separationRad}:${p.visual.eyes.elevationRad}`;
+      })
+    );
+    expect(eyeSignatures.size).toBe(6);
+
+    for (const id of ids) {
+      const asm = buildCelestialBodyAssembly({
+        profile: getCharacterProfile(id),
+        quality,
+        keyLightDirection: lightDir,
+        textureCache: cache,
+        isStale: () => false,
+      });
+      expect(asm.eyeRig?.group.children.length).toBe(2);
+      asm.dispose();
+    }
   });
 
   it('computes curved orbital perspective poses, shortest-path wrapping, and index steps', () => {

@@ -10,10 +10,11 @@
  * @module renderer/components/chat/ModelPicker
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Cpu, Search, Settings, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { ProviderInfo, RoutingMode } from '../../../shared/types';
+import { OverlayPortal } from '../ui';
 
 interface ModelPickerProps {
   providers: ProviderInfo[];
@@ -40,7 +41,8 @@ export default function ModelPicker({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [showTechIds, setShowTechIds] = useState(false);
-  const wrapRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
 
   const isEn = i18n.language === 'en';
   const configuredProviders = useMemo(
@@ -62,56 +64,57 @@ export default function ModelPicker({
     return t('chat.autoRouteOption');
   }, [routingMode, configuredProviders, selectedProviderId, selectedModelId, isEn, t]);
 
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-    window.addEventListener('mousedown', handleClickOutside);
-    window.addEventListener('keydown', handleEsc);
-    return () => {
-      window.removeEventListener('mousedown', handleClickOutside);
-      window.removeEventListener('keydown', handleEsc);
-    };
-  }, [open]);
-
   const query = search.trim().toLowerCase();
 
   return (
-    <div className="model-picker-wrap" ref={wrapRef}>
+    <div className="model-picker-wrap">
       <button
+        ref={triggerRef}
         id="model-select"
         type="button"
         className="model-picker-trigger"
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) setSearch('');
+          setOpen((o) => !o);
+        }}
       >
         <Cpu size={14} aria-hidden="true" />
         <span className="model-picker-trigger-label">{activeSummary}</span>
-        <ChevronDown size={14} aria-hidden="true" />
+        <ChevronDown
+          size={14}
+          aria-hidden="true"
+          className={`ui-select-chevron ${open ? 'ui-chevron-open' : ''}`}
+        />
       </button>
 
-      {open && (
-        <div className="model-picker-popover" role="listbox" aria-label={t('chat.modelLabel')}>
+      <OverlayPortal
+        open={open}
+        anchorRef={triggerRef}
+        onClose={() => setOpen(false)}
+        role="listbox"
+        ariaLabel={t('chat.modelLabel')}
+        align="start"
+        preferredWidth={360}
+        minWidth={268}
+        maxWidth={400}
+        preferredMaxHeight={400}
+        gap={8}
+        initialFocusRef={totalModels > 6 ? searchInputRef : undefined}
+        className="model-picker-popover"
+      >
           {totalModels > 6 && (
             <div className="model-picker-search-wrap">
               <Search size={13} className="sidebar-search-icon" aria-hidden="true" />
               <input
+                ref={searchInputRef}
                 type="search"
                 className="sidebar-search-input"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder={t('chat.modelSearchPlaceholder')}
-                autoFocus
               />
             </div>
           )}
@@ -228,8 +231,7 @@ export default function ModelPicker({
               </button>
             </div>
           )}
-        </div>
-      )}
+      </OverlayPortal>
     </div>
   );
 }

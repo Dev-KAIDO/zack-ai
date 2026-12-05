@@ -14,7 +14,8 @@ import type { ProposedComputerAction } from '../../shared/types';
 
 const execFileAsync = promisify(execFile);
 
-const SENSITIVE_TEXT_OR_TARGET = /(password|passcode|pin\b|credit\s*card|cvv|secret|كلمة\s*المرور|كلمة\s*السر)/i;
+const SENSITIVE_TEXT_OR_TARGET =
+  /(password|passcode|pin\b|credit\s*card|cvv|cvc|secret|otp|2fa|payment|checkout|banking|credential|administrator|uac\b|registry\s*editor|كلمة\s*المرور|كلمة\s*السر|رمز\s*التحقق|الدفع|بطاقة\s*الائتمان|مسؤول)/i;
 
 // Fixed PowerShell automation runner reading validated JSON from ZACK_ACTION_JSON
 const RUN_ACTION_SCRIPT = `
@@ -123,6 +124,11 @@ export function validateComputerAction(action: ProposedComputerAction): void {
   }
   if (!action.targetWindowName || !action.targetWindowName.trim()) {
     throw new ComputerActionSafetyError('اسم النافذة المستهدفة مطلوب.');
+  }
+  if (/(user\s*account\s*control|windows\s*security|credential\s*manager)/i.test(action.targetWindowName)) {
+    throw new ComputerActionSafetyError(
+      'تم حظر الإجراء: نوافذ أمان Windows وإدارة الاعتماد تتطلب تفاعل المستخدم مباشرة.'
+    );
   }
 
   switch (action.kind) {

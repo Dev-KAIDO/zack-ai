@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js 0.187" />
-  <img src="https://img.shields.io/badge/الاختبارات-112_ناجح_%2826_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 112 Passing" />
+  <img src="https://img.shields.io/badge/الاختبارات-132_ناجح_%2829_ملف%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 132 Passing" />
   <img src="https://img.shields.io/badge/الرخصة-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -102,7 +102,7 @@
       <h3>🧠 تعدد مزودي الذكاء والتوجيه الذكي</h3>
       <ul>
         <li><b>سجل <code>AIProvider</code> موحد:</b> يدعم <b>Google Gemini</b> (اكتشاف النماذج الحية + تعافي تلقائي من خطأ 404)، و<b>OpenAI</b> والواجهات المتوافقة، و<b>Anthropic Claude</b>، و<b>Ollama</b> المحلي بدون إنترنت (<code>127.0.0.1:11434</code>).</li>
-        <li><b>التوجيه حسب القدرات:</b> يختار النموذج الأنسب تلقائياً حسب المهمة (<code>chat</code>, <code>coding</code>, <code>reasoning</code>, <code>vision</code>, <code>document_analysis</code>, <code>tool_planning</code>) أو يدوياً.</li>
+        <li><b>التوجيه حسب القدرات:</b> يختار النموذج الأنسب تلقائياً حسب المهمة (<code>chat</code>, <code>coding</code>, <code>reasoning</code>, <code>vision</code>, <code>document_analysis</code>, <code>web_research</code>, <code>tool_planning</code>) أو يدوياً، مع بحث ويب اختياري عبر HTTPS محمي ضد SSRF.</li>
         <li><b>ضبط الميزانية والخصوصية:</b> حدود يومية للرموز والتكلفة، وفحص الذاكرة المتاحة لنماذج Ollama، وتوجيه البيانات الحساسة محلياً.</li>
       </ul>
     </td>
@@ -111,7 +111,7 @@
       <ul>
         <li><b>تخطيط ← موافقة ← تنفيذ ← تحقق:</b> منسّق خطوات محكوم بحد أقصى للخطوات ومهلة زمنية وإلغاء فوري عبر <code>AbortSignal</code>.</li>
         <li><b>حارس المسارات الصارم:</b> فحص المسارات الحقيقية ومنع الهروب عبر Symlinks/Junctions ومسارات UNC وأسماء Windows المحجوزة، داخل المجلدات المعتمدة فقط.</li>
-        <li><b>معاينة المخاطر والتراجع:</b> معاينة واضحة قبل الكتابة أو النقل أو الحذف أو تشغيل التطبيقات، مع سجل تراجع <code>RollbackJournal</code> وسجل تدقيق أمني.</li>
+        <li><b>معاينة المخاطر والتراجع:</b> معاينة واضحة مع فروقات الأسطر قبل الكتابة أو النقل أو الحذف أو تشغيل التطبيقات، مع سجل تراجع <code>RollbackJournal</code> وسجل تدقيق أمني.</li>
       </ul>
     </td>
   </tr>
@@ -361,17 +361,17 @@ npm run dev
 | `npm run dev` | تشغيل بيئة التطوير الفورية لـ Electron + Vite |
 | `npm run lint` | فحص الكود باستخدام ESLint v9 عبر `src/` |
 | `npm run typecheck` | التحقق الصارم من الأنواع (`tsc --noEmit`) |
-| `npm run test` | تشغيل جميع الاختبارات (**26 ملف اختبار / 112 اختباراً**: وحدة، أمان، تكامل، E2E) |
+| `npm run test` | تشغيل جميع الاختبارات (**29 ملف اختبار / 132 اختباراً**: وحدة، أمان، تكامل، E2E) |
 | `npm run build` | بناء حزم الإنتاج في `dist/` و `dist-electron/` |
 | `npm run package:dir` | إنشاء نسخة ويندوز غير مضغوطة في `release/win-unpacked/` |
 | `npm run package` | إنشاء مثبّت ويندوز NSIS (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (26 ملفاً · 112 اختباراً)</b></summary>
+<summary><b>🛡️ تفاصيل منظومة الاختبارات والأمان (29 ملفاً · 132 اختباراً)</b></summary>
 
 - **اختبارات الأمان (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **اختبارات الوحدة (`18`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`
-- **اختبارات التكامل والتشغيل (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
+- **اختبارات الوحدة (`20`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`, `ui-overlay-positioning`, `web-research-and-routing`
+- **اختبارات التكامل والتشغيل (`3`):** `hardening-and-recovery`, `assistant-capabilities-e2e`, `electron-startup.e2e`
 - **التكامل المستمر (CI):** يعمل تلقائياً مع كل `push` أو `pull_request` على `main` و `develop` عبر [`.github/workflows/ci.yml`](.github/workflows/ci.yml) على `windows-latest`.
 
 </details>

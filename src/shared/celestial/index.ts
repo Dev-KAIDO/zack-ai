@@ -51,10 +51,14 @@ export {
 } from './behavior-engine';
 export {
   clampOverlayToWorkArea,
+  computePatrolGlideDurationMs,
   computeSafePatrolWaypoints,
   computeSmartBubbleLayout,
   DEFAULT_BUBBLE_DELAY_MS,
   DEFAULT_BUBBLE_DURATION_MS,
+  DEFAULT_PATROL_RANGE,
+  DEFAULT_PATROL_REST_MS,
+  DEFAULT_PATROL_SPEED,
   DEFAULT_PET_SIZE,
   easeInOutCubic,
   isAutonomousMovementAllowed,

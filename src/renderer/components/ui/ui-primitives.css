@@ -1,0 +1,436 @@
+/* ══════════════════════════════════════════════════
+ * Zack AI — Phase 1 Frosted Obsidian UI Primitives
+ * Grounded in deep-space obsidian glass, 1px hairline specular rims,
+ * WCAG AA text contrast, RTL logical layout, and reduced motion.
+ * ══════════════════════════════════════════════════ */
+
+.ui-overlay-surface {
+  z-index: 1200;
+  background: var(--glass-sheen), rgba(10, 14, 24, 0.94);
+  backdrop-filter: blur(20px) saturate(1.18);
+  -webkit-backdrop-filter: blur(20px) saturate(1.18);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-lg);
+  box-shadow:
+    var(--glass-specular),
+    0 20px 48px rgba(0, 0, 0, 0.72),
+    0 0 0 1px rgba(4, 6, 12, 0.55);
+  color: var(--text-primary);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  outline: none;
+  animation: uiOverlayEnter 130ms cubic-bezier(0.18, 0.89, 0.32, 1.05);
+}
+
+@keyframes uiOverlayEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.ui-select-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ui-select-trigger {
+  width: 100%;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--glass-sheen), rgba(11, 15, 26, 0.84);
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  cursor: pointer;
+  text-align: start;
+  box-shadow: var(--glass-specular);
+  transition:
+    border-color var(--transition),
+    background var(--transition),
+    box-shadow var(--transition);
+}
+
+.ui-select-trigger:hover:not(:disabled) {
+  border-color: var(--border-strong);
+  background: var(--glass-sheen), rgba(20, 27, 45, 0.9);
+}
+
+.ui-select-trigger:focus-visible,
+.ui-select-trigger[aria-expanded='true'] {
+  outline: none;
+  border-color: var(--border-focus);
+  box-shadow:
+    var(--glass-specular),
+    0 0 0 2px rgba(216, 166, 87, 0.22);
+}
+
+.ui-select-trigger:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.ui-trigger-error {
+  border-color: var(--status-danger);
+}
+
+.ui-select-trigger-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ui-select-trigger-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select-placeholder {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-select-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform var(--transition);
+}
+
+.ui-chevron-open {
+  transform: rotate(180deg);
+}
+
+.ui-select-popover,
+.ui-menu-popover,
+.ui-popover-card {
+  padding: 6px;
+}
+
+.ui-combobox-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  max-height: inherit;
+}
+
+.ui-combobox-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 2px;
+}
+
+.ui-combobox-search-icon {
+  position: absolute;
+  inset-inline-start: 11px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.ui-combobox-search-input {
+  width: 100%;
+  background: rgba(6, 9, 17, 0.85);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 6px 10px;
+  padding-inline-start: 30px;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+  transition: border-color var(--transition);
+}
+
+.ui-combobox-search-input:focus {
+  border-color: var(--border-focus);
+}
+
+.ui-select-list,
+.ui-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 2px;
+}
+
+.ui-select-list::-webkit-scrollbar,
+.ui-menu-list::-webkit-scrollbar,
+.model-picker-groups::-webkit-scrollbar {
+  width: 6px;
+}
+
+.ui-select-list::-webkit-scrollbar-thumb,
+.ui-menu-list::-webkit-scrollbar-thumb,
+.model-picker-groups::-webkit-scrollbar-thumb {
+  background: rgba(214, 228, 252, 0.18);
+  border-radius: 999px;
+}
+
+.ui-option-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-option-group + .ui-option-group {
+  margin-top: 4px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.ui-option-group-label {
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ui-select-option,
+.ui-menu-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: inherit;
+  font-size: 12.5px;
+  line-height: 1.35;
+  text-align: start;
+  cursor: pointer;
+  transition:
+    background var(--transition),
+    border-color var(--transition);
+}
+
+.ui-select-option:hover:not(:disabled),
+.ui-menu-item:hover:not(:disabled),
+.ui-option-active:not(:disabled) {
+  background: var(--space-hover);
+  border-color: rgba(214, 228, 252, 0.12);
+}
+
+.ui-option-selected {
+  background: var(--glass-pill-active) !important;
+  border-color: var(--glass-pill-border) !important;
+  box-shadow: var(--glass-specular);
+}
+
+.ui-select-option:disabled,
+.ui-menu-item:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ui-menu-item-danger {
+  color: #fca5a5;
+}
+
+.ui-option-icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+}
+
+.ui-option-text,
+.ui-menu-item-label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ui-option-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-option-sub {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ui-option-check {
+  flex-shrink: 0;
+  color: var(--accent-stellar);
+}
+
+.ui-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--border-subtle);
+}
+
+.ui-menu-badge {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+}
+
+.ui-menu-chevron {
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.ui-select-empty {
+  padding: 12px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Modal Dialog */
+.ui-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(3, 5, 11, 0.72);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.ui-dialog-card {
+  width: 100%;
+  max-height: calc(100vh - 48px);
+  display: flex;
+  flex-direction: column;
+  background: var(--glass-sheen), rgba(10, 14, 24, 0.96);
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--glass-specular), 0 28px 64px rgba(0, 0, 0, 0.78);
+  color: var(--text-primary);
+  overflow: hidden;
+  outline: none;
+}
+
+.ui-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.ui-dialog-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.ui-dialog-subtitle {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.ui-dialog-close {
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-sm);
+  padding: 5px;
+  cursor: pointer;
+  display: inline-flex;
+}
+
+.ui-dialog-close:hover {
+  background: var(--space-hover);
+  color: var(--text-primary);
+}
+
+.ui-dialog-body {
+  padding: 16px 18px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.ui-dialog-footer {
+  padding: 12px 18px;
+  border-top: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Tooltip */
+.ui-tooltip-anchor {
+  display: inline-flex;
+  align-items: center;
+}
+
+.ui-tooltip-bubble {
+  z-index: 1400;
+  pointer-events: none;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-edge);
+  background: rgba(8, 11, 20, 0.95);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  line-height: 1.35;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65);
+}
+
+/* Context-specific widths preserving legacy hooks cleanly */
+.ui-select-wrap.chat-mode-select {
+  min-width: 112px;
+}
+
+.ui-select-wrap.memory-select,
+.ui-select-wrap.chat-model-select {
+  min-width: 160px;
+}
+
+.ui-select-wrap.tasks-skill-select {
+  min-width: 168px;
+  max-width: 240px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-overlay-surface {
+    animation: none;
+  }
+  .ui-select-chevron,
+  .ui-select-trigger,
+  .ui-select-option,
+  .ui-menu-item {
+    transition: none;
+  }
+}

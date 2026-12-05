@@ -238,10 +238,12 @@ export function createSolarCoronaMaterial(coronaColor: string): THREE.ShaderMate
 
       void main() {
         float facing = clamp(-dot(normalize(vNormalWorld), normalize(vViewDir)), 0.0, 1.0);
-        float streamer = 0.86 + 0.14 * sin(vLocalPos.x * 7.2 + uTime * 1.15) * cos(vLocalPos.y * 6.4 - uTime * 0.85);
-        float outerFade = smoothstep(0.06, 0.42, facing);
-        float glow = pow(facing, 3.25) * outerFade * uStrength * streamer * (1.0 + uAudioLevel * 0.30);
-        float alpha = clamp(glow * 0.82, 0.0, 0.82);
+        float flareA = sin(vLocalPos.x * 7.2 + uTime * 1.15) * cos(vLocalPos.y * 6.4 - uTime * 0.85);
+        float flareB = sin(vLocalPos.y * 10.4 + vLocalPos.z * 5.2 - uTime * 1.6);
+        float streamer = 0.84 + 0.12 * flareA + 0.06 * flareB;
+        float outerFade = smoothstep(0.06, 0.44, facing);
+        float glow = pow(facing, 3.1) * outerFade * uStrength * streamer * (1.0 + uAudioLevel * 0.30);
+        float alpha = clamp(glow * 0.84, 0.0, 0.84);
         gl_FragColor = vec4(uColor * alpha, alpha);
       }
     `,

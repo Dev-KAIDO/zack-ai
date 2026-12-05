@@ -56,7 +56,11 @@ export interface VoiceDiagnosticEntry {
   resolvedVoiceId?: string;
   syncStrategy?: SpeechSyncStrategy;
   mimeType?: string;
+  byteLength?: number;
+  durationMs?: number;
+  deviceId?: string;
   diagnosticReason?: string;
+  warning?: string;
   error?: string;
 }
 
@@ -154,16 +158,23 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     const api = window.electronAPI?.voice;
     if (!api) return;
 
-    const [provData, voices, devices] = await Promise.all([
+    const [provData, mainVoices, browserVoices, devices] = await Promise.all([
       api.listProviders(),
       api.listVoices(),
+      audioEngine.listBrowserVoices().catch(() => []),
       audioEngine.listAudioDevices().catch(() => ({ inputs: [], outputs: [] })),
     ]);
+
+    const seenIds = new Set(mainVoices.map((v) => `${v.providerId}:${v.id}`));
+    const mergedVoices = [
+      ...mainVoices,
+      ...browserVoices.filter((bv) => !seenIds.has(`${bv.providerId}:${bv.id}`)),
+    ];
 
     set({
       sttProviders: provData.stt,
       ttsProviders: provData.tts,
-      voices,
+      voices: mergedVoices,
       inputDevices: devices.inputs,
       outputDevices: devices.outputs,
     });
@@ -193,7 +204,11 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       set((s) => ({
         diagnostics: [...s.diagnostics.slice(-(MAX_DIAGNOSTICS - 1)), { ...entry, timestamp: Date.now() }],
       }));
-    pushDiag({ stage: 'stt_start', providerId: settings.sttProviderId });
+    pushDiag({
+      stage: 'stt_start',
+      providerId: settings.sttProviderId,
+      deviceId: settings.inputDeviceId,
+    });
 
     try {
       await audioEngine.startRecording(
@@ -294,6 +309,9 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
         stage: 'stt_recorded',
         providerId: settings.sttProviderId,
         mimeType: recorded.mimeType,
+        byteLength: recorded.byteLength,
+        durationMs: recorded.durationMs,
+        deviceId: settings.inputDeviceId,
         locale: languageHint === 'en' || languageHint === 'ar' ? languageHint : undefined,
       });
 
@@ -303,19 +321,26 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
         return null;
       }
 
+      const reqStartMs = Date.now();
       const res = await api.transcribe({
         audioBase64: recorded.audioBase64,
         mimeType: recorded.mimeType,
         languageHint,
         providerId: settings.sttProviderId,
       });
+      const reqDurationMs = Date.now() - reqStartMs;
 
       if (!res.text.trim()) {
         const msg =
           languageHint === 'en'
             ? 'No clear speech was detected in the recording.'
             : 'لم يتم التعرف على كلام واضح داخل التسجيل الصوتي.';
-        pushDiag({ stage: 'stt_error', providerId: res.providerId, error: 'empty-transcript' });
+        pushDiag({
+          stage: 'stt_error',
+          providerId: res.providerId,
+          durationMs: reqDurationMs,
+          error: 'empty-transcript',
+        });
         set({ isTranscribing: false, error: msg });
         window.electronAPI?.chat.updateState('idle');
         return null;
@@ -324,6 +349,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       pushDiag({
         stage: 'stt_transcribed',
         providerId: res.providerId,
+        durationMs: reqDurationMs,
         diagnosticReason: `len=${res.text.length}`,
       });
       set({ isTranscribing: false });
@@ -433,11 +459,23 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
         window.electronAPI?.chat.updateState('concerned');
       };
 
+      const onDeviceWarning = (warningMsg: string) => {
+        pushDiag({
+          stage: 'tts_playback_start',
+          characterId,
+          providerId: res.providerId,
+          deviceId: settings.outputDeviceId,
+          warning: warningMsg,
+        });
+      };
+
       pushDiag({
         stage: 'tts_playback_start',
         characterId,
         providerId: res.providerId,
         mimeType: res.mimeType,
+        byteLength: res.audioBase64 ? Math.floor((res.audioBase64.length * 3) / 4) : 0,
+        deviceId: settings.outputDeviceId,
       });
 
       if (res.audioBase64 && !res.useBrowserSpeechFallback) {
@@ -451,7 +489,8 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           },
           publishAmplitude,
           onDone,
-          onPlaybackError
+          onPlaybackError,
+          onDeviceWarning
         );
       } else {
         await audioEngine.speakWithBrowserFallback(
@@ -462,10 +501,12 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
             pitch: res.effectivePitch ?? 1.0,
             voiceId: res.resolvedVoiceId,
             volume: settings.volume,
+            outputDeviceId: settings.outputDeviceId,
           },
           publishAmplitude,
           onDone,
-          onPlaybackError
+          onPlaybackError,
+          onDeviceWarning
         );
       }
     } catch (err) {

@@ -199,6 +199,7 @@ if (!gotSingleInstanceLock) {
       providerRegistry,
       preferences,
       permissions,
+      secretStorage,
     });
     setupVoiceIPC({
       mainWindow,

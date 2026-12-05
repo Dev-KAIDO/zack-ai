@@ -12,6 +12,7 @@ import type { AgentTaskStatus } from '../../../shared/types';
 import { useAgentStore } from '../../stores/agent-store';
 import { useChatStore } from '../../stores/chat-store';
 import { useMemorySkillsStore } from '../../stores/memory-skills-store';
+import { Select } from '../../components/ui';
 
 type TasksTab = 'runs' | 'roots' | 'rollback' | 'audit';
 
@@ -104,20 +105,20 @@ export default function TasksView() {
           placeholder={t('tasks.goalPlaceholder')}
           disabled={isLaunching}
         />
-        <select
+        <Select
           className="memory-select tasks-skill-select"
           value={selectedSkillId}
-          onChange={(e) => setSelectedSkillId(e.target.value)}
+          onChange={setSelectedSkillId}
           disabled={isLaunching}
-          aria-label={t('tasks.skillLabel')}
-        >
-          <option value="">{t('tasks.noSkillOption')}</option>
-          {enabledSkills.map((sk) => (
-            <option key={sk.id} value={sk.id}>
-              {i18n.language === 'en' ? sk.name : sk.nameAr}
-            </option>
-          ))}
-        </select>
+          ariaLabel={t('tasks.skillLabel')}
+          options={[
+            { value: '', label: t('tasks.noSkillOption') },
+            ...enabledSkills.map((sk) => ({
+              value: sk.id,
+              label: i18n.language === 'en' ? sk.name : sk.nameAr,
+            })),
+          ]}
+        />
         <button
           type="submit"
           className="btn-primary"
@@ -284,6 +285,33 @@ export default function TasksView() {
                       <pre>{task.summaryReport}</pre>
                     </div>
                   )}
+
+                  {(() => {
+                    const reversibleEntries = task.steps
+                      .map((s) => s.rollbackId)
+                      .filter((id): id is string => Boolean(id))
+                      .map((id) => rollbacks.find((r) => r.id === id))
+                      .filter(
+                        (r): r is NonNullable<typeof r> =>
+                          Boolean(r?.reversible && !r.undone)
+                      );
+                    if (reversibleEntries.length === 0) return null;
+                    return (
+                      <div className="task-card-actions">
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={async () => {
+                            for (const rb of [...reversibleEntries].reverse()) {
+                              await undoRollback(rb.id);
+                            }
+                          }}
+                        >
+                          {t('tasks.undoTaskChangeBtn', { count: reversibleEntries.length })}
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </div>
               );
             })}

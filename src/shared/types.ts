@@ -40,6 +40,16 @@ export type CompanionEmotion =
   | 'listening'
   | 'error';
 
+export type PatrolRangePreset = 'anchored' | 'balanced' | 'wide';
+export type PatrolSpeedPreset = 'slow' | 'normal' | 'lively';
+export type PatrolMotionState =
+  | 'resting'
+  | 'preparing'
+  | 'gliding'
+  | 'arrived'
+  | 'user-dragged'
+  | 'paused';
+
 export interface PetSettings {
   visible: boolean;
   mode: InteractionMode;
@@ -49,6 +59,9 @@ export interface PetSettings {
   qualityTier?: QualityTier;
   petSize?: PetSizePreset;
   autonomousMovement?: boolean;
+  patrolRange?: PatrolRangePreset;
+  patrolSpeed?: PatrolSpeedPreset;
+  patrolRestMs?: number;
   bubbleDelayMs?: number;
   bubbleDurationMs?: number;
   proactiveEnabled?: boolean;
@@ -67,6 +80,8 @@ export interface ChatBridgeAPI {
   updatePetSettings: (patch: Partial<PetSettings>) => Promise<PetSettings>;
   resetPetPosition: () => Promise<[number, number]>;
   onPetSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
+  getPatrolState?: () => Promise<PatrolMotionState>;
+  onPatrolStateChanged?: (callback: (state: PatrolMotionState) => void) => () => void;
 }
 
 // ══════════════════════════════════════════════════
@@ -99,7 +114,17 @@ export interface AIAPI {
     sensitivity?: DataSensitivity;
     requireVision?: boolean;
     requireTools?: boolean;
+    requireWeb?: boolean;
   }) => Promise<RoutingDecision>;
+  webSearch: (
+    query: string,
+    maxResults?: number
+  ) => Promise<{
+    query: string;
+    fetchedAt: string;
+    count: number;
+    results: Array<{ title: string; url: string; snippet: string }>;
+  }>;
   getOllamaStatus: () => Promise<OllamaStatus>;
   setOllamaEndpoint: (endpoint: string) => Promise<OllamaStatus>;
   refreshOllamaModels: () => Promise<OllamaStatus>;
@@ -384,6 +409,7 @@ export interface VoiceSettings {
   noiseSuppression: boolean;
   inputDeviceId: string;
   outputDeviceId: string;
+  cloudTtsOptIn?: boolean;
   characterVoices?: Partial<Record<CharacterId, CharacterVoiceOverride>>;
 }
 
@@ -401,6 +427,7 @@ export interface TTSProviderInfo {
   name: string;
   isCloud: boolean;
   isAvailable: boolean;
+  requiresKey?: boolean;
   description: string;
 }
 
@@ -479,6 +506,8 @@ export interface PickedPdfFile {
 
 export type ParsedAttachmentKind = 'pdf' | 'image' | 'text' | 'docx' | 'pptx' | 'xlsx' | 'unsupported';
 
+export type AttachmentFailureStage = 'validation' | 'ipc' | 'parser' | 'pdf-index' | 'persistence';
+
 export interface ParsedAttachmentResult {
   id: string;
   fileName: string;
@@ -486,6 +515,7 @@ export interface ParsedAttachmentResult {
   byteLength: number;
   kind: ParsedAttachmentKind;
   status: 'ready' | 'unsupported' | 'error';
+  failureStage?: AttachmentFailureStage;
   extractedText?: string;
   truncated?: boolean;
   dataBase64?: string;
@@ -968,6 +998,7 @@ export type RoutingTaskType =
   | 'coding'
   | 'document_analysis'
   | 'vision'
+  | 'web_research'
   | 'transcription'
   | 'tool_planning';
 
@@ -1047,6 +1078,7 @@ export interface ChatRequestOptions {
   sensitivity?: DataSensitivity;
   requireTools?: boolean;
   requireVision?: boolean;
+  requireWeb?: boolean;
   isOffline?: boolean;
   images?: MediaAttachmentInput[];
 }

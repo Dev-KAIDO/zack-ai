@@ -2,11 +2,11 @@
  * Zack AI Solar System Companion Catalog — Data-driven celestial definitions.
  *
  * Design Decision (Option A, Confirmed):
- *  - "Zack AI" is the overarching desktop companion brand carried by 4 core
- *    astronomical bodies: Sun, Moon, Earth (default), and Mars.
- *  - Visual geometry, atmosphere shaders, ring descriptors, emission, personality,
- *    voice defaults, and emotion visual profiles are decoupled data descriptors so
- *    adding bodies (e.g. Neptune, Saturn, Uranus) requires zero UI/engine rewrites.
+ *  - "Zack AI" is the overarching desktop companion brand carried by 6 celestial
+ *    companions: Sun, Moon, Earth (default), Mars, Saturn, and Neptune.
+ *  - Visual geometry, atmosphere shaders, ring descriptors, emission, per-body eye
+ *    calibration, personality, voice defaults, and emotion visual profiles are
+ *    decoupled data descriptors so extending the catalog requires zero engine rewrites.
  *
  * @module shared/characters/catalog
  */
@@ -51,9 +51,15 @@ export interface EyeStyleDefinition {
   scleraColor: string;
   socketColor: string;
   highlightColor: string;
+  limbalColor?: string;
   eyeScale: number;
   separationRad: number;
   elevationRad: number;
+  aspectRatio?: number;
+  irisRatio?: number;
+  pupilRatio?: number;
+  scleraRoughness?: number;
+  recessRadius?: number;
 }
 
 export interface EmissionDefinition {
@@ -320,12 +326,18 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       },
       eyes: {
         irisColor: '#d96b18',
-        scleraColor: '#fff6e5',
-        socketColor: '#4e1f07',
-        highlightColor: '#ffffff',
-        eyeScale: 1.02,
-        separationRad: 0.34,
-        elevationRad: 0.08,
+        limbalColor: '#7c2d08',
+        scleraColor: '#f7ebd4',
+        socketColor: '#562107',
+        highlightColor: '#fff8eb',
+        eyeScale: 0.96,
+        separationRad: 0.31,
+        elevationRad: 0.075,
+        aspectRatio: 1.04,
+        irisRatio: 0.54,
+        pupilRatio: 0.28,
+        scleraRoughness: 0.34,
+        recessRadius: 0.996,
       },
       primaryColor: 0xe07a38,
       secondaryColor: 0xf4b95a,
@@ -393,13 +405,19 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         thickness: 0.06,
       },
       eyes: {
-        irisColor: '#5c789e',
-        scleraColor: '#eef3fb',
-        socketColor: '#273040',
-        highlightColor: '#ffffff',
-        eyeScale: 0.98,
-        separationRad: 0.33,
-        elevationRad: 0.08,
+        irisColor: '#547399',
+        limbalColor: '#253447',
+        scleraColor: '#dde5f0',
+        socketColor: '#242d3d',
+        highlightColor: '#f8fbff',
+        eyeScale: 0.92,
+        separationRad: 0.29,
+        elevationRad: 0.095,
+        aspectRatio: 1.08,
+        irisRatio: 0.56,
+        pupilRatio: 0.30,
+        scleraRoughness: 0.40,
+        recessRadius: 0.995,
       },
       primaryColor: 0x9ca7b8,
       secondaryColor: 0xd0d8e4,
@@ -479,12 +497,18 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       },
       eyes: {
         irisColor: '#1f6fa8',
-        scleraColor: '#f5f8fd',
+        limbalColor: '#0e3757',
+        scleraColor: '#ebf1fa',
         socketColor: '#162d47',
         highlightColor: '#ffffff',
         eyeScale: 1.0,
-        separationRad: 0.33,
-        elevationRad: 0.08,
+        separationRad: 0.305,
+        elevationRad: 0.07,
+        aspectRatio: 1.08,
+        irisRatio: 0.56,
+        pupilRatio: 0.29,
+        scleraRoughness: 0.35,
+        recessRadius: 1.003,
       },
       primaryColor: 0x3b6fa6,
       secondaryColor: 0x4d88c4,
@@ -563,13 +587,19 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         labelAr: 'حلقة مدارية أسلوبية للمرافق (فوبوس وديموس — وليست حلقة كوكبية طبيعية)',
       },
       eyes: {
-        irisColor: '#b84f2b',
-        scleraColor: '#faf4ec',
-        socketColor: '#3e1c13',
-        highlightColor: '#ffffff',
-        eyeScale: 1.0,
-        separationRad: 0.33,
-        elevationRad: 0.08,
+        irisColor: '#c45329',
+        limbalColor: '#5c1f0f',
+        scleraColor: '#f0e7dc',
+        socketColor: '#401c12',
+        highlightColor: '#fff5eb',
+        eyeScale: 0.94,
+        separationRad: 0.285,
+        elevationRad: 0.085,
+        aspectRatio: 0.96,
+        irisRatio: 0.53,
+        pupilRatio: 0.27,
+        scleraRoughness: 0.38,
+        recessRadius: 0.995,
       },
       primaryColor: 0xc85a3a,
       secondaryColor: 0xde7a54,
@@ -627,7 +657,7 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       hasCloudsMap: false,
       hasNightMap: false,
       bumpScale: 0.012,
-      scale: 0.72,
+      scale: 0.78,
       rotationSpeed: 0.115,
       orbitTilt: 26.73,
       material: { roughness: 0.82, metalness: 0.04 },
@@ -644,13 +674,19 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         tiltRad: 0.466,
       },
       eyes: {
-        irisColor: '#b5842e',
-        scleraColor: '#fcf8ef',
-        socketColor: '#453318',
-        highlightColor: '#ffffff',
-        eyeScale: 1.06,
-        separationRad: 0.34,
-        elevationRad: 0.08,
+        irisColor: '#b8832c',
+        limbalColor: '#543b11',
+        scleraColor: '#f2ead8',
+        socketColor: '#423015',
+        highlightColor: '#fffaf0',
+        eyeScale: 1.08,
+        separationRad: 0.315,
+        elevationRad: 0.065,
+        aspectRatio: 1.05,
+        irisRatio: 0.55,
+        pupilRatio: 0.28,
+        scleraRoughness: 0.36,
+        recessRadius: 0.996,
       },
       primaryColor: 0xc9a362,
       secondaryColor: 0xe6cfa3,
@@ -719,13 +755,19 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
         auroraAccent: '#4ce0f5',
       },
       eyes: {
-        irisColor: '#256bd6',
-        scleraColor: '#eff6ff',
+        irisColor: '#296ee0',
+        limbalColor: '#0c2b6b',
+        scleraColor: '#e2ecfa',
         socketColor: '#102247',
-        highlightColor: '#ffffff',
-        eyeScale: 1.0,
-        separationRad: 0.33,
+        highlightColor: '#f2f7ff',
+        eyeScale: 0.97,
+        separationRad: 0.30,
         elevationRad: 0.08,
+        aspectRatio: 1.11,
+        irisRatio: 0.56,
+        pupilRatio: 0.29,
+        scleraRoughness: 0.34,
+        recessRadius: 0.996,
       },
       primaryColor: 0x2f5db8,
       secondaryColor: 0x4b82e8,

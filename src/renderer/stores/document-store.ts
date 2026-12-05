@@ -16,7 +16,12 @@ import {
   type PdfExtractedPage,
 } from '../../shared/documents/pdf-retrieval';
 import { classifyFileCapability } from '../../shared/files/capability-registry';
-import type { MediaAttachmentInput, ParsedAttachmentKind, ParsedAttachmentResult } from '../../shared/types';
+import type {
+  AttachmentFailureStage,
+  MediaAttachmentInput,
+  ParsedAttachmentKind,
+  ParsedAttachmentResult,
+} from '../../shared/types';
 import {
   deleteAttachedDoc,
   getAttachedDocsForConversation,
@@ -27,6 +32,9 @@ import {
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 export const DRAFT_CONV_KEY = '__draft__';
+
+// Module-local retry handlers avoid persisting transient binary buffers inside Zustand/Dexie state
+const retryAttachmentHandlers = new Map<string, () => Promise<ParsedAttachmentResult>>();
 
 export interface ActiveAttachment extends ParsedAttachmentResult {
   conversationId: string;
@@ -97,6 +105,7 @@ function toRecord(doc: ActiveAttachment): AttachedDocumentRecord {
     byteLength: doc.byteLength,
     kind: doc.kind,
     status: doc.status,
+    failureStage: doc.failureStage,
     extractedText: doc.extractedText,
     truncated: doc.truncated,
     dataBase64: doc.dataBase64,
@@ -120,6 +129,7 @@ function fromRecord(rec: AttachedDocumentRecord): ActiveAttachment {
     byteLength: rec.byteLength,
     kind: rec.kind as ParsedAttachmentKind,
     status: rec.status,
+    failureStage: rec.failureStage as AttachmentFailureStage | undefined,
     extractedText: rec.extractedText,
     truncated: rec.truncated,
     dataBase64: rec.dataBase64,
@@ -158,6 +168,7 @@ interface DocumentStoreState {
     ocrText: string
   ) => Promise<void>;
   removeAttachment: (convId: string | null, docId: string) => Promise<void>;
+  retryAttachment: (convId: string | null, docId: string, locale: 'ar' | 'en') => Promise<void>;
   setActivePdfDocId: (docId: string | null) => void;
   buildPromptContext: (
     convId: string | null,
@@ -189,6 +200,7 @@ async function enrichParsedAttachment(
       base.itemCount = pdfIndex.numPages;
     } catch (err) {
       base.status = 'error';
+      base.failureStage = 'pdf-index';
       base.error = err instanceof Error ? err.message : 'PDF indexing failed.';
     }
   }
@@ -284,6 +296,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
             ...raw,
             conversationId: convKey,
             status: 'error',
+            failureStage: raw.failureStage ?? 'persistence',
             error: msg,
             updatedAt: Date.now(),
           });
@@ -300,7 +313,12 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
         activePdfDocId: newPdf ?? s.activePdfDocId,
         attachmentError:
           failed.length > 0
-            ? failed.map((f) => `${f.fileName}: ${f.error ?? 'Failed'}`).join(' · ')
+            ? failed
+                .map(
+                  (f) =>
+                    `${f.fileName}${f.failureStage ? ` [${f.failureStage}]` : ''}: ${f.error ?? 'Failed'}`
+                )
+                .join(' · ')
             : null,
       }));
     } catch (err) {
@@ -337,6 +355,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
               byteLength: file.size,
               kind: spec.kind,
               status: spec.status === 'too_large' ? 'error' : 'unsupported',
+              failureStage: 'validation',
               error: locale === 'en' ? spec.reasonEn : spec.reasonAr,
               updatedAt: Date.now(),
             });
@@ -359,6 +378,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
                 byteLength: file.size,
                 kind: spec.kind,
                 status: 'error' as const,
+                failureStage: 'ipc' as const,
                 error:
                   locale === 'en'
                     ? 'Docs parser IPC unavailable.'
@@ -366,6 +386,16 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
               };
 
           const item = await enrichParsedAttachment(convKey, parsed);
+          if (item.status === 'error' && api?.parseBuffer) {
+            retryAttachmentHandlers.set(item.id, () =>
+              api.parseBuffer({
+                fileName: file.name,
+                mimeType: file.type,
+                dataBase64,
+                locale,
+              })
+            );
+          }
           results.push(item);
           if (convId && item.status === 'ready') {
             await upsertAttachedDoc(toRecord(item));
@@ -385,6 +415,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
             byteLength: file.size,
             kind: 'unsupported',
             status: 'error',
+            failureStage: 'parser',
             error: msg,
             updatedAt: Date.now(),
           });
@@ -400,6 +431,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
           byteLength: 0,
           kind: 'unsupported',
           status: 'unsupported',
+          failureStage: 'validation',
           error:
             locale === 'en'
               ? 'Only up to 8 files can be attached per batch.'
@@ -418,7 +450,12 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
         activePdfDocId: newPdf ?? s.activePdfDocId,
         attachmentError:
           failed.length > 0
-            ? failed.map((f) => `${f.fileName}: ${f.error ?? 'Failed'}`).join(' · ')
+            ? failed
+                .map(
+                  (f) =>
+                    `${f.fileName}${f.failureStage ? ` [${f.failureStage}]` : ''}: ${f.error ?? 'Failed'}`
+                )
+                .join(' · ')
             : null,
       }));
     } catch (err) {
@@ -501,6 +538,7 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
 
   removeAttachment: async (convId, docId) => {
     const convKey = convId || DRAFT_CONV_KEY;
+    retryAttachmentHandlers.delete(docId);
     if (convId) {
       await deleteAttachedDoc(docId);
     }
@@ -516,6 +554,57 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
         activePdfDocId: nextPdf,
       };
     });
+  },
+
+  retryAttachment: async (convId, docId, locale) => {
+    const convKey = convId || DRAFT_CONV_KEY;
+    const handler = retryAttachmentHandlers.get(docId);
+    if (!handler) {
+      await get().removeAttachment(convId, docId);
+      await get().pickAndAttach(convId, locale);
+      return;
+    }
+
+    set({ isParsingFiles: true, attachmentError: null });
+    try {
+      const parsed = await handler();
+      const item = await enrichParsedAttachment(convKey, { ...parsed, id: docId });
+      if (item.status === 'ready') {
+        retryAttachmentHandlers.delete(docId);
+        if (convId) {
+          await upsertAttachedDoc(toRecord(item));
+        }
+      }
+      set((s) => {
+        const nextList = (s.byConv[convKey] ?? []).map((d) => (d.id === docId ? item : d));
+        const failed = nextList.filter((d) => d.status !== 'ready');
+        return {
+          byConv: { ...s.byConv, [convKey]: nextList },
+          activePdfDocId:
+            item.kind === 'pdf' && item.status === 'ready' ? item.id : s.activePdfDocId,
+          attachmentError:
+            failed.length > 0
+              ? failed
+                  .map(
+                    (f) =>
+                      `${f.fileName}${f.failureStage ? ` [${f.failureStage}]` : ''}: ${f.error ?? 'Failed'}`
+                  )
+                  .join(' · ')
+              : null,
+        };
+      });
+    } catch (err) {
+      set({
+        attachmentError:
+          err instanceof Error
+            ? err.message
+            : locale === 'en'
+              ? 'Retry failed unexpectedly.'
+              : 'تعذرت إعادة معالجة المرفق.',
+      });
+    } finally {
+      set({ isParsingFiles: false });
+    }
   },
 
   setActivePdfDocId: (docId) => set({ activePdfDocId: docId }),

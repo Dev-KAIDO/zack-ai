@@ -224,4 +224,46 @@ describe('Computer-Use Safety & Password Redaction', () => {
     expect(stopped.capturesCount).toBe(0);
     mgr.dispose();
   });
+
+  it('blocks UAC, Windows Security, Credential Manager, and sensitive payment controls', () => {
+    const blockedTargets: Array<ProposedComputerAction> = [
+      {
+        id: 'uac-1',
+        kind: 'click_element',
+        riskLevel: 'medium',
+        targetSourceId: 'window:uac',
+        targetWindowName: 'User Account Control',
+        elementName: 'Yes',
+        elementBounds: { x: 100, y: 100, width: 80, height: 30 },
+        reason: 'Accept prompt',
+        preview: 'Click Yes',
+      },
+      {
+        id: 'cred-1',
+        kind: 'click_element',
+        riskLevel: 'medium',
+        targetSourceId: 'window:cred',
+        targetWindowName: 'Credential Manager - Control Panel',
+        elementName: 'Show',
+        elementBounds: { x: 100, y: 100, width: 60, height: 24 },
+        reason: 'Open credential',
+        preview: 'Click Show',
+      },
+      {
+        id: 'pay-1',
+        kind: 'click_element',
+        riskLevel: 'medium',
+        targetSourceId: 'window:shop',
+        targetWindowName: 'Browser',
+        elementName: 'Complete Payment',
+        elementBounds: { x: 200, y: 200, width: 120, height: 36 },
+        reason: 'Submit checkout',
+        preview: 'Click Complete Payment',
+      },
+    ];
+
+    for (const candidate of blockedTargets) {
+      expect(() => validateComputerAction(candidate)).toThrow(ComputerActionSafetyError);
+    }
+  });
 });

@@ -27,6 +27,8 @@ const MAX_ZIP_ENTRY_BYTES = 4 * 1024 * 1024;
 const MAX_ZIP_TOTAL_BYTES = 12 * 1024 * 1024;
 const MAX_EXTRACTED_TEXT_CHARS = 48_000;
 
+import type { AttachmentFailureStage } from '../../shared/types';
+
 export interface ParsedFileResult {
   id: string;
   fileName: string;
@@ -34,6 +36,7 @@ export interface ParsedFileResult {
   byteLength: number;
   kind: FileAttachmentKind;
   status: 'ready' | 'unsupported' | 'error';
+  failureStage?: AttachmentFailureStage;
   extractedText?: string;
   truncated?: boolean;
   dataBase64?: string;
@@ -106,6 +109,7 @@ export function readZipXmlEntriesSafe(buffer: Buffer): Map<string, string> {
 
   const out = new Map<string, string>();
   let totalInflated = 0;
+  let corruptedEntries = 0;
   let ptr = centralDirOffset;
 
   for (let i = 0; i < totalEntries && ptr + 46 <= buffer.length; i++) {
@@ -119,17 +123,19 @@ export function readZipXmlEntriesSafe(buffer: Buffer): Map<string, string> {
     const commentLen = buffer.readUInt16LE(ptr + 32);
     const localHeaderOffset = buffer.readUInt32LE(ptr + 42);
 
-    const entryName = buffer.toString('utf8', ptr + 46, ptr + 46 + nameLen);
+    const rawEntryName = buffer.toString('utf8', ptr + 46, ptr + 46 + nameLen);
+    const normalizedName = rawEntryName.replace(/\\/g, '/').replace(/^\/+/, '');
     ptr += 46 + nameLen + extraLen + commentLen;
 
     // Only inflate XML files inside safe relative paths
-    if (!entryName.toLowerCase().endsWith('.xml') || entryName.includes('..')) {
+    if (!normalizedName.toLowerCase().endsWith('.xml') || normalizedName.includes('..')) {
       continue;
     }
     if (uncompressedSize > MAX_ZIP_ENTRY_BYTES) {
-      throw new Error(`عنصر داخلي يتجاوز الحد الأقصى المسموح (${entryName}).`);
+      throw new Error(`عنصر داخلي يتجاوز الحد الأقصى المسموح (${normalizedName}).`);
     }
     if (localHeaderOffset + 30 > buffer.length || buffer.readUInt32LE(localHeaderOffset) !== ZIP_LOC_SIG) {
+      corruptedEntries += 1;
       continue;
     }
 
@@ -137,7 +143,10 @@ export function readZipXmlEntriesSafe(buffer: Buffer): Map<string, string> {
     const locExtraLen = buffer.readUInt16LE(localHeaderOffset + 28);
     const dataStart = localHeaderOffset + 30 + locNameLen + locExtraLen;
     const dataEnd = dataStart + compressedSize;
-    if (dataEnd > buffer.length) continue;
+    if (dataEnd > buffer.length) {
+      corruptedEntries += 1;
+      continue;
+    }
 
     const slice = buffer.subarray(dataStart, dataEnd);
     let inflated: Buffer;
@@ -154,7 +163,11 @@ export function readZipXmlEntriesSafe(buffer: Buffer): Map<string, string> {
       throw new Error('حجم المحتوى المستخرج يتجاوز حد الأمان ضد الملفات المضغوطة.');
     }
 
-    out.set(entryName, inflated.toString('utf8'));
+    out.set(normalizedName.toLowerCase(), inflated.toString('utf8'));
+  }
+
+  if (out.size === 0 && corruptedEntries > 0) {
+    throw new Error('ملف المستند المضغوط تالف أو رؤوسه الداخلية غير قابلة للقراءة.');
   }
 
   return out;
@@ -165,10 +178,17 @@ function extractDocxText(entries: Map<string, string>): { text: string; itemCoun
   if (!docXml) {
     throw new Error('لم يتم العثور على word/document.xml داخل ملف DOCX.');
   }
-  const body = stripXmlToText(docXml, /<\/(?:w:p|w:tr)>/gi);
+  const extraParts = Array.from(entries.entries())
+    .filter(([k]) => /^word\/(?:header|footer)\d*\.xml$/i.test(k))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, xml]) => stripXmlToText(xml, /<\/(?:w:p|w:tr)>/gi))
+    .filter(Boolean);
+
+  const mainBody = stripXmlToText(docXml, /<\/(?:w:p|w:tr)>/gi);
+  const combined = [...(mainBody ? [mainBody] : []), ...extraParts].join('\n\n').trim();
   return {
-    text: body,
-    itemCount: Math.max(1, body.split('\n').filter(Boolean).length),
+    text: combined,
+    itemCount: Math.max(1, combined.split('\n').filter(Boolean).length),
   };
 }
 
@@ -198,7 +218,7 @@ function extractPptxText(entries: Map<string, string>): { text: string; itemCoun
 }
 
 function extractXlsxText(entries: Map<string, string>): { text: string; itemCount: number } {
-  const sharedStringsXml = entries.get('xl/sharedStrings.xml') ?? '';
+  const sharedStringsXml = entries.get('xl/sharedstrings.xml') ?? '';
   const sharedStrings: string[] = [];
   if (sharedStringsXml) {
     const siMatches = sharedStringsXml.match(/<si\b[^>]*>[\s\S]*?<\/si>/gi) ?? [];
@@ -297,6 +317,7 @@ export function parseAttachmentBuffer(input: {
       byteLength,
       kind: spec.kind,
       status: 'error',
+      failureStage: 'validation',
       error: isEn ? spec.reasonEn : spec.reasonAr,
     };
   }
@@ -309,12 +330,28 @@ export function parseAttachmentBuffer(input: {
       byteLength,
       kind: 'unsupported',
       status: 'unsupported',
+      failureStage: 'validation',
       error: isEn ? spec.reasonEn : spec.reasonAr,
     };
   }
 
   try {
     if (spec.kind === 'pdf') {
+      const magic = input.buffer.subarray(0, 16).toString('latin1');
+      if (!magic.includes('%PDF-')) {
+        return {
+          id,
+          fileName: cleanName,
+          mimeType: 'application/pdf',
+          byteLength,
+          kind: 'pdf',
+          status: 'error',
+          failureStage: 'parser',
+          error: isEn
+            ? 'Invalid or corrupted PDF file header (missing %PDF- signature).'
+            : 'ملف PDF تالف أو غير صالح (توقيع %PDF- مفقود).',
+        };
+      }
       return {
         id,
         fileName: cleanName,
@@ -410,6 +447,7 @@ export function parseAttachmentBuffer(input: {
       byteLength,
       kind: spec.kind,
       status: 'error',
+      failureStage: 'parser',
       error: err instanceof Error ? err.message : isEn ? 'Failed to parse document.' : 'تعذر تحليل الملف.',
     };
   }

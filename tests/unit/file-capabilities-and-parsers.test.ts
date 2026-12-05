@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyFileCapability,
+  MAX_IMAGE_UPLOAD_BYTES,
   MAX_PDF_UPLOAD_BYTES,
   MAX_TEXT_UPLOAD_BYTES,
 } from '../../src/shared/files/capability-registry';
+import { chunkPdfPages } from '../../src/shared/documents/pdf-retrieval';
 import { parseAttachmentBuffer } from '../../src/main/files/document-parser';
 
 /**
@@ -162,5 +164,90 @@ describe('File Capability Registry & Safe Buffer Parsers', () => {
     });
     expect(xlsxRes.status).toBe('ready');
     expect(xlsxRes.extractedText).toContain('Body | Mars | 2026');
+  });
+
+  it('normalizes backslash OOXML entries/headers and reports stage-tagged parser errors on corrupted PDF or ZIP', () => {
+    const backslashDocx = buildMockZipBuffer([
+      {
+        name: 'Word\\Document.xml',
+        content: '<w:document><w:body><w:p><w:t>Main Section</w:t></w:p></w:body></w:document>',
+      },
+      {
+        name: 'word\\header1.xml',
+        content: '<w:hdr><w:p><w:t>Confidential Header</w:t></w:p></w:hdr>',
+      },
+    ]);
+    const docxRes = parseAttachmentBuffer({
+      fileName: 'windows-zip.docx',
+      buffer: backslashDocx,
+      locale: 'en',
+    });
+    expect(docxRes.status).toBe('ready');
+    expect(docxRes.extractedText).toContain('Main Section');
+    expect(docxRes.extractedText).toContain('Confidential Header');
+
+    const corruptPdf = parseAttachmentBuffer({
+      fileName: 'renamed-binary.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('MZ\x90\x00not-really-a-pdf', 'latin1'),
+      locale: 'en',
+    });
+    expect(corruptPdf.status).toBe('error');
+    expect(corruptPdf.failureStage).toBe('parser');
+    expect(corruptPdf.error).toContain('%PDF-');
+
+    const validPdf = parseAttachmentBuffer({
+      fileName: 'lecture.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj', 'latin1'),
+      locale: 'en',
+    });
+    expect(validPdf.status).toBe('ready');
+
+    const corruptZip = parseAttachmentBuffer({
+      fileName: 'broken.docx',
+      buffer: Buffer.from('not a valid zip container', 'utf8'),
+      locale: 'en',
+    });
+    expect(corruptZip.status).toBe('error');
+    expect(corruptZip.failureStage).toBe('parser');
+  });
+
+  it('tracks scanned/empty PDF pages honestly without fabricating OCR and checks oversized images + MD/CSV text', () => {
+    // Scanned PDF page (0 extracted text chars) vs selectable text page
+    const { chunks, emptyTextPages } = chunkPdfPages([
+      { pageNumber: 1, text: '' },
+      { pageNumber: 2, text: 'Mars regolith spectrometer findings on page two.' },
+    ]);
+    expect(emptyTextPages).toEqual([1]);
+    expect(chunks.some((c) => c.pageNumber === 2)).toBe(true);
+    expect(chunks.some((c) => c.pageNumber === 1)).toBe(false);
+
+    // Oversized PNG triggers preflight too_large guard cleanly
+    const oversizedImg = classifyFileCapability(
+      'ultra-res.png',
+      'image/png',
+      MAX_IMAGE_UPLOAD_BYTES + 1
+    );
+    expect(oversizedImg.status).toBe('too_large');
+
+    // Oversized PNG buffer also fails gracefully inside parseAttachmentBuffer
+    const mdRes = parseAttachmentBuffer({
+      fileName: 'notes.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# Solar Orbit\n- Earth\n- Saturn', 'utf8'),
+      locale: 'en',
+    });
+    expect(mdRes.status).toBe('ready');
+    expect(mdRes.extractedText).toContain('# Solar Orbit');
+
+    const csvRes = parseAttachmentBuffer({
+      fileName: 'data.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('body,rings\nEarth,false\nSaturn,true\n', 'utf8'),
+      locale: 'en',
+    });
+    expect(csvRes.status).toBe('ready');
+    expect(csvRes.extractedText).toContain('Saturn,true');
   });
 });

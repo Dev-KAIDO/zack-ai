@@ -150,7 +150,8 @@ Rules:
   { "steps": [ { "title": "short step title", "toolName": "exact_tool_name", "args": { ... }, "expectedOutcome": "verifiable expectation" } ] }
 - Maximum ${params.maxSteps} steps.
 - Never invent paths outside the approved root directories.
-- Use read-only inspection first when helpful, then create/modify/move/delete only as requested.
+- For coding or project tasks: inspect structure read-only first (list_directory, search_files, read_file), propose minimal targeted edits (write_file/create_file), and verify with run_workspace_command (tests/typecheck/lint) when command execution is listed in available tools.
+- For web research tasks: call web_search first, fetch high-signal sources via web_fetch_page when needed, and preserve URLs and fetch timestamps cleanly.
 - Write step titles and expectedOutcome in the user's language (Arabic if goal is Arabic, English if English).${
       params.relevantMemoriesText ? `\n\nRelevant User/Project Memory:\n${params.relevantMemoriesText}` : ''
     }${params.relevantKnowledgeText ? `\n\nRelevant Indexed Local Knowledge:\n${params.relevantKnowledgeText}` : ''}${params.skillGuidance ? `\n\n${params.skillGuidance}` : ''}`;

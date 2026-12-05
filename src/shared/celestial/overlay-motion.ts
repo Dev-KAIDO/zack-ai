@@ -7,7 +7,12 @@
  * @module shared/celestial/overlay-motion
  */
 
-import type { PetSettings, PetSizePreset } from '../types';
+import type {
+  PatrolRangePreset,
+  PatrolSpeedPreset,
+  PetSettings,
+  PetSizePreset,
+} from '../types';
 
 export interface WorkAreaRect {
   x: number;
@@ -33,6 +38,9 @@ export interface SmartBubbleLayout {
 }
 
 export const DEFAULT_PET_SIZE: PetSizePreset = 'medium';
+export const DEFAULT_PATROL_RANGE: PatrolRangePreset = 'wide';
+export const DEFAULT_PATROL_SPEED: PatrolSpeedPreset = 'normal';
+export const DEFAULT_PATROL_REST_MS = 7000;
 export const DEFAULT_BUBBLE_DELAY_MS = 260;
 export const DEFAULT_BUBBLE_DURATION_MS = 4200;
 export const MANUAL_INTERACTION_PRIORITY_MS = 25_000;
@@ -95,9 +103,20 @@ export function clampOverlayToWorkArea(
   ];
 }
 
+function rectsOverlap(a: WorkAreaRect, b: WorkAreaRect): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
 /**
- * Compute bounded perimeter patrol waypoints anchored smoothly around the user's
- * resting/saved position so Zack never wanders randomly into screen center over dialogs.
+ * Compute deterministic, workArea-bounded patrol waypoints.
+ * - `'wide'` (default): distributes safe zones across all quadrants/edges of the active display
+ * - `'balanced'`: covers broad lateral/vertical lanes (~55% span)
+ * - `'anchored'`: stays within gentle proximity of saved resting anchor
  */
 export function computeSafePatrolWaypoints(params: {
   anchorX: number;
@@ -105,35 +124,112 @@ export function computeSafePatrolWaypoints(params: {
   winWidth: number;
   winHeight: number;
   workArea: WorkAreaRect;
+  patrolRange?: PatrolRangePreset;
+  exclusionZones?: WorkAreaRect[];
 }): Array<{ x: number; y: number }> {
-  const { anchorX, anchorY, winWidth, winHeight, workArea } = params;
+  const {
+    anchorX,
+    anchorY,
+    winWidth,
+    winHeight,
+    workArea,
+    patrolRange = DEFAULT_PATROL_RANGE,
+    exclusionZones = [],
+  } = params;
   const [homeX, homeY] = clampOverlayToWorkArea(anchorX, anchorY, winWidth, winHeight, workArea);
 
-  const centerScreenX = workArea.x + workArea.width / 2;
-  const petCenterX = homeX + winWidth / 2;
-  // Drift toward the safer open interior along the same resting vertical band without crossing center
-  const dirX = petCenterX >= centerScreenX ? -1 : 1;
-  const maxShiftX = Math.min(126, Math.round(workArea.width * 0.1));
-  const maxShiftY = Math.min(34, Math.round(workArea.height * 0.04));
+  const marginX = Math.max(12, Math.round(workArea.width * 0.015));
+  const marginY = Math.max(12, Math.round(workArea.height * 0.02));
+  const minSafeX = workArea.x + marginX;
+  const maxSafeX = Math.max(minSafeX, workArea.x + workArea.width - winWidth - marginX);
+  const minSafeY = workArea.y + marginY;
+  const maxSafeY = Math.max(minSafeY, workArea.y + workArea.height - winHeight - marginY);
+  const spanX = Math.max(0, maxSafeX - minSafeX);
+  const spanY = Math.max(0, maxSafeY - minSafeY);
 
-  const onLowerHalf = homeY + winHeight / 2 >= workArea.y + workArea.height / 2;
-  const dirY = onLowerHalf ? -1 : 1;
+  let rawCandidates: Array<{ x: number; y: number }>;
 
-  const candidates = [
-    { x: homeX, y: homeY },
-    { x: homeX + dirX * Math.round(maxShiftX * 0.65), y: homeY + dirY * Math.round(maxShiftY * 0.45) },
-    { x: homeX + dirX * maxShiftX, y: homeY },
-    { x: homeX + dirX * Math.round(maxShiftX * 0.4), y: homeY + dirY * maxShiftY },
-  ];
+  if (patrolRange === 'anchored') {
+    const centerScreenX = workArea.x + workArea.width / 2;
+    const petCenterX = homeX + winWidth / 2;
+    const dirX = petCenterX >= centerScreenX ? -1 : 1;
+    const maxShiftX = Math.min(126, Math.round(workArea.width * 0.1));
+    const maxShiftY = Math.min(34, Math.round(workArea.height * 0.04));
+    const onLowerHalf = homeY + winHeight / 2 >= workArea.y + workArea.height / 2;
+    const dirY = onLowerHalf ? -1 : 1;
+
+    rawCandidates = [
+      { x: homeX, y: homeY },
+      { x: homeX + dirX * Math.round(maxShiftX * 0.65), y: homeY + dirY * Math.round(maxShiftY * 0.45) },
+      { x: homeX + dirX * maxShiftX, y: homeY },
+      { x: homeX + dirX * Math.round(maxShiftX * 0.4), y: homeY + dirY * maxShiftY },
+    ];
+  } else if (patrolRange === 'balanced') {
+    const midX = minSafeX + Math.round(spanX * 0.5);
+    const midY = minSafeY + Math.round(spanY * 0.48);
+    const altX =
+      homeX > midX ? minSafeX + Math.round(spanX * 0.35) : minSafeX + Math.round(spanX * 0.68);
+    rawCandidates = [
+      { x: homeX, y: homeY },
+      { x: maxSafeX, y: midY },
+      { x: altX, y: minSafeY + Math.round(spanY * 0.12) },
+      { x: altX, y: maxSafeY },
+      { x: midX, y: homeY },
+    ];
+  } else {
+    // Wide autonomous patrol: calm deterministic loop visiting distinct safe zones across desktop
+    const q1X = minSafeX + Math.round(spanX * 0.25);
+    const midX = minSafeX + Math.round(spanX * 0.5);
+    const q3X = minSafeX + Math.round(spanX * 0.76);
+    const midY = minSafeY + Math.round(spanY * 0.46);
+    rawCandidates = [
+      { x: homeX, y: homeY },
+      { x: maxSafeX, y: midY },
+      { x: q3X, y: minSafeY },
+      { x: q1X, y: minSafeY + Math.round(spanY * 0.08) },
+      { x: minSafeX, y: midY },
+      { x: minSafeX, y: maxSafeY },
+      { x: midX, y: maxSafeY },
+    ];
+  }
 
   const deduped: Array<{ x: number; y: number }> = [];
-  for (const pt of candidates) {
+  for (const pt of rawCandidates) {
     const [cx, cy] = clampOverlayToWorkArea(pt.x, pt.y, winWidth, winHeight, workArea);
+    if (patrolRange !== 'anchored') {
+      // Keep points inside inner margin when monitor dimensions allow
+      const paddedX = Math.min(Math.max(cx, minSafeX), maxSafeX);
+      const paddedY = Math.min(Math.max(cy, minSafeY), maxSafeY);
+      const box = { x: paddedX, y: paddedY, width: winWidth, height: winHeight };
+      if (exclusionZones.some((z) => rectsOverlap(box, z))) continue;
+      if (!deduped.some((p) => p.x === paddedX && p.y === paddedY)) {
+        deduped.push({ x: paddedX, y: paddedY });
+      }
+      continue;
+    }
     if (!deduped.some((p) => p.x === cx && p.y === cy)) {
       deduped.push({ x: cx, y: cy });
     }
   }
+
+  if (deduped.length === 0) {
+    deduped.push({ x: homeX, y: homeY });
+  }
   return deduped;
+}
+
+export function computePatrolGlideDurationMs(
+  distancePx: number,
+  speed: PatrolSpeedPreset = DEFAULT_PATROL_SPEED
+): number {
+  const safeDist = Math.max(0, Number.isFinite(distancePx) ? distancePx : 0);
+  if (speed === 'slow') {
+    return Math.min(8200, Math.max(2600, Math.round(safeDist * 5.2)));
+  }
+  if (speed === 'lively') {
+    return Math.min(4600, Math.max(1500, Math.round(safeDist * 2.3)));
+  }
+  return Math.min(6400, Math.max(2200, Math.round(safeDist * 3.4)));
 }
 
 export function isAutonomousMovementAllowed(params: {

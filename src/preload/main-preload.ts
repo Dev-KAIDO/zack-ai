@@ -22,6 +22,7 @@ import type {
   KnowledgeAPI,
   MemoryAPI,
   ObservationSessionState,
+  PatrolMotionState,
   PetSettings,
   RoutingDecision,
   SkillsAPI,
@@ -56,6 +57,12 @@ const chatAPI: ChatBridgeAPI = {
     const handler = (_event: Electron.IpcRendererEvent, settings: PetSettings) => callback(settings);
     ipcRenderer.on(IPC.PET_SETTINGS_CHANGED, handler);
     return () => ipcRenderer.removeListener(IPC.PET_SETTINGS_CHANGED, handler);
+  },
+  getPatrolState: (): Promise<PatrolMotionState> => ipcRenderer.invoke(IPC.PET_GET_PATROL_STATUS),
+  onPatrolStateChanged: (callback: (state: PatrolMotionState) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, state: PatrolMotionState) => callback(state);
+    ipcRenderer.on(IPC.PET_PATROL_STATE_CHANGED, handler);
+    return () => ipcRenderer.removeListener(IPC.PET_PATROL_STATE_CHANGED, handler);
   },
 };
 
@@ -118,6 +125,7 @@ const aiAPI: AIAPI = {
   getUsage: () => ipcRenderer.invoke(IPC.AI_GET_USAGE),
   resetUsage: () => ipcRenderer.invoke(IPC.AI_RESET_USAGE),
   previewRoute: (input) => ipcRenderer.invoke(IPC.AI_PREVIEW_ROUTE, input),
+  webSearch: (query, maxResults) => ipcRenderer.invoke(IPC.AI_WEB_SEARCH, query, maxResults),
   getOllamaStatus: () => ipcRenderer.invoke(IPC.OLLAMA_GET_STATUS),
   setOllamaEndpoint: (endpoint) => ipcRenderer.invoke(IPC.OLLAMA_SET_ENDPOINT, endpoint),
   refreshOllamaModels: () => ipcRenderer.invoke(IPC.OLLAMA_REFRESH_MODELS),

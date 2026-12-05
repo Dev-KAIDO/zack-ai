@@ -17,12 +17,12 @@ export interface OrbitalLayoutConfig {
 }
 
 export const DEFAULT_ORBITAL_LAYOUT: OrbitalLayoutConfig = {
-  radiusX: 2.75,
-  radiusZ: 2.05,
-  centerZ: -0.65,
-  elevationY: 0.24,
-  minScale: 0.44,
-  maxScale: 1.32,
+  radiusX: 3.05,
+  radiusZ: 2.35,
+  centerZ: -1.05,
+  elevationY: 0.34,
+  minScale: 0.36,
+  maxScale: 1.56,
 };
 
 export interface OrbitalSlotPose {
@@ -75,7 +75,7 @@ export function computeOrbitalSlotPose(
   const baseAngle = getSlotBaseAngle(index, totalCount);
   const theta = wrapAngleDelta(baseAngle, wheelAngleRad);
   const frontFactor = (Math.cos(theta) + 1) * 0.5;
-  const scaleCurve = Math.pow(frontFactor, 1.55);
+  const scaleCurve = Math.pow(frontFactor, 1.95);
 
   const x = Math.sin(theta) * layout.radiusX;
   const z = Math.cos(theta) * layout.radiusZ + layout.centerZ;

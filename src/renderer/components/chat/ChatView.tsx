@@ -21,6 +21,7 @@ import {
   FileSpreadsheet,
   FileText,
   FileWarning,
+  Globe,
   Image as ImageIcon,
   KeyRound,
   Mic,
@@ -53,6 +54,7 @@ import { useDocumentStore, DRAFT_CONV_KEY } from '../../stores/document-store';
 import { useVoiceStore } from '../../stores/voice-store';
 import MarkdownRenderer from './MarkdownRenderer';
 import ModelPicker from './ModelPicker';
+import { Popover, Select, Tooltip } from '../ui';
 
 const CelestialViewport = React.lazy(() => import('../celestial/CelestialViewport'));
 
@@ -95,6 +97,7 @@ export default function ChatView({
     lastRoute,
     petSettings,
     knowledgeEnabled,
+    webSearchEnabled,
     visionConsentGranted,
     pendingMemoryCandidates,
     sendMessage,
@@ -106,6 +109,7 @@ export default function ChatView({
     setAutoRoutingMode,
     updatePetSettings,
     setKnowledgeEnabled,
+    setWebSearchEnabled,
     grantVisionConsent,
     approveMemoryCandidate,
     dismissMemoryCandidate,
@@ -119,6 +123,7 @@ export default function ChatView({
     pickAndAttach,
     ingestFiles,
     removeAttachment,
+    retryAttachment,
     setActivePdfDocId,
   } = useDocumentStore();
 
@@ -173,7 +178,9 @@ export default function ChatView({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
   const pttStartedAtRef = useRef<number>(0);
+  const dragDepthRef = useRef<number>(0);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -270,19 +277,28 @@ export default function ChatView({
     }
   };
 
+  const handleDragEnter = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    if (!isDragging) setIsDragging(true);
+  };
+
   const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     if (!isDragging) setIsDragging(true);
   };
 
   const handleDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    if (e.currentTarget === e.target) {
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) {
       setIsDragging(false);
     }
   };
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
+    dragDepthRef.current = 0;
     setIsDragging(false);
     const files = Array.from(e.dataTransfer?.files ?? []);
     if (files.length > 0) {
@@ -363,6 +379,7 @@ export default function ChatView({
   return (
     <div
       className={`chat-view ${isDragging ? 'chat-view-dragging' : ''}`}
+      onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
@@ -394,20 +411,19 @@ export default function ChatView({
           </div>
 
           <div className="chat-companion-controls">
-            <select
-              aria-label={t('companion.modeLabel')}
+            <Select
+              ariaLabel={t('companion.modeLabel')}
               className="chat-mode-select"
               value={petSettings.mode}
-              onChange={(e) =>
-                void updatePetSettings({ mode: e.target.value as InteractionMode })
+              onChange={(val) =>
+                void updatePetSettings({ mode: val as InteractionMode })
               }
-            >
-              {MODES.map((m) => (
-                <option key={m} value={m}>
-                  {t(`companion.modes.${m}`)}
-                </option>
-              ))}
-            </select>
+              minMenuWidth={148}
+              options={MODES.map((m) => ({
+                value: m,
+                label: t(`companion.modes.${m}`),
+              }))}
+            />
 
             <button
               type="button"
@@ -951,6 +967,15 @@ export default function ChatView({
           </div>
         )}
 
+        {isSpeaking && !isRecording && !isTranscribing && (
+          <div className="voice-recording-bar" role="status">
+            <span>{t('voice.assistantSpeaking')}</span>
+            <button type="button" className="btn-secondary" onClick={stopSpeaking}>
+              {t('voice.stopSpeakingBtn')}
+            </button>
+          </div>
+        )}
+
         {isParsingFiles && (
           <div className="chat-usage-hint">{t('chat.parsingAttachments')}</div>
         )}
@@ -987,7 +1012,7 @@ export default function ChatView({
                                   ? ` · ${att.itemCount}`
                                   : ''
                             }`
-                          : att.error}
+                          : `${att.failureStage ? `[${att.failureStage}] ` : ''}${att.error ?? ''}`}
                       </span>
                     </div>
                   </div>
@@ -1003,6 +1028,20 @@ export default function ChatView({
                       >
                         {t('chat.openPdfInDrawer')}
                       </button>
+                    )}
+                    {att.status === 'error' && (
+                      <Tooltip content={t('chat.retryAttachment')}>
+                        <button
+                          type="button"
+                          className="chat-error-dismiss"
+                          aria-label={t('chat.retryAttachment')}
+                          onClick={() =>
+                            void retryAttachment(currentConversationId, att.id, langHint)
+                          }
+                        >
+                          <RotateCcw size={13} />
+                        </button>
+                      </Tooltip>
                     )}
                     <button
                       type="button"
@@ -1053,9 +1092,23 @@ export default function ChatView({
           </div>
         )}
 
+        {webSearchEnabled && (
+          <div className="chat-usage-hint">
+            <Globe size={12} /> <span>{t('chat.webSearchBadge')}</span>
+          </div>
+        )}
+
         <div className="composer-tools-wrap">
-          {toolsOpen && (
-            <div className="tools-popover" role="menu">
+          <Popover
+            open={toolsOpen}
+            anchorRef={toolsBtnRef}
+            onClose={() => setToolsOpen(false)}
+            preferredPlacement="top"
+            align="start"
+            preferredWidth={276}
+            className="tools-popover-portal"
+            ariaLabel={t('chat.toolsMenuBtn')}
+          >
               <button
                 type="button"
                 className="tools-popover-item"
@@ -1094,6 +1147,17 @@ export default function ChatView({
               <button
                 type="button"
                 className="tools-popover-item"
+                onClick={() => setWebSearchEnabled(!webSearchEnabled)}
+              >
+                <Globe size={14} />
+                <span>
+                  {t('chat.webSearchToggleLabel')}: {webSearchEnabled ? 'ON' : 'OFF'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
                 onClick={() => {
                   setToolsOpen(false);
                   onToggleDrawer('study');
@@ -1123,30 +1187,33 @@ export default function ChatView({
               >
                 <Monitor size={14} /> <span>{t('chat.toolsScreen')}</span>
               </button>
-            </div>
-          )}
+          </Popover>
 
           <div className="chat-input-wrapper">
-            <button
-              type="button"
-              className="chat-mic-btn"
-              disabled={isStreaming || isParsingFiles}
-              onClick={() => void pickAndAttach(currentConversationId, langHint)}
-              title={t('chat.attachFilesBtn')}
-              aria-label={t('chat.attachFilesBtn')}
-            >
-              <Paperclip size={16} />
-            </button>
+            <Tooltip content={t('chat.attachFilesBtn')}>
+              <button
+                type="button"
+                className="chat-mic-btn"
+                disabled={isStreaming || isParsingFiles}
+                onClick={() => void pickAndAttach(currentConversationId, langHint)}
+                aria-label={t('chat.attachFilesBtn')}
+              >
+                <Paperclip size={16} />
+              </button>
+            </Tooltip>
 
-            <button
-              type="button"
-              className={`chat-mic-btn ${toolsOpen ? 'chat-mic-btn-active' : ''}`}
-              onClick={() => setToolsOpen((o) => !o)}
-              title={t('chat.toolsMenuBtn')}
-              aria-label={t('chat.toolsMenuBtn')}
-            >
-              <Wrench size={15} />
-            </button>
+            <Tooltip content={t('chat.toolsMenuBtn')}>
+              <button
+                ref={toolsBtnRef}
+                type="button"
+                className={`chat-mic-btn ${toolsOpen ? 'chat-mic-btn-active' : ''}`}
+                onClick={() => setToolsOpen((o) => !o)}
+                aria-label={t('chat.toolsMenuBtn')}
+                aria-expanded={toolsOpen}
+              >
+                <Wrench size={15} />
+              </button>
+            </Tooltip>
 
             {voiceSettings.pushToTalk ? (
               <button

@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useChatStore } from '../../stores/chat-store';
 import { useComputerStore } from '../../stores/computer-store';
+import { Select } from '../../components/ui';
 
 export default function ComputerAssistView() {
   const { t } = useTranslation();
@@ -149,29 +150,35 @@ export default function ComputerAssistView() {
 
                 <div className="duration-picker">
                   <span className="chat-model-label">{t('computer.durationLabel')}</span>
-                  <select
+                  <Select
                     className="chat-model-select"
-                    value={durationMinutes}
-                    onChange={(e) => setDurationMinutes(Number(e.target.value))}
-                  >
-                    <option value={5}>5 {t('computer.minutesUnit')}</option>
-                    <option value={10}>10 {t('computer.minutesUnit')}</option>
-                    <option value={15}>15 {t('computer.minutesUnit')}</option>
-                  </select>
+                    ariaLabel={t('computer.durationLabel')}
+                    value={String(durationMinutes)}
+                    onChange={(v) => setDurationMinutes(Number(v))}
+                    minMenuWidth={136}
+                    options={[
+                      { value: '5', label: `5 ${t('computer.minutesUnit')}` },
+                      { value: '10', label: `10 ${t('computer.minutesUnit')}` },
+                      { value: '15', label: `15 ${t('computer.minutesUnit')}` },
+                    ]}
+                  />
                 </div>
 
                 <div className="duration-picker">
                   <span className="chat-model-label">{t('computer.intervalLabel')}</span>
-                  <select
+                  <Select
                     className="chat-model-select"
-                    value={intervalSeconds}
-                    onChange={(e) => setIntervalSeconds(Number(e.target.value))}
-                  >
-                    <option value={0}>{t('computer.intervalManual')}</option>
-                    <option value={15}>{t('computer.intervalEvery', { sec: 15 })}</option>
-                    <option value={30}>{t('computer.intervalEvery', { sec: 30 })}</option>
-                    <option value={60}>{t('computer.intervalEvery', { sec: 60 })}</option>
-                  </select>
+                    ariaLabel={t('computer.intervalLabel')}
+                    value={String(intervalSeconds)}
+                    onChange={(v) => setIntervalSeconds(Number(v))}
+                    minMenuWidth={168}
+                    options={[
+                      { value: '0', label: t('computer.intervalManual') },
+                      { value: '15', label: t('computer.intervalEvery', { sec: 15 }) },
+                      { value: '30', label: t('computer.intervalEvery', { sec: 30 }) },
+                      { value: '60', label: t('computer.intervalEvery', { sec: 60 }) },
+                    ]}
+                  />
                 </div>
 
                 <button

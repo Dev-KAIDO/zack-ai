@@ -24,7 +24,7 @@
   <img src="https://img.shields.io/badge/React-19.0-61DAFB?style=flat-square&logo=react&logoColor=0a0a1a" alt="React 19" />
   <img src="https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript 5.7" />
   <img src="https://img.shields.io/badge/Three.js-0.187-ffffff?style=flat-square&logo=threedotjs&logoColor=black" alt="Three.js 0.187" />
-  <img src="docs/assets/vitest-badge" alt="" style="display:none" /><img src="https://img.shields.io/badge/Vitest-112_Passing_%2826_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 112 Passing" />
+  <img src="docs/assets/vitest-badge" alt="" style="display:none" /><img src="https://img.shields.io/badge/Vitest-132_Passing_%2829_Suites%29-6E9F18?style=flat-square&logo=vitest&logoColor=white" alt="Vitest 132 Passing" />
   <img src="https://img.shields.io/badge/License-MIT-ffd700?style=flat-square" alt="MIT License" />
 </p>
 
@@ -93,7 +93,7 @@ Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migr
       <h3>🧠 Multi-Provider AI & Smart Router</h3>
       <ul>
         <li><b>Unified <code>AIProvider</code> Registry:</b> Supports <b>Google Gemini</b> (live model discovery + automatic 404 fallback), <b>OpenAI</b> & OpenAI-compatible endpoints, <b>Anthropic Claude</b>, and local offline <b>Ollama</b> (<code>127.0.0.1:11434</code>).</li>
-        <li><b>Capability Routing:</b> Scores models by task type (<code>chat</code>, <code>coding</code>, <code>reasoning</code>, <code>vision</code>, <code>document_analysis</code>, <code>tool_planning</code>) or manual selection.</li>
+        <li><b>Capability Routing:</b> Scores models by task type (<code>chat</code>, <code>coding</code>, <code>reasoning</code>, <code>vision</code>, <code>document_analysis</code>, <code>web_research</code>, <code>tool_planning</code>) or manual selection, with opt-in SSRF-guarded HTTPS web research citations.</li>
         <li><b>Budget & Privacy Guards:</b> Daily token/USD budget caps, hardware RAM caveats for Ollama, and sensitive-data routing to local models.</li>
       </ul>
     </td>
@@ -102,7 +102,7 @@ Under **Zack AI**'s unified brand architecture (legacy `'zack'` preferences migr
       <ul>
         <li><b>Plan → Approve → Execute → Verify:</b> Multi-step orchestrator with bounded max steps, wall-clock timeout, and <code>AbortSignal</code> cancellation.</li>
         <li><b>Canonical Path Guard:</b> Realpath resolution + symlink/junction traversal checks, UNC/device rejection, and Windows reserved-name blocking inside user-approved roots only.</li>
-        <li><b>Risk Approvals & Rollback:</b> Explicit user previews before write/move/delete/launch actions, reversible <code>RollbackJournal</code> undo, and full security <code>AuditLog</code>.</li>
+        <li><b>Risk Approvals & Rollback:</b> Explicit line-level diff previews before write/move/delete/launch actions, reversible <code>RollbackJournal</code> undo, and full security <code>AuditLog</code>.</li>
       </ul>
     </td>
   </tr>
@@ -328,17 +328,17 @@ npm run dev
 | `npm run dev` | Launch Electron + Vite hot-reload development environment |
 | `npm run lint` | Run ESLint v9 static checks across `src/` |
 | `npm run typecheck` | Run strict TypeScript checking (`tsc --noEmit`) |
-| `npm run test` | Run all **26 test suites / 112 tests** (unit, security, integration & E2E smoke) |
+| `npm run test` | Run all **29 test suites / 132 tests** (unit, security, integration & E2E smoke) |
 | `npm run build` | Compile production bundles into `dist/` and `dist-electron/` |
 | `npm run package:dir` | Build unpacked Windows desktop directory (`release/win-unpacked/`) |
 | `npm run package` | Package Windows NSIS setup installer (`release/Zack AI Setup 0.1.0.exe`) |
 
 <details>
-<summary><b>🛡️ Security & Test Suite Breakdown (26 Files · 112 Tests)</b></summary>
+<summary><b>🛡️ Security & Test Suite Breakdown (29 Files · 132 Tests)</b></summary>
 
 - **Security Suites (`6`):** `ipc-validator`, `secure-storage`, `path-guard`, `computer-use-safety`, `skills-and-knowledge`, `sync-rls-and-secrets`
-- **Unit Suites (`18`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`
-- **Integration & E2E (`2`):** `hardening-and-recovery`, `electron-startup.e2e`
+- **Unit Suites (`20`):** `provider-registry`, `adapters-and-ollama`, `model-router`, `agent-orchestrator`, `rollback-journal`, `observation-session`, `voice-service`, `characters-and-study`, `memory-service`, `sync-engine`, `pet-bounds`, `preferences-store`, `i18n-locales`, `file-capabilities-and-parsers`, `pdf-retrieval-and-memory`, `celestial-engine`, `installer-and-release`, `phase1-correctness`, `ui-overlay-positioning`, `web-research-and-routing`
+- **Integration & E2E (`3`):** `hardening-and-recovery`, `assistant-capabilities-e2e`, `electron-startup.e2e`
 - **Automated CI:** Runs on every push/PR to `main` and `develop` via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on `windows-latest` with Node 22.
 
 </details>

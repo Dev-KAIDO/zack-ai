@@ -14,8 +14,10 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ChevronUp,
   Orbit,
   Square,
   Volume2,
@@ -76,6 +78,8 @@ export default function OrbitalShowroom({
   const [focusedIndex, setFocusedIndex] = useState<number>(initialIdx);
   const [previewEmotion, setPreviewEmotion] = useState<CompanionEmotion>('idle');
   const [engineStatus, setEngineStatus] = useState<SceneEngineStatus>('initializing');
+  const [textureWarning, setTextureWarning] = useState<boolean>(false);
+  const [detailsOpen, setDetailsOpen] = useState<boolean>(false);
   const [announcement, setAnnouncement] = useState<string>('');
   const [docHidden, setDocHidden] = useState<boolean>(
     typeof document !== 'undefined' ? document.hidden : false
@@ -121,6 +125,7 @@ export default function OrbitalShowroom({
       reducedMotion: init.reducedMotion,
       resolveTextures: resolveCelestialTextures,
       onStatusChange: (nextStatus) => setEngineStatus(nextStatus),
+      onTextureError: () => setTextureWarning(true),
     });
     engineRef.current = engine;
 
@@ -438,7 +443,13 @@ export default function OrbitalShowroom({
               </span>
               <span className="orbital-dock-label">{name}</span>
               {isSelected && (
-                <span className="cap-badge cap-badge-highlight">{t('characters.activeBadge')}</span>
+                <span
+                  className="cap-badge cap-badge-highlight"
+                  title={t('characters.activeBadge')}
+                  aria-label={t('characters.activeBadge')}
+                >
+                  ✓
+                </span>
               )}
             </button>
           );
@@ -447,85 +458,106 @@ export default function OrbitalShowroom({
 
       {/* Focused Companion Inspector Deck */}
       <div className="orbital-inspector-card">
-        <div className="orbital-inspector-main">
-          <div className="api-key-title-row">
-            <h3>{focusedName}</h3>
-            <span className="cap-badge">
-              {t(`characters.classification.${focusedChar.category}`)}
-            </span>
-            {focusedChar.id === 'earth' && (
-              <span className="cap-badge cap-badge-highlight">{t('characters.primaryTag')}</span>
-            )}
-            {focusedIsActive && (
-              <span className="status-badge status-badge-ok">
-                <Check size={12} aria-hidden="true" /> {t('characters.activeBadge')}
+        <div className="orbital-inspector-header">
+          <div className="orbital-inspector-main">
+            <div className="api-key-title-row">
+              <h3>{focusedName}</h3>
+              <span className="cap-badge">
+                {t(`characters.classification.${focusedChar.category}`)}
               </span>
-            )}
+              {focusedChar.id === 'earth' && (
+                <span className="cap-badge cap-badge-highlight">{t('characters.primaryTag')}</span>
+              )}
+              {focusedIsActive && (
+                <span className="status-badge status-badge-ok">
+                  <Check size={12} aria-hidden="true" /> {t('characters.activeBadge')}
+                </span>
+              )}
+            </div>
+
+            <p className="orbital-tagline-line">
+              {isEn ? focusedChar.taglineEn : focusedChar.taglineAr}
+            </p>
           </div>
 
-          <p className="character-scientific">{focusedIdentity}</p>
-          {focusedChar.visual.orbitalAccent && (
-            <p className="api-key-desc">
-              {isEn
-                ? focusedChar.visual.orbitalAccent.labelEn
-                : focusedChar.visual.orbitalAccent.labelAr}
-            </p>
-          )}
-          <p className="api-key-desc">
-            {isEn ? focusedChar.taglineEn : focusedChar.taglineAr}
-          </p>
-          <p className="character-role">{isEn ? focusedChar.roleEn : focusedChar.roleAr}</p>
+          <div className="orbital-inspector-actions">
+            <button
+              type="button"
+              className={focusedIsActive ? 'btn-secondary' : 'btn-primary'}
+              onClick={() => void activateChar(focusedChar)}
+              disabled={focusedIsActive}
+            >
+              {focusedIsActive ? (
+                <>
+                  <Check size={14} aria-hidden="true" /> {t('characters.activeBadge')}
+                </>
+              ) : (
+                <>
+                  <Orbit size={14} aria-hidden="true" /> {t('characters.selectBtn')}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => onPreviewVoice(focusedChar)}
+            >
+              {isSpeaking ? (
+                <>
+                  <Square size={14} aria-hidden="true" /> {t('voice.stopSpeakingBtn')}
+                </>
+              ) : (
+                <>
+                  <Volume2 size={14} aria-hidden="true" /> {t('characters.previewVoiceBtn')}
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              className="btn-secondary btn-xs"
+              aria-expanded={detailsOpen}
+              onClick={() => setDetailsOpen((prev) => !prev)}
+            >
+              {detailsOpen ? <ChevronUp size={13} aria-hidden="true" /> : <ChevronDown size={13} aria-hidden="true" />}
+              <span>{detailsOpen ? t('characters.detailsHide') : t('characters.detailsShow')}</span>
+            </button>
+          </div>
+        </div>
 
-          <div className="character-emotion-bar">
-            <span className="character-role">{t('characters.emotionPreviewLabel')}</span>
-            <div className="character-emotion-pills">
-              {PREVIEW_EMOTIONS.map((emo) => (
-                <button
-                  key={emo}
-                  type="button"
-                  className={`lang-btn ${previewEmotion === emo ? 'lang-btn-active' : ''}`}
-                  onClick={() => setPreviewEmotion(emo)}
-                >
-                  {t(`celestial.emotions.${emo}`)}
-                </button>
-              ))}
+        {textureWarning && (
+          <div className="settings-feedback" role="status">
+            {t('characters.textureFallbackNotice')}
+          </div>
+        )}
+
+        {detailsOpen && (
+          <div className="orbital-details-drawer">
+            <p className="character-scientific">{focusedIdentity}</p>
+            {focusedChar.visual.orbitalAccent && (
+              <p className="api-key-desc">
+                {isEn
+                  ? focusedChar.visual.orbitalAccent.labelEn
+                  : focusedChar.visual.orbitalAccent.labelAr}
+              </p>
+            )}
+            <p className="character-role">{isEn ? focusedChar.roleEn : focusedChar.roleAr}</p>
+            <div className="character-emotion-bar">
+              <span className="character-role">{t('characters.emotionPreviewLabel')}</span>
+              <div className="character-emotion-pills">
+                {PREVIEW_EMOTIONS.map((emo) => (
+                  <button
+                    key={emo}
+                    type="button"
+                    className={`lang-btn ${previewEmotion === emo ? 'lang-btn-active' : ''}`}
+                    onClick={() => setPreviewEmotion(emo)}
+                  >
+                    {t(`celestial.emotions.${emo}`)}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="orbital-inspector-actions">
-          <button
-            type="button"
-            className={focusedIsActive ? 'btn-secondary' : 'btn-primary'}
-            onClick={() => void activateChar(focusedChar)}
-            disabled={focusedIsActive}
-          >
-            {focusedIsActive ? (
-              <>
-                <Check size={14} aria-hidden="true" /> {t('characters.activeBadge')}
-              </>
-            ) : (
-              <>
-                <Orbit size={14} aria-hidden="true" /> {t('characters.selectBtn')}
-              </>
-            )}
-          </button>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => onPreviewVoice(focusedChar)}
-          >
-            {isSpeaking ? (
-              <>
-                <Square size={14} aria-hidden="true" /> {t('voice.stopSpeakingBtn')}
-              </>
-            ) : (
-              <>
-                <Volume2 size={14} aria-hidden="true" /> {t('characters.previewVoiceBtn')}
-              </>
-            )}
-          </button>
-        </div>
+        )}
       </div>
     </section>
   );

@@ -23,9 +23,11 @@ import type {
   VoiceTranscriptionResult,
 } from '../../shared/types';
 import type { ProviderRegistry } from '../providers/registry';
+import type { SecureStorage } from '../providers/secure-storage';
 import type { PermissionPolicyService } from '../security/permission-policy';
 import type { PreferencesStore } from '../storage/preferences-store';
 import { GeminiSTTProvider } from './stt-gemini';
+import { OpenAINeuralTTSProvider } from './tts-openai-optional';
 import { BrowserSpeechTTSProvider, WindowsSapiTTSProvider } from './tts-windows';
 import type { STTProvider, TTSProvider } from './types';
 
@@ -131,6 +133,7 @@ export class VoiceService {
     providerRegistry: ProviderRegistry;
     preferences: PreferencesStore;
     permissions: PermissionPolicyService;
+    secretStorage?: SecureStorage;
   }) {
     this.preferences = deps.preferences;
     this.permissions = deps.permissions;
@@ -138,6 +141,7 @@ export class VoiceService {
     this.registerSTT(new GeminiSTTProvider(deps.providerRegistry));
     this.registerTTS(new WindowsSapiTTSProvider());
     this.registerTTS(new BrowserSpeechTTSProvider());
+    this.registerTTS(new OpenAINeuralTTSProvider(deps.secretStorage));
   }
 
   registerSTT(provider: STTProvider): void {
@@ -176,6 +180,7 @@ export class VoiceService {
         name: p.name,
         isCloud: p.isCloud,
         isAvailable: await p.isAvailable(),
+        requiresKey: p.isCloud,
         description: p.description,
       });
     }
@@ -242,6 +247,24 @@ export class VoiceService {
         effectiveSpeed: plan.effectiveSpeed,
         effectivePitch: plan.effectivePitch,
         diagnosticReason: `provider-unavailable:${plan.providerId}`,
+      };
+    }
+
+    // Never silently upload user response text to a cloud TTS provider without explicit user opt-in
+    if (provider.isCloud && settings.cloudTtsOptIn !== true) {
+      log.warn(
+        `[Voice] Blocked cloud TTS provider=${provider.id} without explicit cloudTtsOptIn; falling back locally`
+      );
+      return {
+        providerId: 'browser-speech',
+        mimeType: 'audio/speech-synthesis',
+        useBrowserSpeechFallback: true,
+        frames: [],
+        syncStrategy: 'speech-boundary-approx',
+        resolvedVoiceId: plan.resolvedVoiceId,
+        effectiveSpeed: plan.effectiveSpeed,
+        effectivePitch: plan.effectivePitch,
+        diagnosticReason: `cloud-tts-opt-in-required:${provider.id}`,
       };
     }
 

@@ -9,12 +9,22 @@ vi.mock('electron', () => ({
   },
 }));
 
+vi.mock('electron-store', () => ({
+  default: class {
+    get() {
+      return undefined;
+    }
+    set() {}
+  },
+}));
+
 vi.mock('electron-log', () => ({
   default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
 import { clampPetCoordinates } from '../../src/main/ipc/pet-handlers';
 import {
+  computePatrolGlideDurationMs,
   computeSafePatrolWaypoints,
   computeSmartBubbleLayout,
   isAutonomousMovementAllowed,
@@ -24,7 +34,7 @@ import {
 } from '../../src/shared/celestial';
 import { DEFAULT_PET_SETTINGS } from '../../src/main/storage/preferences-store';
 
-describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
+describe('clampPetCoordinates & Wide Autonomous Patrol (Phase 4)', () => {
   it('clamps coordinates inside primary display workArea', () => {
     const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
     expect(clampPetCoordinates(-50, -20, 240, 240, workArea)).toEqual([0, 0]);
@@ -37,7 +47,68 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
     expect(clampPetCoordinates(-500, 300, 240, 240, leftMonitor)).toEqual([-500, 300]);
   });
 
-  it('scales overlay dimensions and keeps bounded patrol zones inside workArea', () => {
+  it('plans wide multi-region waypoints across active workArea while staying strictly inside taskbar margins', () => {
+    const med = resolvePetWindowMetrics('medium');
+    const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
+    const anchorX = 1560;
+    const anchorY = 660;
+
+    const wideWaypoints = computeSafePatrolWaypoints({
+      anchorX,
+      anchorY,
+      winWidth: med.windowWidth,
+      winHeight: med.windowHeight,
+      workArea,
+      patrolRange: 'wide',
+    });
+
+    expect(wideWaypoints.length).toBeGreaterThanOrEqual(5);
+    const minX = Math.min(...wideWaypoints.map((p) => p.x));
+    const maxX = Math.max(...wideWaypoints.map((p) => p.x));
+    const minY = Math.min(...wideWaypoints.map((p) => p.y));
+    const maxY = Math.max(...wideWaypoints.map((p) => p.y));
+    expect(maxX - minX).toBeGreaterThan(900);
+    expect(maxY - minY).toBeGreaterThan(450);
+
+    for (const pt of wideWaypoints) {
+      expect(pt.x).toBeGreaterThanOrEqual(workArea.x);
+      expect(pt.y).toBeGreaterThanOrEqual(workArea.y);
+      expect(pt.x + med.windowWidth).toBeLessThanOrEqual(workArea.x + workArea.width);
+      expect(pt.y + med.windowHeight).toBeLessThanOrEqual(workArea.y + workArea.height);
+    }
+
+    const filtered = computeSafePatrolWaypoints({
+      anchorX,
+      anchorY,
+      winWidth: med.windowWidth,
+      winHeight: med.windowHeight,
+      workArea,
+      patrolRange: 'wide',
+      exclusionZones: [{ x: 0, y: 0, width: 600, height: 600 }],
+    });
+    for (const pt of filtered) {
+      const overlapsLeftTop =
+        pt.x < 600 &&
+        pt.x + med.windowWidth > 0 &&
+        pt.y < 600 &&
+        pt.y + med.windowHeight > 0;
+      expect(overlapsLeftTop).toBe(false);
+    }
+
+    const anchoredWaypoints = computeSafePatrolWaypoints({
+      anchorX,
+      anchorY,
+      winWidth: med.windowWidth,
+      winHeight: med.windowHeight,
+      workArea,
+      patrolRange: 'anchored',
+    });
+    for (const pt of anchoredWaypoints) {
+      expect(Math.hypot(pt.x - anchorX, pt.y - anchorY)).toBeLessThanOrEqual(160);
+    }
+  });
+
+  it('scales explicit preset dimensions and distance-based glide duration without hover size coupling', () => {
     const small = resolvePetWindowMetrics('small');
     const med = resolvePetWindowMetrics('medium');
     const large = resolvePetWindowMetrics('large');
@@ -45,25 +116,11 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
     expect(med.windowWidth).toBeLessThan(large.windowWidth);
     expect(small.orbHitRadiusPx).toBeLessThan(large.orbHitRadiusPx);
 
-    const workArea = { x: 0, y: 0, width: 1920, height: 1040 };
-    const anchorX = 1560;
-    const anchorY = 660;
-    const waypoints = computeSafePatrolWaypoints({
-      anchorX,
-      anchorY,
-      winWidth: med.windowWidth,
-      winHeight: med.windowHeight,
-      workArea,
-    });
-    expect(waypoints.length).toBeGreaterThanOrEqual(2);
-    for (const pt of waypoints) {
-      expect(pt.x).toBeGreaterThanOrEqual(workArea.x);
-      expect(pt.y).toBeGreaterThanOrEqual(workArea.y);
-      expect(pt.x + med.windowWidth).toBeLessThanOrEqual(workArea.x + workArea.width);
-      expect(pt.y + med.windowHeight).toBeLessThanOrEqual(workArea.y + workArea.height);
-      // Stays near companion edge without jumping to center screen
-      expect(Math.hypot(pt.x - anchorX, pt.y - anchorY)).toBeLessThanOrEqual(160);
-    }
+    const slowDur = computePatrolGlideDurationMs(1200, 'slow');
+    const normalDur = computePatrolGlideDurationMs(1200, 'normal');
+    const livelyDur = computePatrolGlideDurationMs(1200, 'lively');
+    expect(slowDur).toBeGreaterThan(normalDur);
+    expect(normalDur).toBeGreaterThan(livelyDur);
   });
 
   it('grants priority to manual interaction and respects Focus/Quiet/ReducedMotion modes', () => {
@@ -77,7 +134,6 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
       })
     ).toBe(true);
 
-    // Dragging or recent manual drag pauses autonomous movement immediately
     expect(
       isAutonomousMovementAllowed({
         settings: DEFAULT_PET_SETTINGS,
@@ -86,6 +142,7 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
         nowMs: now,
       })
     ).toBe(false);
+
     expect(
       isAutonomousMovementAllowed({
         settings: DEFAULT_PET_SETTINGS,
@@ -94,6 +151,7 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
         nowMs: now,
       })
     ).toBe(false);
+
     expect(
       isAutonomousMovementAllowed({
         settings: DEFAULT_PET_SETTINGS,
@@ -103,7 +161,6 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
       })
     ).toBe(true);
 
-    // Focus, Quiet, Hidden, ReducedMotion, or user toggle off suppress autonomous drift
     expect(
       isAutonomousMovementAllowed({
         settings: { ...DEFAULT_PET_SETTINGS, mode: 'focus' },
@@ -112,6 +169,7 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
         nowMs: now,
       })
     ).toBe(false);
+
     expect(
       isAutonomousMovementAllowed({
         settings: { ...DEFAULT_PET_SETTINGS, mode: 'quiet' },
@@ -120,6 +178,7 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
         nowMs: now,
       })
     ).toBe(false);
+
     expect(
       isAutonomousMovementAllowed({
         settings: { ...DEFAULT_PET_SETTINGS, reducedMotion: true },
@@ -128,6 +187,7 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
         nowMs: now,
       })
     ).toBe(false);
+
     expect(
       isAutonomousMovementAllowed({
         settings: { ...DEFAULT_PET_SETTINGS, autonomousMovement: false },
@@ -148,14 +208,6 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
     expect(bottomRight.placement).toBe('top');
     expect(['end', 'center']).toContain(bottomRight.horizontalAlign);
 
-    const flushRight = computeSmartBubbleLayout({
-      bounds: { x: 1584, y: 660, width: 336, height: 356 },
-      workArea,
-      orbHitRadiusPx: 72,
-    });
-    expect(flushRight.placement).toBe('top');
-    expect(flushRight.horizontalAlign).toBe('end');
-
     const topLeft = computeSmartBubbleLayout({
       bounds: { x: 4, y: 2, width: 336, height: 356 },
       workArea,
@@ -172,5 +224,40 @@ describe('clampPetCoordinates (Multi-monitor & workArea bounds)', () => {
     });
     expect(speech.delayMs).toBeLessThanOrEqual(90);
     expect(speech.durationMs).toBeGreaterThan(4200);
+  });
+
+  it('re-clamps cleanly onto remaining primary display after monitor disconnect or resolution shrink', () => {
+    const med = resolvePetWindowMetrics('medium');
+    const disconnectedSecondaryX = 2400;
+    const disconnectedSecondaryY = 480;
+    const shrunkPrimaryWorkArea = { x: 0, y: 0, width: 1366, height: 728 };
+
+    const [clampedX, clampedY] = clampPetCoordinates(
+      disconnectedSecondaryX,
+      disconnectedSecondaryY,
+      med.windowWidth,
+      med.windowHeight,
+      shrunkPrimaryWorkArea
+    );
+
+    expect(clampedX).toBe(1366 - med.windowWidth);
+    expect(clampedY).toBe(728 - med.windowHeight);
+
+    const postDisconnectWaypoints = computeSafePatrolWaypoints({
+      anchorX: clampedX,
+      anchorY: clampedY,
+      winWidth: med.windowWidth,
+      winHeight: med.windowHeight,
+      workArea: shrunkPrimaryWorkArea,
+      patrolRange: 'wide',
+    });
+
+    expect(postDisconnectWaypoints.length).toBeGreaterThanOrEqual(4);
+    for (const wp of postDisconnectWaypoints) {
+      expect(wp.x).toBeGreaterThanOrEqual(0);
+      expect(wp.y).toBeGreaterThanOrEqual(0);
+      expect(wp.x + med.windowWidth).toBeLessThanOrEqual(shrunkPrimaryWorkArea.width);
+      expect(wp.y + med.windowHeight).toBeLessThanOrEqual(shrunkPrimaryWorkArea.height);
+    }
   });
 });

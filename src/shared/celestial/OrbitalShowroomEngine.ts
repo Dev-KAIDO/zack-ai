@@ -40,6 +40,7 @@ export interface OrbitalShowroomOptions {
   reducedMotion?: boolean;
   resolveTextures?: TextureManifestResolver;
   onStatusChange?: (status: SceneEngineStatus) => void;
+  onTextureError?: (url: string) => void;
   rendererFactory?: (
     canvas: HTMLCanvasElement,
     profile: RenderQualityProfile
@@ -66,6 +67,7 @@ export class OrbitalShowroomEngine {
   private textureCache = new CelestialTextureCache();
   private resolveTextures?: TextureManifestResolver;
   private onStatusChange?: (status: SceneEngineStatus) => void;
+  private onTextureError?: (url: string) => void;
   private rendererFactory?: (
     canvas: HTMLCanvasElement,
     profile: RenderQualityProfile
@@ -106,6 +108,7 @@ export class OrbitalShowroomEngine {
     this.currentEmotion = options.emotion ?? 'idle';
     this.resolveTextures = options.resolveTextures;
     this.onStatusChange = options.onStatusChange;
+    this.onTextureError = options.onTextureError;
     this.rendererFactory = options.rendererFactory;
     this.qualityProfile = resolveRenderQualityProfile({
       tier: options.qualityTier ?? 'auto',
@@ -122,9 +125,9 @@ export class OrbitalShowroomEngine {
     this.currentWheelAngle = this.targetWheelAngle;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(36, 1.6, 0.1, 140);
-    this.camera.position.set(0, 0.45, 5.75);
-    this.camera.lookAt(0, -0.05, 0);
+    this.camera = new THREE.PerspectiveCamera(37, 1.6, 0.1, 140);
+    this.camera.position.set(0, 0.34, 5.25);
+    this.camera.lookAt(0, -0.02, 0);
 
     this.carouselGroup = new THREE.Group();
     this.scene.add(this.carouselGroup);
@@ -418,6 +421,9 @@ export class OrbitalShowroomEngine {
           if (this.paused || this.qualityProfile.reducedMotion) {
             this.renderSingleFrame();
           }
+        },
+        onTextureError: (url) => {
+          this.onTextureError?.(url);
         },
       });
       this.carouselGroup.add(assembly.root);

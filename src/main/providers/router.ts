@@ -72,12 +72,22 @@ export function inferTaskTypeFromInput(params: {
   prompt?: string;
   requireVision?: boolean;
   requireTools?: boolean;
+  requireWeb?: boolean;
 }): RoutingTaskType {
   if (params.requireVision) return 'vision';
   if (params.requireTools) return 'tool_planning';
+  if (params.requireWeb) return 'web_research';
 
   const text = (params.prompt ?? '').toLowerCase();
   if (!text) return 'chat';
+
+  if (
+    /(search\s+(?:the\s+)?web|look\s+up\s+online|latest\s+news|browse\s+web|ابحث\s+في\s+(?:الويب|الإنترنت|الانترنت)|أحدث\s+الأخبار)/i.test(
+      text
+    )
+  ) {
+    return 'web_research';
+  }
 
   if (
     /(typescript|javascript|python|react|vite|sql|regex|bug|refactor|function|class|كود|برمجة|دالة|خطأ برمجي)/i.test(
@@ -117,6 +127,9 @@ function buildPlainRouteReason(params: {
   if (params.requireTools || params.taskType === 'tool_planning') {
     return 'Selected because agent planning requires structured tool use';
   }
+  if (params.taskType === 'web_research') {
+    return 'Selected for live web search and source synthesis';
+  }
   if (params.taskType === 'coding') {
     return 'Selected for code generation and technical reasoning';
   }
@@ -146,6 +159,7 @@ export interface RouteRequestParams {
   sensitivity?: DataSensitivity;
   requireVision?: boolean;
   requireTools?: boolean;
+  requireWeb?: boolean;
   requireStreaming?: boolean;
   preferredProviderId?: string;
   preferredModelId?: string;
@@ -359,7 +373,28 @@ export class ModelRouter {
         prompt: req.prompt,
         requireVision: req.requireVision,
         requireTools: req.requireTools,
+        requireWeb: req.requireWeb,
       });
+
+    if ((taskType === 'web_research' || req.requireWeb) && req.isOffline) {
+      const offlineWebReason =
+        'البحث على الويب يتطلب اتصالاً بالإنترنت (أنت غير متصل حالياً).';
+      return {
+        candidates: [],
+        decision: {
+          providerId: '',
+          modelId: '',
+          isLocal: false,
+          mode,
+          taskType,
+          sensitivity,
+          reason: offlineWebReason,
+          usedFallback: false,
+          estimatedCostUsd: 0,
+          blockedReason: offlineWebReason,
+        },
+      };
+    }
 
     const configuredProviders = await this.registry.getConfigured();
     const restrictToLocal =
@@ -447,7 +482,9 @@ export class ModelRouter {
         if (!policy.allowFallback) {
           const reason = req.requireVision
             ? 'Your manually selected model does not support image understanding, and fallback is disabled.'
-            : 'Your manually selected model is unavailable or lacks a required capability.';
+            : req.requireTools
+              ? 'Your manually selected model does not support structured tool calling, and fallback is disabled.'
+              : 'Your manually selected model is unavailable or lacks a required capability.';
           return {
             candidates: [],
             decision: {
@@ -470,7 +507,9 @@ export class ModelRouter {
             ...ordered[0],
             reason: req.requireVision
               ? 'Switched to a vision-capable model because the selected model does not support images'
-              : `Auto-selected compatible alternative (${ordered[0].model.name})`,
+              : req.requireTools
+                ? 'Switched to a tool-capable model because the selected model does not support structured tool calling'
+                : `Auto-selected compatible alternative (${ordered[0].model.name})`,
           };
         }
       }

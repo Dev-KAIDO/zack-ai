@@ -6,7 +6,7 @@
  */
 
 import { resolveSpeechTelemetrySample } from '../../shared/celestial/speech-telemetry';
-import type { LipSyncFrame } from '../../shared/types';
+import type { LipSyncFrame, VoiceProfileInfo } from '../../shared/types';
 
 export interface AudioDeviceItem {
   deviceId: string;
@@ -69,13 +69,25 @@ export class VoiceAudioEngine {
   private micContext: AudioContext | null = null;
   private micRafId: number | null = null;
   private recordedMimeType = 'audio/webm';
+  private recordStartedAtMs = 0;
 
   // Playback state
   private activeAudio: HTMLAudioElement | null = null;
   private activeBlobUrl: string | null = null;
   private playRafId: number | null = null;
   private speechFallbackTimer: ReturnType<typeof setInterval> | null = null;
+  private speechWatchdogTimer: ReturnType<typeof setTimeout> | null = null;
   private speechGen = 0;
+
+  async listBrowserVoices(): Promise<VoiceProfileInfo[]> {
+    const voices = await this.waitForBrowserVoices(800);
+    return voices.map((v) => ({
+      id: v.name,
+      name: `${v.name} (OneCore/Browser)`,
+      locale: v.lang || 'en-US',
+      providerId: 'browser-speech',
+    }));
+  }
 
   private async waitForBrowserVoices(timeoutMs = 800): Promise<SpeechSynthesisVoice[]> {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
@@ -182,6 +194,7 @@ export class VoiceAudioEngine {
     };
     recorder.start(150);
     this.mediaRecorder = recorder;
+    this.recordStartedAtMs = Date.now();
 
     // Live microphone RMS level indicator
     try {
@@ -211,7 +224,12 @@ export class VoiceAudioEngine {
     }
   }
 
-  async stopRecording(): Promise<{ audioBase64: string; mimeType: string } | null> {
+  async stopRecording(): Promise<{
+    audioBase64: string;
+    mimeType: string;
+    byteLength: number;
+    durationMs: number;
+  } | null> {
     if (this.micRafId !== null) {
       cancelAnimationFrame(this.micRafId);
       this.micRafId = null;
@@ -227,8 +245,20 @@ export class VoiceAudioEngine {
 
     if (recorder && recorder.state !== 'inactive') {
       await new Promise<void>((resolve) => {
-        recorder.onstop = () => resolve();
-        recorder.stop();
+        let settled = false;
+        const finishStop = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(failsafe);
+          resolve();
+        };
+        const failsafe = setTimeout(finishStop, 1500);
+        recorder.onstop = finishStop;
+        try {
+          recorder.stop();
+        } catch {
+          finishStop();
+        }
       });
     }
 
@@ -238,6 +268,9 @@ export class VoiceAudioEngine {
       }
       this.mediaStream = null;
     }
+
+    const durationMs = this.recordStartedAtMs > 0 ? Math.max(0, Date.now() - this.recordStartedAtMs) : 0;
+    this.recordStartedAtMs = 0;
 
     if (this.recordedChunks.length === 0) {
       return null;
@@ -252,6 +285,8 @@ export class VoiceAudioEngine {
     return {
       audioBase64: arrayBufferToBase64(buf),
       mimeType: this.recordedMimeType,
+      byteLength: buf.byteLength,
+      durationMs,
     };
   }
 
@@ -265,7 +300,8 @@ export class VoiceAudioEngine {
     },
     onAmplitude: (amp: number) => void,
     onDone: () => void,
-    onError?: (reason: string) => void
+    onError?: (reason: string) => void,
+    onDeviceWarning?: (reason: string) => void
   ): Promise<void> {
     this.stopSpeaking(onAmplitude);
 
@@ -285,8 +321,9 @@ export class VoiceAudioEngine {
         await (audio as HTMLMediaElement & { setSinkId: (id: string) => Promise<void> }).setSinkId(
           params.outputDeviceId
         );
-      } catch {
-        // Fallback to default speaker if explicit output device is disconnected
+      } catch (sinkErr) {
+        const msg = sinkErr instanceof Error ? sinkErr.message : String(sinkErr);
+        onDeviceWarning?.(`Selected speaker unavailable (${msg}); using OS default output.`);
       }
     }
 
@@ -352,10 +389,12 @@ export class VoiceAudioEngine {
       volume: number;
       pitch?: number;
       voiceId?: string;
+      outputDeviceId?: string;
     },
     onAmplitude: (amp: number) => void,
     onDone: () => void,
-    onError?: (reason: string) => void
+    onError?: (reason: string) => void,
+    onDeviceWarning?: (reason: string) => void
   ): Promise<{ matchedVoiceName?: string; voiceCount: number }> {
     this.stopSpeaking(onAmplitude);
     const currentGen = ++this.speechGen;
@@ -364,6 +403,12 @@ export class VoiceAudioEngine {
       onError?.('Web Speech API is unavailable in this environment.');
       onDone();
       return { voiceCount: 0 };
+    }
+
+    if (params.outputDeviceId && params.outputDeviceId !== 'default') {
+      onDeviceWarning?.(
+        'Browser Web Speech API does not support custom speaker selection; playing via OS default output.'
+      );
     }
 
     const voices = await this.waitForBrowserVoices(800);
@@ -390,6 +435,35 @@ export class VoiceAudioEngine {
     }
 
     let phase = 0;
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      if (this.speechFallbackTimer) {
+        clearInterval(this.speechFallbackTimer);
+        this.speechFallbackTimer = null;
+      }
+      if (this.speechWatchdogTimer) {
+        clearTimeout(this.speechWatchdogTimer);
+        this.speechWatchdogTimer = null;
+      }
+      onAmplitude(0);
+      onDone();
+    };
+
+    // Guard against Chromium speechSynthesis dropping onend/onerror events
+    const watchdogMs = Math.max(12_000, Math.round(params.text.length * 145 + 4500));
+    this.speechWatchdogTimer = setTimeout(() => {
+      if (currentGen !== this.speechGen || finished) return;
+      try {
+        window.speechSynthesis.cancel();
+      } catch {
+        // Ignore
+      }
+      onDeviceWarning?.('Browser speech watchdog timed out and restored idle state cleanly.');
+      finish();
+    }, watchdogMs);
+
     utterance.onstart = () => {
       if (this.speechFallbackTimer) clearInterval(this.speechFallbackTimer);
       this.speechFallbackTimer = setInterval(() => {
@@ -400,15 +474,6 @@ export class VoiceAudioEngine {
 
     utterance.onboundary = () => {
       onAmplitude(0.85);
-    };
-
-    const finish = () => {
-      if (this.speechFallbackTimer) {
-        clearInterval(this.speechFallbackTimer);
-        this.speechFallbackTimer = null;
-      }
-      onAmplitude(0);
-      onDone();
     };
 
     utterance.onend = finish;
@@ -443,6 +508,10 @@ export class VoiceAudioEngine {
     if (this.speechFallbackTimer) {
       clearInterval(this.speechFallbackTimer);
       this.speechFallbackTimer = null;
+    }
+    if (this.speechWatchdogTimer) {
+      clearTimeout(this.speechWatchdogTimer);
+      this.speechWatchdogTimer = null;
     }
     if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
       window.speechSynthesis.cancel();

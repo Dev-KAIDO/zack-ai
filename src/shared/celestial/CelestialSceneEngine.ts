@@ -99,7 +99,7 @@ export class CelestialSceneEngine {
   private orbitOffsetPitch = 0;
   private pointerX = 0;
   private pointerY = 0;
-  private introScale = 0.85;
+  private introScale = 1.0;
 
   private readonly onContextLost = (event: Event) => {
     event.preventDefault();
@@ -245,7 +245,7 @@ export class CelestialSceneEngine {
     const normalized = normalizeCharacterId(characterId);
     if (normalized === this.activeProfile.id) return;
     this.activeProfile = getCharacterProfile(normalized);
-    this.introScale = 0.86;
+    this.introScale = 1.0;
     if (!this.disposed && this.renderer) {
       this.rebuildBodyAssembly();
       if (this.paused || this.qualityProfile.reducedMotion) {

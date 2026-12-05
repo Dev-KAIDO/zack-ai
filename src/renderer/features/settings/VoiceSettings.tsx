@@ -15,6 +15,7 @@ import {
 } from '../../../shared/characters/catalog';
 import { useChatStore } from '../../stores/chat-store';
 import { useVoiceStore } from '../../stores/voice-store';
+import { Combobox, Select } from '../../components/ui';
 
 export default function VoiceSettings() {
   const { t, i18n } = useTranslation();
@@ -27,6 +28,7 @@ export default function VoiceSettings() {
     outputDevices,
     isSpeaking,
     missingLocaleNotice,
+    diagnostics,
     error,
     refreshProvidersAndDevices,
     updateSettings,
@@ -102,85 +104,89 @@ export default function VoiceSettings() {
 
         {/* STT Provider */}
         <div className="voice-field">
-          <label className="voice-label">{t('voice.sttLabel')}</label>
-          <select
+          <span className="voice-label">{t('voice.sttLabel')}</span>
+          <Select
             className="chat-model-select"
+            ariaLabel={t('voice.sttLabel')}
             value={settings.sttProviderId}
-            onChange={(e) => void updateSettings({ sttProviderId: e.target.value })}
-          >
-            {sttProviders.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.isCloud ? t('voice.cloudBadge') : t('voice.localBadge')}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => void updateSettings({ sttProviderId: val })}
+            options={sttProviders.map((p) => ({
+              value: p.id,
+              label: `${p.name} — ${p.isCloud ? t('voice.cloudBadge') : t('voice.localBadge')}`,
+            }))}
+          />
           <p className="api-key-desc">{t('voice.sttCloudRequirementNotice')}</p>
         </div>
 
         {/* TTS Provider & Voice */}
         <div className="voice-field">
-          <label className="voice-label">{t('voice.ttsLabel')}</label>
-          <select
+          <span className="voice-label">{t('voice.ttsLabel')}</span>
+          <Select
             className="chat-model-select"
+            ariaLabel={t('voice.ttsLabel')}
             value={settings.ttsProviderId}
-            onChange={(e) => void updateSettings({ ttsProviderId: e.target.value })}
-          >
-            <option value="auto">{t('voice.autoProviderOption')}</option>
-            {ttsProviders.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.isCloud ? t('voice.cloudBadge') : t('voice.localBadge')}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => void updateSettings({ ttsProviderId: val })}
+            options={[
+              { value: 'auto', label: t('voice.autoProviderOption') },
+              ...ttsProviders.map((p) => ({
+                value: p.id,
+                label: `${p.name} — ${p.isCloud ? t('voice.cloudBadge') : t('voice.localBadge')}`,
+              })),
+            ]}
+          />
         </div>
 
         <div className="voice-field">
-          <label className="voice-label">{t('voice.voiceProfileLabel')}</label>
-          <select
+          <span className="voice-label">{t('voice.voiceProfileLabel')}</span>
+          <Combobox
             className="chat-model-select"
+            ariaLabel={t('voice.voiceProfileLabel')}
             value={settings.voiceId}
-            onChange={(e) => void updateSettings({ voiceId: e.target.value })}
-          >
-            <option value="">{t('voice.autoVoiceOption')}</option>
-            {voices.map((v) => (
-              <option key={v.id} value={v.id}>
-                {v.name} ({v.locale})
-              </option>
-            ))}
-          </select>
+            onChange={(val) => void updateSettings({ voiceId: val })}
+            searchPlaceholder={t('chat.modelSearchPlaceholder')}
+            options={[
+              { value: '', label: t('voice.autoVoiceOption') },
+              ...voices.map((v) => ({
+                value: v.id,
+                label: `${v.name} (${v.locale})`,
+              })),
+            ]}
+          />
         </div>
 
         {/* Audio Devices */}
         <div className="voice-field">
-          <label className="voice-label">{t('voice.inputDeviceLabel')}</label>
-          <select
+          <span className="voice-label">{t('voice.inputDeviceLabel')}</span>
+          <Select
             className="chat-model-select"
+            ariaLabel={t('voice.inputDeviceLabel')}
             value={settings.inputDeviceId}
-            onChange={(e) => void updateSettings({ inputDeviceId: e.target.value })}
-          >
-            <option value="default">{t('voice.defaultDevice')}</option>
-            {inputDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => void updateSettings({ inputDeviceId: val })}
+            options={[
+              { value: 'default', label: t('voice.defaultDevice') },
+              ...inputDevices.map((d) => ({
+                value: d.deviceId,
+                label: d.label,
+              })),
+            ]}
+          />
         </div>
 
         <div className="voice-field">
-          <label className="voice-label">{t('voice.outputDeviceLabel')}</label>
-          <select
+          <span className="voice-label">{t('voice.outputDeviceLabel')}</span>
+          <Select
             className="chat-model-select"
+            ariaLabel={t('voice.outputDeviceLabel')}
             value={settings.outputDeviceId}
-            onChange={(e) => void updateSettings({ outputDeviceId: e.target.value })}
-          >
-            <option value="default">{t('voice.defaultDevice')}</option>
-            {outputDevices.map((d) => (
-              <option key={d.deviceId} value={d.deviceId}>
-                {d.label}
-              </option>
-            ))}
-          </select>
+            onChange={(val) => void updateSettings({ outputDeviceId: val })}
+            options={[
+              { value: 'default', label: t('voice.defaultDevice') },
+              ...outputDevices.map((d) => ({
+                value: d.deviceId,
+                label: d.label,
+              })),
+            ]}
+          />
         </div>
 
         {/* Speed & Volume Sliders */}
@@ -251,7 +257,24 @@ export default function VoiceSettings() {
               onChange={(e) => void updateSettings({ noiseSuppression: e.target.checked })}
             />
           </label>
+
+          <label className="toggle-row">
+            <span>{t('voice.cloudTtsOptInLabel')}</span>
+            <input
+              type="checkbox"
+              checked={Boolean(settings.cloudTtsOptIn)}
+              onChange={(e) => void updateSettings({ cloudTtsOptIn: e.target.checked })}
+            />
+          </label>
         </div>
+
+        <p className="api-key-desc">
+          <strong>{t('voice.cloudTtsOptInTitle')}:</strong> {t('voice.cloudTtsOptInDesc')}
+        </p>
+
+        {settings.outputDeviceId !== 'default' && (
+          <p className="api-key-desc">{t('voice.browserDeviceLimitationNote')}</p>
+        )}
 
         <div className="api-key-actions">
           <button type="button" className="btn-primary" onClick={handleTestVoice}>
@@ -305,46 +328,77 @@ export default function VoiceSettings() {
                 </div>
 
                 <div className="char-voice-selects">
-                  <label className="voice-field">
+                  <div className="voice-field">
                     <span className="voice-label">{t('voice.arabicVoiceLabel')}</span>
-                    <select
+                    <Combobox
                       className="chat-model-select"
+                      ariaLabel={`${charLabel} - ${t('voice.arabicVoiceLabel')}`}
                       value={override.voiceIdAr ?? ''}
-                      onChange={(e) =>
-                        handleCharacterVoiceChange(char.id, 'voiceIdAr', e.target.value)
+                      onChange={(val) =>
+                        handleCharacterVoiceChange(char.id, 'voiceIdAr', val)
                       }
-                    >
-                      <option value="">{t('voice.autoVoiceOption')}</option>
-                      {(arVoices.length > 0 ? arVoices : voices).map((v) => (
-                        <option key={`${char.id}-ar-${v.id}`} value={v.id}>
-                          {v.name} ({v.locale})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      searchPlaceholder={t('chat.modelSearchPlaceholder')}
+                      options={[
+                        { value: '', label: t('voice.autoVoiceOption') },
+                        ...(arVoices.length > 0 ? arVoices : voices).map((v) => ({
+                          value: v.id,
+                          label: `${v.name} (${v.locale})`,
+                        })),
+                      ]}
+                    />
+                  </div>
 
-                  <label className="voice-field">
+                  <div className="voice-field">
                     <span className="voice-label">{t('voice.englishVoiceLabel')}</span>
-                    <select
+                    <Combobox
                       className="chat-model-select"
+                      ariaLabel={`${charLabel} - ${t('voice.englishVoiceLabel')}`}
                       value={override.voiceIdEn ?? ''}
-                      onChange={(e) =>
-                        handleCharacterVoiceChange(char.id, 'voiceIdEn', e.target.value)
+                      onChange={(val) =>
+                        handleCharacterVoiceChange(char.id, 'voiceIdEn', val)
                       }
-                    >
-                      <option value="">{t('voice.autoVoiceOption')}</option>
-                      {(enVoices.length > 0 ? enVoices : voices).map((v) => (
-                        <option key={`${char.id}-en-${v.id}`} value={v.id}>
-                          {v.name} ({v.locale})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                      searchPlaceholder={t('chat.modelSearchPlaceholder')}
+                      options={[
+                        { value: '', label: t('voice.autoVoiceOption') },
+                        ...(enVoices.length > 0 ? enVoices : voices).map((v) => ({
+                          value: v.id,
+                          label: `${v.name} (${v.locale})`,
+                        })),
+                      ]}
+                    />
+                  </div>
                 </div>
               </div>
             );
           })}
         </div>
+      </div>
+
+      {/* Voice Pipeline Diagnostics (STT & TTS Stages) */}
+      <div className="settings-info-card">
+        <h3>{t('voice.diagnosticsTitle')}</h3>
+        {diagnostics.length === 0 ? (
+          <p className="api-key-desc">{t('voice.diagnosticsEmpty')}</p>
+        ) : (
+          <div className="tasks-list">
+            {[...diagnostics].reverse().slice(0, 10).map((d, idx) => (
+              <div key={`${d.timestamp}-${d.stage}-${idx}`} className="audit-row">
+                <span className="cap-badge">{d.stage}</span>
+                {d.providerId && <span className="cap-badge">{d.providerId}</span>}
+                {d.locale && <span className="cap-badge">{d.locale}</span>}
+                {typeof d.byteLength === 'number' && d.byteLength > 0 && (
+                  <span className="cap-badge">{d.byteLength} B</span>
+                )}
+                {typeof d.durationMs === 'number' && (
+                  <span className="cap-badge">{d.durationMs} ms</span>
+                )}
+                <span className="api-key-desc">
+                  {d.error ?? d.warning ?? d.resolvedVoiceId ?? d.diagnosticReason ?? ''}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

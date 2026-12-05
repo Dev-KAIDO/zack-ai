@@ -27,6 +27,7 @@ export interface AttachedDocumentRecord {
   byteLength: number;
   kind: ParsedAttachmentKind;
   status: 'ready' | 'unsupported' | 'error';
+  failureStage?: 'validation' | 'ipc' | 'parser' | 'pdf-index' | 'persistence';
   extractedText?: string;
   truncated?: boolean;
   dataBase64?: string;

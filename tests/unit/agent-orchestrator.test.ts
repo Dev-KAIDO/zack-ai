@@ -24,6 +24,7 @@ import {
 } from '../../src/main/security/permission-policy';
 import { createDefaultToolRegistry } from '../../src/main/tools/registry';
 import { RollbackJournal, type RollbackBackend } from '../../src/main/tools/rollback-journal';
+import { writeFileTool } from '../../src/main/tools/file-tools';
 import {
   validateWorkspaceCommandArgs,
   workspaceCommandTool,
@@ -353,5 +354,30 @@ describe('AgentOrchestrator & TaskStore', () => {
     expect(runRes.ok).toBe(true);
     expect(runRes.verified).toBe(true);
     expect(runRes.output).toMatch(/^v\d+\./);
+  });
+
+  it('produces compact line-level +/- diff previews when modifying an existing file', async () => {
+    const permissions = new PermissionPolicyService(createMemBackend() as unknown as PermissionsBackend);
+    permissions.addApprovedRoot(canonicalRoot);
+    const rollback = new RollbackJournal(createMemBackend() as unknown as RollbackBackend);
+    const ctx = {
+      taskId: 'diff-preview-test',
+      signal: new AbortController().signal,
+      permissions,
+      rollback,
+    };
+
+    const codeFile = path.join(canonicalRoot, 'sample.ts');
+    fs.writeFileSync(codeFile, 'const a = 1;\nconst b = 2;\nexport { a, b };\n', 'utf8');
+
+    const preview = await writeFileTool.preview(
+      { path: codeFile, content: 'const a = 1;\nconst b = 42;\nexport { a, b };\n' },
+      ctx
+    );
+
+    expect(preview.riskLevel).toBe('high');
+    expect(preview.previewText).toContain('MODIFY');
+    expect(preview.previewText).toContain('- const b = 2;');
+    expect(preview.previewText).toContain('+ const b = 42;');
   });
 });

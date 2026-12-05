@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import type { MemoryCategory, MemoryEntry, MemorySyncScope } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
 import { useMemorySkillsStore } from '../../stores/memory-skills-store';
+import { Select } from '../../components/ui';
 
 type MemoryTab = MemoryCategory | 'privacy' | 'knowledge';
 
@@ -195,17 +196,19 @@ export default function MemoryView() {
               />
               <div className="memory-form-footer">
                 {activeTab === 'project' ? (
-                  <label className="memory-inline-field">
+                  <div className="memory-inline-field">
                     <span>{t('memory.scopeLabel')}</span>
-                    <select
+                    <Select
                       className="memory-select"
+                      ariaLabel={t('memory.scopeLabel')}
                       value={newScope}
-                      onChange={(e) => setNewScope(e.target.value as MemorySyncScope)}
-                    >
-                      <option value="local">{t('memory.scopeLocal')}</option>
-                      <option value="cloud_eligible">{t('memory.scopeCloud')}</option>
-                    </select>
-                  </label>
+                      onChange={(val) => setNewScope(val as MemorySyncScope)}
+                      options={[
+                        { value: 'local', label: t('memory.scopeLocal') },
+                        { value: 'cloud_eligible', label: t('memory.scopeCloud') },
+                      ]}
+                    />
+                  </div>
                 ) : (
                   <span />
                 )}
@@ -279,16 +282,18 @@ export default function MemoryView() {
                           />
                           <div className="memory-form-footer">
                             {entry.category === 'project' ? (
-                              <select
+                              <Select
                                 className="memory-select"
+                                ariaLabel={t('memory.scopeLabel')}
                                 value={editScope}
-                                onChange={(e) =>
-                                  setEditScope(e.target.value as MemorySyncScope)
+                                onChange={(val) =>
+                                  setEditScope(val as MemorySyncScope)
                                 }
-                              >
-                                <option value="local">{t('memory.scopeLocal')}</option>
-                                <option value="cloud_eligible">{t('memory.scopeCloud')}</option>
-                              </select>
+                                options={[
+                                  { value: 'local', label: t('memory.scopeLocal') },
+                                  { value: 'cloud_eligible', label: t('memory.scopeCloud') },
+                                ]}
+                              />
                             ) : (
                               <span />
                             )}
@@ -382,21 +387,23 @@ export default function MemoryView() {
                 </label>
               </div>
 
-              <label className="memory-inline-field">
+              <div className="memory-inline-field">
                 <span>{t('memory.defaultProjectScopeLabel')}</span>
-                <select
+                <Select
                   className="memory-select"
+                  ariaLabel={t('memory.defaultProjectScopeLabel')}
                   value={memorySettings.defaultProjectScope}
-                  onChange={(e) =>
+                  onChange={(val) =>
                     void updateMemorySettings({
-                      defaultProjectScope: e.target.value as MemorySyncScope,
+                      defaultProjectScope: val as MemorySyncScope,
                     })
                   }
-                >
-                  <option value="local">{t('memory.scopeLocal')}</option>
-                  <option value="cloud_eligible">{t('memory.scopeCloud')}</option>
-                </select>
-              </label>
+                  options={[
+                    { value: 'local', label: t('memory.scopeLocal') },
+                    { value: 'cloud_eligible', label: t('memory.scopeCloud') },
+                  ]}
+                />
+              </div>
             </div>
 
             <div className="api-key-card">

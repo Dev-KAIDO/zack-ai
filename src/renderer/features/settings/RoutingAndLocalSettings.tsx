@@ -15,6 +15,7 @@ import type {
   UsageDailyLedger,
 } from '../../../shared/types';
 import { useChatStore } from '../../stores/chat-store';
+import { Select } from '../../components/ui';
 
 const TASK_TYPES: RoutingTaskType[] = [
   'chat',
@@ -22,6 +23,7 @@ const TASK_TYPES: RoutingTaskType[] = [
   'reasoning',
   'document_analysis',
   'vision',
+  'web_research',
   'tool_planning',
 ];
 
@@ -319,25 +321,23 @@ export default function RoutingAndLocalSettings() {
             const pref = policy.perTaskPreferences[task];
             const val = pref ? `${pref.providerId}::${pref.modelId}` : '';
             return (
-              <label key={task} className="routing-pertask-row">
+              <div key={task} className="routing-pertask-row">
                 <span>{t(`routing.tasks.${task}`)}</span>
-                <select
+                <Select
                   className="memory-select"
+                  ariaLabel={t(`routing.tasks.${task}`)}
                   value={val}
-                  onChange={(e) => handleSetPerTask(task, e.target.value)}
-                >
-                  <option value="">{t('routing.autoByCapability')}</option>
-                  {configuredProviders.map((prov) => (
-                    <optgroup key={prov.id} label={isEn ? prov.name : prov.nameAr}>
-                      {prov.models.map((m) => (
-                        <option key={`${prov.id}::${m.id}`} value={`${prov.id}::${m.id}`}>
-                          {m.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </label>
+                  onChange={(nextVal) => handleSetPerTask(task, nextVal)}
+                  options={[{ value: '', label: t('routing.autoByCapability') }]}
+                  groups={configuredProviders.map((prov) => ({
+                    label: isEn ? prov.name : prov.nameAr,
+                    options: prov.models.map((m) => ({
+                      value: `${prov.id}::${m.id}`,
+                      label: m.name,
+                    })),
+                  }))}
+                />
+              </div>
             );
           })}
         </div>
@@ -408,25 +408,26 @@ export default function RoutingAndLocalSettings() {
       <div className="api-key-card">
         <h4>{t('routing.previewTitle')}</h4>
         <div className="api-key-input-row">
-          <select
+          <Select
             className="memory-select"
+            ariaLabel={t('routing.previewTitle')}
             value={previewTask}
-            onChange={(e) => setPreviewTask(e.target.value as RoutingTaskType)}
-          >
-            {TASK_TYPES.map((task) => (
-              <option key={task} value={task}>
-                {t(`routing.tasks.${task}`)}
-              </option>
-            ))}
-          </select>
-          <select
+            onChange={(val) => setPreviewTask(val as RoutingTaskType)}
+            options={TASK_TYPES.map((task) => ({
+              value: task,
+              label: t(`routing.tasks.${task}`),
+            }))}
+          />
+          <Select
             className="memory-select"
+            ariaLabel={t('routing.sensStandard')}
             value={previewSens}
-            onChange={(e) => setPreviewSens(e.target.value as DataSensitivity)}
-          >
-            <option value="standard">{t('routing.sensStandard')}</option>
-            <option value="sensitive">{t('routing.sensSensitive')}</option>
-          </select>
+            onChange={(val) => setPreviewSens(val as DataSensitivity)}
+            options={[
+              { value: 'standard', label: t('routing.sensStandard') },
+              { value: 'sensitive', label: t('routing.sensSensitive') },
+            ]}
+          />
           <button type="button" className="btn-primary" onClick={() => void handlePreview()}>
             {t('routing.previewBtn')}
           </button>

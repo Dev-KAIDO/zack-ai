@@ -29,6 +29,7 @@ import { useTranslation } from 'react-i18next';
 import type { QualityTier } from '../../../shared/types';
 import { setAppLanguage, type SupportedLanguage } from '../../i18n';
 import { useChatStore } from '../../stores/chat-store';
+import { Select } from '../../components/ui';
 import MemoryView from '../memory/MemoryView';
 import SkillsView from '../skills/SkillsView';
 import ApiKeySettings from './ApiKeySettings';
@@ -161,19 +162,22 @@ export default function SettingsView({ initialTab = 'providers', onOpenCast }: S
                   <label htmlFor="webgl-quality-select" className="setting-select-label">
                     {t('settings.appearance.qualityLabel')}
                   </label>
-                  <select
+                  <Select
                     id="webgl-quality-select"
+                    ariaLabel={t('settings.appearance.qualityLabel')}
                     className="chat-mode-select"
                     value={petSettings.qualityTier ?? 'auto'}
-                    onChange={(e) =>
-                      void updatePetSettings({ qualityTier: e.target.value as QualityTier })
+                    onChange={(val) =>
+                      void updatePetSettings({ qualityTier: val as QualityTier })
                     }
-                  >
-                    <option value="auto">{t('settings.appearance.qualityAuto')}</option>
-                    <option value="high">{t('settings.appearance.qualityHigh')}</option>
-                    <option value="balanced">{t('settings.appearance.qualityBalanced')}</option>
-                    <option value="low">{t('settings.appearance.qualityLow')}</option>
-                  </select>
+                    minMenuWidth={180}
+                    options={[
+                      { value: 'auto', label: t('settings.appearance.qualityAuto') },
+                      { value: 'high', label: t('settings.appearance.qualityHigh') },
+                      { value: 'balanced', label: t('settings.appearance.qualityBalanced') },
+                      { value: 'low', label: t('settings.appearance.qualityLow') },
+                    ]}
+                  />
                 </div>
                 <p className="api-key-desc">{t('settings.appearance.qualityHint')}</p>
               </div>

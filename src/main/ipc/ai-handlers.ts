@@ -21,6 +21,7 @@ import type { OllamaAdapter } from '../providers/adapters/ollama-adapter';
 import type { ProviderRegistry } from '../providers/registry';
 import type { ModelRouter } from '../providers/router';
 import type { ProviderMediaAttachment } from '../providers/types';
+import { runSafeWebSearch } from '../tools/web-research-tool';
 import { validateSender } from './validator';
 
 const ALLOWED_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp']);
@@ -126,10 +127,13 @@ export function setupAIHandlers(
           },
           onChunk,
           {
-            taskType: options?.taskType ?? (requireVision ? 'vision' : undefined),
+            taskType:
+              options?.taskType ??
+              (requireVision ? 'vision' : options?.requireWeb ? 'web_research' : undefined),
             sensitivity: options?.sensitivity,
             requireTools: options?.requireTools,
             requireVision,
+            requireWeb: options?.requireWeb,
             preferredProviderId: explicitAuto ? undefined : options?.providerId,
             preferredModelId: explicitAuto ? undefined : options?.model,
             modeOverride: explicitAuto ? 'auto' : options?.routingMode,
@@ -277,6 +281,7 @@ export function setupAIHandlers(
         sensitivity?: DataSensitivity;
         requireVision?: boolean;
         requireTools?: boolean;
+        requireWeb?: boolean;
       }
     ) => {
       if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
@@ -284,6 +289,17 @@ export function setupAIHandlers(
       return router.previewRoute(input ?? {});
     }
   );
+
+  ipcMain.handle(IPC.AI_WEB_SEARCH, async (event, query: unknown, maxResults?: unknown) => {
+    if (!validateSender(event)) throw new Error('Unauthorized IPC sender');
+    const cleanQuery = typeof query === 'string' ? query.trim() : '';
+    if (!cleanQuery) {
+      throw new Error('استعلام البحث على الويب فارغ.');
+    }
+    const safeLimit =
+      typeof maxResults === 'number' && Number.isFinite(maxResults) ? maxResults : 4;
+    return runSafeWebSearch(cleanQuery, safeLimit);
+  });
 
   ipcMain.handle(IPC.OLLAMA_GET_STATUS, async (event) => {
     if (!validateSender(event)) throw new Error('Unauthorized IPC sender');

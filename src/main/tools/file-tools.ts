@@ -248,6 +248,56 @@ export const createFileTool: AgentTool = {
   },
 };
 
+export function buildCompactLineDiff(oldText: string, newText: string, maxDiffLines = 48): string {
+  const oldLines = oldText.replace(/\r\n/g, '\n').split('\n');
+  const newLines = newText.replace(/\r\n/g, '\n').split('\n');
+  const diff: string[] = [];
+  let i = 0;
+  let j = 0;
+  let added = 0;
+  let removed = 0;
+
+  while ((i < oldLines.length || j < newLines.length) && diff.length < maxDiffLines) {
+    if (i < oldLines.length && j < newLines.length && oldLines[i] === newLines[j]) {
+      i++;
+      j++;
+      continue;
+    }
+    const lookNew =
+      i < oldLines.length ? newLines.slice(j, Math.min(newLines.length, j + 5)).indexOf(oldLines[i]) : -1;
+    const lookOld =
+      j < newLines.length ? oldLines.slice(i, Math.min(oldLines.length, i + 5)).indexOf(newLines[j]) : -1;
+
+    if (lookNew > 0 && (lookOld === -1 || lookNew <= lookOld)) {
+      diff.push(`+ ${newLines[j]}`);
+      added++;
+      j++;
+    } else if (lookOld > 0) {
+      diff.push(`- ${oldLines[i]}`);
+      removed++;
+      i++;
+    } else {
+      if (i < oldLines.length) {
+        diff.push(`- ${oldLines[i]}`);
+        removed++;
+        i++;
+      }
+      if (j < newLines.length && diff.length < maxDiffLines) {
+        diff.push(`+ ${newLines[j]}`);
+        added++;
+        j++;
+      }
+    }
+  }
+
+  const remaining = Math.max(0, oldLines.length - i) + Math.max(0, newLines.length - j);
+  if (diff.length === 0) {
+    return '(No content changes detected)';
+  }
+  const suffix = remaining > 0 ? `\n... (${remaining} more lines omitted)` : '';
+  return `Diff summary: -${removed} / +${added} line(s)\n${diff.join('\n')}${suffix}`;
+}
+
 export const writeFileTool: AgentTool = {
   name: 'write_file',
   description: 'Write or overwrite a file inside an approved directory (records rollback backup).',
@@ -259,13 +309,24 @@ export const writeFileTool: AgentTool = {
     const content = typeof args['content'] === 'string' ? args['content'] : '';
     const safe = resolveSafeApprovedPath(target, ctx.permissions.getApprovedRootPaths());
     const riskLevel = safe.exists ? 'high' : 'medium';
-    const snippet = content.length > 400 ? `${content.slice(0, 400)}\n... (${content.length} chars)` : content;
 
+    if (safe.exists) {
+      const prevBuf = readBackupIfEligible(safe.canonicalPath);
+      const prevText = prevBuf ? prevBuf.toString('utf8') : '';
+      const diffPreview = prevBuf
+        ? buildCompactLineDiff(prevText, content)
+        : `(Existing file too large for full diff; overwriting with ${content.length} chars)`;
+      return {
+        summary: `تعديل ملف موجود (معاينة الفروقات): ${safe.canonicalPath}`,
+        previewText: `MODIFY ${safe.canonicalPath}\n---\n${diffPreview}`,
+        riskLevel,
+      };
+    }
+
+    const snippet = content.length > 400 ? `${content.slice(0, 400)}\n... (${content.length} chars)` : content;
     return {
-      summary: safe.exists
-        ? `تعديل/استبدال ملف موجود: ${safe.canonicalPath}`
-        : `كتابة ملف جديد: ${safe.canonicalPath}`,
-      previewText: `${safe.exists ? 'OVERWRITE' : 'CREATE'} ${safe.canonicalPath}\n---\n${snippet}`,
+      summary: `كتابة ملف جديد: ${safe.canonicalPath}`,
+      previewText: `CREATE ${safe.canonicalPath}\n---\n${snippet}`,
       riskLevel,
     };
   },

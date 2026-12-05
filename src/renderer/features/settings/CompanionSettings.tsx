@@ -5,11 +5,18 @@
  * @module renderer/features/settings/CompanionSettings
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { InteractionMode, PetSizePreset } from '../../../shared/types';
+import type {
+  InteractionMode,
+  PatrolMotionState,
+  PatrolRangePreset,
+  PatrolSpeedPreset,
+  PetSizePreset,
+} from '../../../shared/types';
 import { setAppLanguage, type SupportedLanguage } from '../../i18n';
 import { useChatStore } from '../../stores/chat-store';
+import { Select } from '../../components/ui';
 
 interface CompanionSettingsProps {
   showLanguagePicker?: boolean;
@@ -26,6 +33,22 @@ export default function CompanionSettings({
   const { t, i18n } = useTranslation();
   const { petSettings, updatePetSettings, resetPetPosition } = useChatStore();
   const [resetNotice, setResetNotice] = useState(false);
+  const [patrolStatus, setPatrolStatus] = useState<PatrolMotionState>('resting');
+
+  useEffect(() => {
+    let mounted = true;
+    const chatApi = window.electronAPI?.chat;
+    void chatApi?.getPatrolState?.().then((state) => {
+      if (mounted && state) setPatrolStatus(state);
+    });
+    const unsub = chatApi?.onPatrolStateChanged?.((nextState) => {
+      if (mounted) setPatrolStatus(nextState);
+    });
+    return () => {
+      mounted = false;
+      unsub?.();
+    };
+  }, []);
 
   const activeLang: SupportedLanguage = i18n.language === 'en' ? 'en' : 'ar';
 
@@ -113,6 +136,70 @@ export default function CompanionSettings({
           </label>
 
           <div className="toggle-row">
+            <span>{t('companion.patrolRangeLabel')}</span>
+            <Select
+              className="chat-model-select"
+              ariaLabel={t('companion.patrolRangeLabel')}
+              value={petSettings.patrolRange ?? 'wide'}
+              onChange={(val) =>
+                void updatePetSettings({ patrolRange: val as PatrolRangePreset })
+              }
+              options={[
+                { value: 'wide', label: t('companion.patrolRanges.wide') },
+                { value: 'balanced', label: t('companion.patrolRanges.balanced') },
+                { value: 'anchored', label: t('companion.patrolRanges.anchored') },
+              ]}
+            />
+          </div>
+
+          <div className="toggle-row">
+            <span>{t('companion.patrolSpeedLabel')}</span>
+            <Select
+              className="chat-model-select"
+              ariaLabel={t('companion.patrolSpeedLabel')}
+              value={petSettings.patrolSpeed ?? 'normal'}
+              onChange={(val) =>
+                void updatePetSettings({ patrolSpeed: val as PatrolSpeedPreset })
+              }
+              options={[
+                { value: 'slow', label: t('companion.patrolSpeeds.slow') },
+                { value: 'normal', label: t('companion.patrolSpeeds.normal') },
+                { value: 'lively', label: t('companion.patrolSpeeds.lively') },
+              ]}
+            />
+          </div>
+
+          <div className="toggle-row">
+            <span>{t('companion.patrolRestLabel')}</span>
+            <Select
+              className="chat-model-select"
+              ariaLabel={t('companion.patrolRestLabel')}
+              value={
+                (petSettings.patrolRestMs ?? 7000) <= 5000
+                  ? '3500'
+                  : (petSettings.patrolRestMs ?? 7000) >= 9000
+                    ? '11000'
+                    : '7000'
+              }
+              onChange={(val) =>
+                void updatePetSettings({ patrolRestMs: Number(val) })
+              }
+              options={[
+                { value: '3500', label: t('companion.patrolRests.quick') },
+                { value: '7000', label: t('companion.patrolRests.standard') },
+                { value: '11000', label: t('companion.patrolRests.calm') },
+              ]}
+            />
+          </div>
+
+          <div className="toggle-row">
+            <span>{t('companion.patrolStateLabel')}</span>
+            <span className="patrol-state-badge" role="status">
+              {t(`companion.patrolStates.${patrolStatus}`)}
+            </span>
+          </div>
+
+          <div className="toggle-row">
             <span>{t('companion.sizeLabel')}</span>
             <div className="language-picker">
               {PET_SIZE_PRESETS.map((size) => {
@@ -131,35 +218,39 @@ export default function CompanionSettings({
             </div>
           </div>
 
-          <label className="toggle-row">
+          <div className="toggle-row">
             <span>{t('companion.bubbleDelayLabel')}</span>
-            <select
+            <Select
               className="chat-model-select"
+              ariaLabel={t('companion.bubbleDelayLabel')}
               value={String(petSettings.bubbleDelayMs ?? 260)}
-              onChange={(e) =>
-                void updatePetSettings({ bubbleDelayMs: Number(e.target.value) })
+              onChange={(val) =>
+                void updatePetSettings({ bubbleDelayMs: Number(val) })
               }
-            >
-              <option value="0">{t('companion.bubbleDelays.instant')}</option>
-              <option value="260">{t('companion.bubbleDelays.gentle')}</option>
-              <option value="650">{t('companion.bubbleDelays.deliberate')}</option>
-            </select>
-          </label>
+              options={[
+                { value: '0', label: t('companion.bubbleDelays.instant') },
+                { value: '260', label: t('companion.bubbleDelays.gentle') },
+                { value: '650', label: t('companion.bubbleDelays.deliberate') },
+              ]}
+            />
+          </div>
 
-          <label className="toggle-row">
+          <div className="toggle-row">
             <span>{t('companion.bubbleDurationLabel')}</span>
-            <select
+            <Select
               className="chat-model-select"
+              ariaLabel={t('companion.bubbleDurationLabel')}
               value={String(petSettings.bubbleDurationMs ?? 4200)}
-              onChange={(e) =>
-                void updatePetSettings({ bubbleDurationMs: Number(e.target.value) })
+              onChange={(val) =>
+                void updatePetSettings({ bubbleDurationMs: Number(val) })
               }
-            >
-              <option value="2500">{t('companion.bubbleDurations.brief')}</option>
-              <option value="4200">{t('companion.bubbleDurations.balanced')}</option>
-              <option value="6500">{t('companion.bubbleDurations.extended')}</option>
-            </select>
-          </label>
+              options={[
+                { value: '2500', label: t('companion.bubbleDurations.brief') },
+                { value: '4200', label: t('companion.bubbleDurations.balanced') },
+                { value: '6500', label: t('companion.bubbleDurations.extended') },
+              ]}
+            />
+          </div>
 
           <label className="toggle-row">
             <span>{t('characters.proactiveLabel')}</span>

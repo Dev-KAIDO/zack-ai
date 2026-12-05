@@ -11,6 +11,9 @@ import Store from 'electron-store';
 import {
   DEFAULT_BUBBLE_DELAY_MS,
   DEFAULT_BUBBLE_DURATION_MS,
+  DEFAULT_PATROL_RANGE,
+  DEFAULT_PATROL_REST_MS,
+  DEFAULT_PATROL_SPEED,
   DEFAULT_PET_SIZE,
   normalizePetSizePreset,
 } from '../../shared/celestial/overlay-motion';
@@ -56,6 +59,9 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   qualityTier: 'auto',
   petSize: DEFAULT_PET_SIZE,
   autonomousMovement: true,
+  patrolRange: DEFAULT_PATROL_RANGE,
+  patrolSpeed: DEFAULT_PATROL_SPEED,
+  patrolRestMs: DEFAULT_PATROL_REST_MS,
   bubbleDelayMs: DEFAULT_BUBBLE_DELAY_MS,
   bubbleDurationMs: DEFAULT_BUBBLE_DURATION_MS,
   proactiveEnabled: true,
@@ -77,6 +83,7 @@ export const DEFAULT_VOICE_SETTINGS: VoiceSettings = {
   noiseSuppression: true,
   inputDeviceId: 'default',
   outputDeviceId: 'default',
+  cloudTtsOptIn: false,
 };
 
 export interface PreferencesBackend {
@@ -153,6 +160,15 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
   }
   if (typeof patch.autonomousMovement === 'boolean') {
     next.autonomousMovement = patch.autonomousMovement;
+  }
+  if (patch.patrolRange === 'anchored' || patch.patrolRange === 'balanced' || patch.patrolRange === 'wide') {
+    next.patrolRange = patch.patrolRange;
+  }
+  if (patch.patrolSpeed === 'slow' || patch.patrolSpeed === 'normal' || patch.patrolSpeed === 'lively') {
+    next.patrolSpeed = patch.patrolSpeed;
+  }
+  if (typeof patch.patrolRestMs === 'number' && Number.isFinite(patch.patrolRestMs)) {
+    next.patrolRestMs = Math.min(30_000, Math.max(3000, Math.round(patch.patrolRestMs)));
   }
   if (typeof patch.bubbleDelayMs === 'number' && Number.isFinite(patch.bubbleDelayMs)) {
     next.bubbleDelayMs = Math.min(3000, Math.max(0, Math.round(patch.bubbleDelayMs)));
@@ -245,6 +261,9 @@ export function mergeVoiceSettings(
   }
   if (typeof patch.outputDeviceId === 'string' && patch.outputDeviceId.trim()) {
     next.outputDeviceId = patch.outputDeviceId.trim();
+  }
+  if (typeof patch.cloudTtsOptIn === 'boolean') {
+    next.cloudTtsOptIn = patch.cloudTtsOptIn;
   }
   if (patch.characterVoices && typeof patch.characterVoices === 'object') {
     const mergedMap = { ...(current.characterVoices ?? {}) };

@@ -56,6 +56,7 @@ let bubbleHideTimeout: ReturnType<typeof setTimeout> | null = null;
 let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let lastBubbleText = '';
 let lastBubbleAtMs = 0;
+let lastBubbleHoverNotifyMs = 0;
 
 function isPointInsideSphere(clientX: number, clientY: number, hitRadiusPx: number): boolean {
   const cx = window.innerWidth / 2;
@@ -273,6 +274,14 @@ async function init(): Promise<void> {
     const overSphere = isPointInsideSphere(e.clientX, e.clientY, activeMetrics.orbHitRadiusPx);
     const overBubble = isPointInsideVisibleBubble(bubbleEl, e.clientX, e.clientY);
     const inside = overSphere || overBubble;
+
+    if (overBubble) {
+      const now = Date.now();
+      if (now - lastBubbleHoverNotifyMs > 3000) {
+        lastBubbleHoverNotifyMs = now;
+        window.petAPI?.notifyManualInteraction?.();
+      }
+    }
 
     if (inside !== isInsideHitArea) {
       isInsideHitArea = inside;

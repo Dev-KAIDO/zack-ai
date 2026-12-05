@@ -24,6 +24,8 @@ export const IPC = {
   PET_GET_SETTINGS: 'pet:getSettings',
   PET_UPDATE_SETTINGS: 'pet:updateSettings',
   PET_SETTINGS_CHANGED: 'pet:settingsChanged',
+  PET_GET_PATROL_STATUS: 'pet:getPatrolStatus',
+  PET_PATROL_STATE_CHANGED: 'pet:patrolStateChanged',
   PET_FOCUS_MAIN: 'pet:focusMain',
 
   // ── Chat ↔ Pet Communication ──
@@ -50,6 +52,7 @@ export const IPC = {
   AI_GET_USAGE: 'ai:getUsage',
   AI_RESET_USAGE: 'ai:resetUsage',
   AI_PREVIEW_ROUTE: 'ai:previewRoute',
+  AI_WEB_SEARCH: 'ai:webSearch',
   OLLAMA_GET_STATUS: 'ollama:getStatus',
   OLLAMA_SET_ENDPOINT: 'ollama:setEndpoint',
   OLLAMA_REFRESH_MODELS: 'ollama:refreshModels',
