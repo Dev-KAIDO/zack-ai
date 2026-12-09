@@ -107,6 +107,12 @@ export default function App() {
 
   return (
     <div className="app-container" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
+      <div className="space-backdrop" aria-hidden="true">
+        <div className="space-nebula-layer" />
+        <div className="space-stars-far" />
+        <div className="space-stars-near" />
+        <div className="space-shooting-star" />
+      </div>
       <TitleBar />
 
       {session.active && (
@@ -214,11 +220,14 @@ export default function App() {
             </div>
           )}
 
-          {currentView === 'characters' && <CharactersView />}
+          {currentView === 'characters' && (
+            <CharactersView onBackToChat={() => setCurrentView('chat')} />
+          )}
           {currentView === 'settings' && (
             <SettingsView
               initialTab={settingsTab}
               onOpenCast={() => setCurrentView('characters')}
+              onBackToChat={() => setCurrentView('chat')}
             />
           )}
         </main>

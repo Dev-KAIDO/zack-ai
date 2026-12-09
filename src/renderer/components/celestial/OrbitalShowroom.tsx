@@ -46,6 +46,7 @@ interface OrbitalShowroomProps {
   qualityTier?: QualityTier;
   reducedMotion?: boolean;
   isSpeaking?: boolean;
+  paused?: boolean;
   onSelectCharacter: (char: CelestialCharacterDefinition) => Promise<void> | void;
   onPreviewVoice: (char: CelestialCharacterDefinition) => void;
 }
@@ -63,6 +64,7 @@ export default function OrbitalShowroom({
   qualityTier = 'auto',
   reducedMotion = false,
   isSpeaking = false,
+  paused = false,
   onSelectCharacter,
   onPreviewVoice,
 }: OrbitalShowroomProps) {
@@ -164,8 +166,8 @@ export default function OrbitalShowroom({
   }, [qualityTier, reducedMotion]);
 
   useEffect(() => {
-    engineRef.current?.setPaused(docHidden);
-  }, [docHidden]);
+    engineRef.current?.setPaused(paused || docHidden);
+  }, [paused, docHidden]);
 
   const stepFocus = (delta: number) => {
     const nextIdx = stepCatalogIndex(focusedIndex, delta, totalCount);
@@ -345,8 +347,8 @@ export default function OrbitalShowroom({
             </svg>
             {fallbackBodies.map(({ char, idx, pose }) => {
               const thumb = getCelestialPreviewImageUrl(char.visual.textureSet);
-              const sizePx = Math.round(74 * pose.scale);
-              const leftPct = 50 + (pose.x / 3.2) * 38;
+              const sizePx = Math.round(88 * pose.scale);
+              const leftPct = 50 + (pose.x / 3.45) * 38;
               const topPct = 52 - pose.y * 60;
               const charName = isEn ? char.localizedName.en : char.localizedName.ar;
               const isFocusedItem = idx === focusedIndex;
@@ -385,6 +387,25 @@ export default function OrbitalShowroom({
           </div>
         )}
 
+        {/* Restrained Spacecraft Observatory HUD Corner Labels (UI never rotates) */}
+        <div className="orbital-stage-hud" aria-hidden="true">
+          <div className="orbital-hud-pill">
+            <span className="orbital-hud-dot" />
+            <span>{t('characters.hudBayLabel')}</span>
+            <span className="orbital-hud-sep">·</span>
+            <span dir="ltr">
+              {String(focusedIndex + 1).padStart(2, '0')} / {String(totalCount).padStart(2, '0')}
+            </span>
+          </div>
+          <div className="orbital-hud-pill">
+            <span>{t(`characters.classification.${focusedChar.classification}`)}</span>
+            <span className="orbital-hud-sep">·</span>
+            <span>
+              {t('characters.hudTiltLabel', { tilt: focusedChar.visual.orbitTilt.toFixed(1) })}
+            </span>
+          </div>
+        </div>
+
         {/* Stationary Carousel Controls Overlay (UI never rotates) */}
         <button
           type="button"
@@ -417,7 +438,7 @@ export default function OrbitalShowroom({
         </div>
       </div>
 
-      {/* Horizontal Companion Selection Dock (hover/focus previews cleanly) */}
+      {/* Horizontal Companion Selection Dock (click or carousel controls to focus) */}
       <div className="orbital-dock" role="tablist" aria-label={t('characters.title')}>
         {CHARACTER_CATALOG.map((char, idx) => {
           const isFocused = idx === focusedIndex;
@@ -434,8 +455,6 @@ export default function OrbitalShowroom({
               className={`orbital-dock-tab ${isFocused ? 'orbital-dock-tab-focused' : ''} ${
                 isSelected ? 'orbital-dock-tab-active' : ''
               }`}
-              onMouseEnter={() => focusById(char.id)}
-              onFocus={() => focusById(char.id)}
               onClick={() => focusById(char.id)}
             >
               <span className="orbital-dock-thumb" aria-hidden="true">

@@ -16,6 +16,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Menu,
+  MessageSquare,
   Orbit,
   Plus,
   Search,
@@ -163,6 +164,18 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
       </div>
 
       <div className="sidebar-bottom">
+        <button
+          type="button"
+          className={`sidebar-btn ${currentView === 'chat' ? 'sidebar-btn-active' : ''}`}
+          onClick={() => onNavigate('chat')}
+          title={t('sidebar.chatTab')}
+        >
+          <span className="sidebar-icon" aria-hidden="true">
+            <MessageSquare size={16} />
+          </span>
+          {!isCollapsed && <span className="sidebar-label">{t('sidebar.chatTab')}</span>}
+        </button>
+
         <button
           type="button"
           className={`sidebar-btn ${currentView === 'characters' ? 'sidebar-btn-active' : ''}`}

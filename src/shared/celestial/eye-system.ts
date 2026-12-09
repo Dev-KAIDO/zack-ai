@@ -37,36 +37,36 @@ interface EmotionEyePose {
 
 const EMOTION_EYE_POSES: Record<CompanionEmotion, EmotionEyePose> = {
   idle: {
-    upperOpenRad: -1.16,
-    lowerOpenRad: 1.18,
+    upperOpenRad: -1.04,
+    lowerOpenRad: 1.06,
     lidRollRad: 0.0,
     pupilScale: 1.0,
     gazeBiasY: 0.0,
-    irisEmissive: 0.16,
+    irisEmissive: 0.14,
   },
   curious: {
-    upperOpenRad: -1.26,
-    lowerOpenRad: 1.2,
+    upperOpenRad: -1.22,
+    lowerOpenRad: 1.16,
     lidRollRad: -0.06,
     pupilScale: 1.12,
     gazeBiasY: 0.04,
-    irisEmissive: 0.24,
+    irisEmissive: 0.22,
   },
   thinking: {
-    upperOpenRad: -0.94,
-    lowerOpenRad: 1.04,
+    upperOpenRad: -0.92,
+    lowerOpenRad: 1.02,
     lidRollRad: 0.04,
     pupilScale: 0.94,
     gazeBiasY: 0.11,
-    irisEmissive: 0.2,
+    irisEmissive: 0.18,
   },
   speaking: {
-    upperOpenRad: -1.2,
-    lowerOpenRad: 1.12,
+    upperOpenRad: -1.12,
+    lowerOpenRad: 1.08,
     lidRollRad: 0.0,
-    pupilScale: 1.06,
+    pupilScale: 1.05,
     gazeBiasY: 0.0,
-    irisEmissive: 0.28,
+    irisEmissive: 0.24,
   },
   happy: {
     upperOpenRad: -1.22,
@@ -150,67 +150,66 @@ export function createCelestialEyeRig(
   const group = new THREE.Group();
   group.name = 'CelestialEyeRig';
 
-  const rEye = 0.114 * style.eyeScale;
-  const aspectY = style.aspectRatio ?? 1.07;
-  const irisRatio = style.irisRatio ?? 0.55;
-  const pupilRatio = style.pupilRatio ?? 0.285;
-  const recessRadius = style.recessRadius ?? 0.996;
-  const zSquash = 0.32;
+  const rEye = 0.068 * style.eyeScale;
+  const aspectY = style.aspectRatio ?? 1.04;
+  const irisRatio = style.irisRatio ?? 0.6;
+  const pupilRatio = style.pupilRatio ?? 0.3;
+  const recessRadius = style.recessRadius ?? 0.994;
+  const zSquash = 0.235;
   const forwardAxis = new THREE.Vector3(0, 0, 1);
 
   const socketMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.socketColor),
     emissive: new THREE.Color(style.socketColor),
-    emissiveIntensity: isEmissiveHost ? 0.12 : 0.04,
-    roughness: 0.68,
-    metalness: 0.1,
+    emissiveIntensity: isEmissiveHost ? 0.08 : 0.025,
+    roughness: 0.82,
+    metalness: 0.04,
   });
 
   const lidMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.socketColor),
     emissive: new THREE.Color(style.socketColor),
-    emissiveIntensity: isEmissiveHost ? 0.1 : 0.04,
-    roughness: 0.6,
-    metalness: 0.06,
+    emissiveIntensity: isEmissiveHost ? 0.06 : 0.02,
+    roughness: 0.78,
+    metalness: 0.03,
     side: THREE.DoubleSide,
   });
 
   const limbalMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.limbalColor ?? style.socketColor),
-    roughness: 0.42,
-    metalness: 0.08,
+    roughness: 0.48,
+    metalness: 0.06,
   });
 
   const irisMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.irisColor),
     emissive: new THREE.Color(style.irisColor),
-    emissiveIntensity: isEmissiveHost ? 0.2 : 0.12,
-    roughness: 0.28,
-    metalness: 0.1,
+    emissiveIntensity: isEmissiveHost ? 0.14 : 0.07,
+    roughness: 0.34,
+    metalness: 0.08,
   });
 
   const pupilMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#070910'),
-    roughness: 0.18,
-    metalness: 0.14,
+    color: new THREE.Color('#05070e'),
+    roughness: 0.2,
+    metalness: 0.12,
   });
 
   const highlightMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(style.highlightColor),
     transparent: true,
-    opacity: 0.9,
+    opacity: 0.78,
   });
 
-  // Recessed thin collar + deep socket cup preventing seam gaps from grazing camera angles
-  const bezelGeo = new THREE.TorusGeometry(rEye * 1.005, rEye * 0.032, 10, 28);
-  const socketCupGeo = new THREE.CylinderGeometry(rEye * 0.98, rEye * 0.86, rEye * 0.42, 24);
+  // Recessed orbital socket basin (no bulky protruding bezel) embedded neatly inside the curvature
+  const socketCupGeo = new THREE.CylinderGeometry(rEye * 0.99, rEye * 0.84, rEye * 0.48, 24);
   socketCupGeo.rotateX(Math.PI / 2);
 
   const scleraGeo = new THREE.SphereGeometry(rEye, 24, 18);
   scleraGeo.scale(1.0, aspectY, zSquash);
 
   const upperLidGeo = new THREE.SphereGeometry(
-    rEye * 1.035,
+    rEye * 1.02,
     22,
     12,
     0,
@@ -218,10 +217,10 @@ export function createCelestialEyeRig(
     0,
     Math.PI * 0.52
   );
-  upperLidGeo.scale(1.01, aspectY * 1.015, zSquash * 1.03);
+  upperLidGeo.scale(1.005, aspectY * 1.01, zSquash * 1.025);
 
   const lowerLidGeo = new THREE.SphereGeometry(
-    rEye * 1.035,
+    rEye * 1.02,
     22,
     12,
     0,
@@ -229,13 +228,13 @@ export function createCelestialEyeRig(
     Math.PI * 0.48,
     Math.PI * 0.52
   );
-  lowerLidGeo.scale(1.01, aspectY * 1.015, zSquash * 1.03);
+  lowerLidGeo.scale(1.005, aspectY * 1.01, zSquash * 1.025);
 
   const limbalGeo = new THREE.RingGeometry(rEye * irisRatio * 0.86, rEye * irisRatio * 1.02, 24);
   const irisGeo = new THREE.CircleGeometry(rEye * irisRatio * 0.9, 24);
   const pupilGeo = new THREE.CircleGeometry(rEye * pupilRatio, 20);
-  const sparkMainGeo = new THREE.CircleGeometry(rEye * 0.105, 14);
-  const sparkSubGeo = new THREE.CircleGeometry(rEye * 0.048, 12);
+  const sparkMainGeo = new THREE.CircleGeometry(rEye * 0.082, 14);
+  const sparkSubGeo = new THREE.CircleGeometry(rEye * 0.038, 12);
 
   const eyes: SingleEyeRefs[] = [];
   let smoothedUpper = EMOTION_EYE_POSES.idle.upperOpenRad;
@@ -260,20 +259,15 @@ export function createCelestialEyeRig(
     socketGroup.quaternion.setFromUnitVectors(forwardAxis, normalDir);
 
     const socketCup = new THREE.Mesh(socketCupGeo, socketMat);
-    socketCup.position.set(0, 0, -rEye * 0.18);
+    socketCup.position.set(0, 0, -rEye * 0.24);
     socketCup.scale.set(1.0, aspectY, 1.0);
     socketGroup.add(socketCup);
 
-    const bezelMesh = new THREE.Mesh(bezelGeo, socketMat);
-    bezelMesh.position.set(0, 0, rEye * 0.012);
-    bezelMesh.scale.set(1.0, aspectY, 0.52);
-    socketGroup.add(bezelMesh);
-
     const scleraMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(style.scleraColor),
-      emissive: new THREE.Color(style.scleraColor),
-      emissiveIntensity: isEmissiveHost ? 0.14 : 0.04,
-      roughness: style.scleraRoughness ?? 0.36,
+      emissive: new THREE.Color(isEmissiveHost ? style.scleraColor : style.socketColor),
+      emissiveIntensity: isEmissiveHost ? 0.04 : 0.0,
+      roughness: style.scleraRoughness ?? 0.62,
       metalness: 0.02,
     });
     const scleraMesh = new THREE.Mesh(scleraGeo, scleraMat);

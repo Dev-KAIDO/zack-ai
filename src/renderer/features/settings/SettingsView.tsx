@@ -19,6 +19,7 @@ import {
   Cpu,
   Database,
   Info,
+  MessageSquare,
   Mic,
   Orbit,
   Palette,
@@ -52,9 +53,14 @@ export type SettingsTab =
 interface SettingsViewProps {
   initialTab?: SettingsTab;
   onOpenCast?: () => void;
+  onBackToChat?: () => void;
 }
 
-export default function SettingsView({ initialTab = 'providers', onOpenCast }: SettingsViewProps) {
+export default function SettingsView({
+  initialTab = 'providers',
+  onOpenCast,
+  onBackToChat,
+}: SettingsViewProps) {
   const { t, i18n } = useTranslation();
   const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const { petSettings, updatePetSettings } = useChatStore();
@@ -81,6 +87,16 @@ export default function SettingsView({ initialTab = 'providers', onOpenCast }: S
     <div className="settings-view">
       <div className="settings-header">
         <h2>{t('settings.title')}</h2>
+        {onBackToChat && (
+          <button
+            type="button"
+            className="btn-secondary nav-back-btn"
+            onClick={onBackToChat}
+          >
+            <MessageSquare size={15} aria-hidden="true" />
+            <span>{t('settings.backToChat')}</span>
+          </button>
+        )}
       </div>
 
       <div className="settings-shell">

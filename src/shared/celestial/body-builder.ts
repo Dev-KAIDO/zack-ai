@@ -195,7 +195,7 @@ export function buildCelestialBodyAssembly(params: {
     }
   } else {
     surfaceMaterial = new THREE.MeshStandardMaterial({
-      color: texUrls?.albedo ? 0xffffff : visual.primaryColor,
+      color: visual.primaryColor,
       roughness: visual.material.roughness,
       metalness: visual.material.metalness,
       bumpScale: visual.bumpScale,
@@ -257,7 +257,7 @@ export function buildCelestialBodyAssembly(params: {
       const cloudsMat = new THREE.MeshStandardMaterial({
         color: '#f5f8fc',
         transparent: true,
-        opacity: visual.clouds.opacity,
+        opacity: 0,
         depthWrite: false,
         roughness: 0.95,
         metalness: 0.0,
@@ -267,6 +267,7 @@ export function buildCelestialBodyAssembly(params: {
 
       textureCache.loadAsync(texUrls.clouds, false, anisotropy, isStale, (tex) => {
         cloudsMat.alphaMap = tex;
+        cloudsMat.opacity = visual.clouds!.opacity;
         cloudsMat.needsUpdate = true;
         onTextureReady?.();
       });

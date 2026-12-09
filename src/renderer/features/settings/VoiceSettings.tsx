@@ -288,6 +288,13 @@ export default function VoiceSettings() {
               </>
             )}
           </button>
+          <span className="cap-badge">
+            {t('voice.testTargetBadge', {
+              device:
+                outputDevices.find((d) => d.deviceId === settings.outputDeviceId)?.label ??
+                t('voice.defaultDevice'),
+            })}
+          </span>
         </div>
       </div>
 

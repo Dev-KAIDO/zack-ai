@@ -79,6 +79,7 @@ export interface ChatBridgeAPI {
   getPetSettings: () => Promise<PetSettings>;
   updatePetSettings: (patch: Partial<PetSettings>) => Promise<PetSettings>;
   resetPetPosition: () => Promise<[number, number]>;
+  previewPetMovement?: () => Promise<boolean>;
   onPetSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
   getPatrolState?: () => Promise<PatrolMotionState>;
   onPatrolStateChanged?: (callback: (state: PatrolMotionState) => void) => () => void;

@@ -17,13 +17,64 @@ export interface OrbitalLayoutConfig {
 }
 
 export const DEFAULT_ORBITAL_LAYOUT: OrbitalLayoutConfig = {
-  radiusX: 3.05,
+  radiusX: 3.35,
   radiusZ: 2.35,
-  centerZ: -1.05,
-  elevationY: 0.34,
-  minScale: 0.36,
-  maxScale: 1.56,
+  centerZ: -1.1,
+  elevationY: 0.42,
+  minScale: 0.4,
+  maxScale: 1.28,
 };
+
+export interface OrbitalCameraFraming {
+  fovDeg: number;
+  aspect: number;
+  cameraY: number;
+  cameraZ: number;
+  lookAtY: number;
+}
+
+/**
+ * Compute dynamic perspective framing from actual stage dimensions so focused
+ * hero planets (including Saturn's wide tilted rings and Sun's corona) and
+ * flanking orbital neighbors remain comfortably unclipped at any resolution.
+ */
+export function computeOrbitalCameraFraming(
+  stageWidth: number,
+  stageHeight: number,
+  layout: OrbitalLayoutConfig = DEFAULT_ORBITAL_LAYOUT
+): OrbitalCameraFraming {
+  const safeW = Math.max(1, stageWidth);
+  const safeH = Math.max(1, stageHeight);
+  const aspect = Math.max(0.75, Math.min(3.2, safeW / safeH));
+  const fovDeg = 35;
+  const tanHalfV = Math.tan((fovDeg * Math.PI) / 360);
+  const tanHalfH = tanHalfV * aspect;
+
+  const zFront = layout.radiusZ + layout.centerZ;
+  const zSide = 0.5 * layout.radiusZ + layout.centerZ;
+
+  // Vertical fit: keep hero (~1.3x maxScale with corona/rings/sub-moon) within ~64% of stage height
+  const heroHalfY = layout.maxScale * 1.3;
+  const distFrontY = heroHalfY / (0.64 * tanHalfV);
+
+  // Horizontal fit: accommodate foreground Saturn rings and +-60deg flanking globes
+  const heroHalfX = Math.max(layout.maxScale * 1.48, 1.9);
+  const distFrontX = heroHalfX / (0.62 * tanHalfH);
+
+  const sideScale = layout.minScale + (layout.maxScale - layout.minScale) * Math.pow(0.75, 1.95);
+  const sideHalfExtentX = Math.sin(Math.PI / 3) * layout.radiusX + sideScale * 1.05;
+  const distSideX = sideHalfExtentX / (0.9 * tanHalfH);
+
+  const cameraZ = Math.max(zFront + distFrontY, zFront + distFrontX, zSide + distSideX);
+
+  return {
+    fovDeg,
+    aspect,
+    cameraY: 0.42,
+    cameraZ,
+    lookAtY: -0.02,
+  };
+}
 
 export interface OrbitalSlotPose {
   x: number;

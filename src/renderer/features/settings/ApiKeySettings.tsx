@@ -36,6 +36,14 @@ export default function ApiKeySettings() {
     return t('apiKeys.contextK', { count: Math.round(tokens / 1_000) });
   };
 
+  const getKeyPlaceholder = (providerId: string, isConfigured: boolean): string => {
+    if (isConfigured) return t('apiKeys.placeholderReplace');
+    if (providerId === 'gemini') return t('apiKeys.placeholderGemini');
+    if (providerId === 'openai') return t('apiKeys.placeholderOpenai');
+    if (providerId === 'anthropic') return t('apiKeys.placeholderAnthropic');
+    return t('apiKeys.placeholderNew');
+  };
+
   const handleSaveKey = async (providerId: string) => {
     const rawKey = (keyInputs[providerId] ?? '').trim();
     if (!rawKey) {
@@ -143,11 +151,7 @@ export default function ApiKeySettings() {
                     onChange={(e) =>
                       setKeyInputs((prev) => ({ ...prev, [provider.id]: e.target.value }))
                     }
-                    placeholder={
-                      provider.isConfigured
-                        ? t('apiKeys.placeholderReplace')
-                        : t('apiKeys.placeholderNew')
-                    }
+                    placeholder={getKeyPlaceholder(provider.id, provider.isConfigured)}
                     dir="ltr"
                     disabled={isBusy}
                   />

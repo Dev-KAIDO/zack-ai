@@ -53,6 +53,7 @@ const chatAPI: ChatBridgeAPI = {
   updatePetSettings: (patch: Partial<PetSettings>): Promise<PetSettings> =>
     ipcRenderer.invoke(IPC.PET_UPDATE_SETTINGS, patch),
   resetPetPosition: (): Promise<[number, number]> => ipcRenderer.invoke(IPC.PET_RESET_POSITION),
+  previewPetMovement: (): Promise<boolean> => ipcRenderer.invoke(IPC.PET_PREVIEW_MOVEMENT),
   onPetSettingsChanged: (callback: (settings: PetSettings) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, settings: PetSettings) => callback(settings);
     ipcRenderer.on(IPC.PET_SETTINGS_CHANGED, handler);

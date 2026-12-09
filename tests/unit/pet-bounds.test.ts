@@ -22,7 +22,7 @@ vi.mock('electron-log', () => ({
   default: { warn: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
-import { clampPetCoordinates } from '../../src/main/ipc/pet-handlers';
+import { clampPetCoordinates, movePetWindowSafely } from '../../src/main/ipc/pet-handlers';
 import {
   computePatrolGlideDurationMs,
   computeSafePatrolWaypoints,
@@ -259,5 +259,44 @@ describe('clampPetCoordinates & Wide Autonomous Patrol (Phase 4)', () => {
       expect(wp.x + med.windowWidth).toBeLessThanOrEqual(shrunkPrimaryWorkArea.width);
       expect(wp.y + med.windowHeight).toBeLessThanOrEqual(shrunkPrimaryWorkArea.height);
     }
+  });
+
+  it('uses setPosition when window dimensions match and deduplicates identical rounded coords', () => {
+    let curBounds = { x: 100, y: 120, width: 336, height: 356 };
+    const setPosition = vi.fn((nx: number, ny: number) => {
+      curBounds = { ...curBounds, x: nx, y: ny };
+    });
+    const setBounds = vi.fn((b: { x: number; y: number; width: number; height: number }) => {
+      curBounds = { ...b };
+    });
+    const mockWin = {
+      getBounds: () => curBounds,
+      setPosition,
+      setBounds,
+    };
+
+    const p1 = movePetWindowSafely(mockWin, 210.4, 180.2, 336, 356, null);
+    expect(p1).toEqual({ x: 210, y: 180 });
+    expect(setPosition).toHaveBeenCalledTimes(1);
+    expect(setBounds).not.toHaveBeenCalled();
+
+    // Same rounded integer coordinate -> skipped completely
+    const p2 = movePetWindowSafely(mockWin, 210.2, 180.4, 336, 356, p1);
+    expect(p2).toEqual({ x: 210, y: 180 });
+    expect(setPosition).toHaveBeenCalledTimes(1);
+    expect(setBounds).not.toHaveBeenCalled();
+
+    // Simulated +/-1px Windows fractional DPI rounding keeps using setPosition cleanly
+    curBounds = { x: 210, y: 180, width: 337, height: 357 };
+    const pDpi = movePetWindowSafely(mockWin, 218.2, 188.6, 336, 356, p2);
+    expect(pDpi).toEqual({ x: 218, y: 189 });
+    expect(setPosition).toHaveBeenCalledTimes(2);
+    expect(setBounds).not.toHaveBeenCalled();
+
+    // Genuine larger dimension drift restores preset dimensions once via setBounds
+    curBounds = { x: 218, y: 189, width: 360, height: 380 };
+    const p3 = movePetWindowSafely(mockWin, 225.7, 195.1, 336, 356, pDpi);
+    expect(p3).toEqual({ x: 226, y: 195 });
+    expect(setBounds).toHaveBeenCalledWith({ x: 226, y: 195, width: 336, height: 356 });
   });
 });

@@ -31,8 +31,9 @@ export default function CompanionSettings({
   onOpenCast,
 }: CompanionSettingsProps) {
   const { t, i18n } = useTranslation();
-  const { petSettings, updatePetSettings, resetPetPosition } = useChatStore();
+  const { petSettings, updatePetSettings, resetPetPosition, previewPetMovement } = useChatStore();
   const [resetNotice, setResetNotice] = useState(false);
+  const [previewNotice, setPreviewNotice] = useState<'idle' | 'ok' | 'disabled'>('idle');
   const [patrolStatus, setPatrolStatus] = useState<PatrolMotionState>('resting');
 
   useEffect(() => {
@@ -56,6 +57,12 @@ export default function CompanionSettings({
     await resetPetPosition();
     setResetNotice(true);
     setTimeout(() => setResetNotice(false), 3000);
+  };
+
+  const handlePreviewMovement = async () => {
+    const started = await previewPetMovement();
+    setPreviewNotice(started ? 'ok' : 'disabled');
+    setTimeout(() => setPreviewNotice('idle'), 3400);
   };
 
   return (
@@ -316,10 +323,30 @@ export default function CompanionSettings({
         </div>
 
         <div className="api-key-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => void handlePreviewMovement()}
+            disabled={!petSettings.visible || petSettings.mode === 'hidden' || petSettings.reducedMotion}
+          >
+            {t('companion.previewMovementBtn')}
+          </button>
           <button type="button" className="btn-secondary" onClick={() => void handleResetPosition()}>
             {t('companion.resetPositionBtn')}
           </button>
         </div>
+
+        {previewNotice !== 'idle' && (
+          <div
+            className={`settings-feedback ${
+              previewNotice === 'ok' ? 'settings-feedback-ok' : 'settings-feedback-err'
+            }`}
+          >
+            {previewNotice === 'ok'
+              ? t('companion.previewMovementDone')
+              : t('companion.previewMovementDisabled')}
+          </div>
+        )}
 
         {resetNotice && (
           <div className="settings-feedback settings-feedback-ok">

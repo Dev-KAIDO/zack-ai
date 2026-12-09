@@ -30,7 +30,7 @@ import {
 } from '../../src/main/voice/service';
 import { GeminiSTTProvider } from '../../src/main/voice/stt-gemini';
 import { computeWavLipSyncFrames } from '../../src/main/voice/tts-windows';
-import { resolveMicErrorMessage } from '../../src/renderer/voice/audio-engine';
+import { resolveMicErrorMessage, VoiceAudioEngine } from '../../src/renderer/voice/audio-engine';
 import { SecureStorage } from '../../src/main/providers/secure-storage';
 import { CHARACTER_CATALOG } from '../../src/shared/characters/catalog';
 import { resolveSpeechTelemetrySample } from '../../src/shared/celestial/speech-telemetry';
@@ -405,6 +405,67 @@ describe('Voice Service, WAV Lip-Sync, and Gemini STT', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
     } finally {
       globalThis.fetch = prevFetch;
+    }
+  });
+
+  it('settles WAV playback once on error without firing false done callback', async () => {
+    const prevAudio = globalThis.Audio;
+    const prevUrl = globalThis.URL;
+    let capturedAudio: {
+      volume: number;
+      pause: () => void;
+      src: string;
+      onended: (() => void) | null;
+      onerror: (() => void) | null;
+      error?: { code: number; message: string };
+      play: () => Promise<void>;
+    } | null = null;
+
+    globalThis.URL = {
+      ...prevUrl,
+      createObjectURL: vi.fn(() => 'blob:mock-audio-url'),
+      revokeObjectURL: vi.fn(),
+    } as unknown as typeof URL;
+
+    globalThis.Audio = vi.fn(() => {
+      capturedAudio = {
+        volume: 1,
+        pause: vi.fn(),
+        src: '',
+        onended: null,
+        onerror: null,
+        error: { code: 4, message: 'Mock decode fail' },
+        play: vi.fn(async () => {
+          capturedAudio?.onerror?.();
+          throw new Error('NotSupportedError');
+        }),
+      };
+      return capturedAudio;
+    }) as unknown as typeof Audio;
+
+    try {
+      const engine = new VoiceAudioEngine();
+      const onAmp = vi.fn();
+      const onDone = vi.fn();
+      const onErr = vi.fn();
+
+      await engine.playWavWithLipSync(
+        {
+          audioBase64: buildSyntheticWav([0, 12000], 8000).toString('base64'),
+          mimeType: 'audio/wav',
+          volume: 0.8,
+          frames: [{ timeMs: 0, amplitude: 0.5 }],
+        },
+        onAmp,
+        onDone,
+        onErr
+      );
+
+      expect(onErr).toHaveBeenCalledTimes(1);
+      expect(onDone).not.toHaveBeenCalled();
+    } finally {
+      globalThis.Audio = prevAudio;
+      globalThis.URL = prevUrl;
     }
   });
 });

@@ -113,6 +113,8 @@ export default function ChatView({
     grantVisionConsent,
     approveMemoryCandidate,
     dismissMemoryCandidate,
+    composerDraft: input,
+    setComposerDraft: setInput,
   } = useChatStore();
 
   const {
@@ -166,7 +168,6 @@ export default function ChatView({
     clearError: clearVoiceError,
   } = useVoiceStore();
 
-  const [input, setInput] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [stageExpanded, setStageExpanded] = useState(true);
@@ -589,13 +590,14 @@ export default function ChatView({
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
             <div className="chat-welcome-stage">
-              <Suspense fallback={<div className="celestial-viewport" />}>
+              <Suspense fallback={<div className="celestial-viewport celestial-viewport-hero" />}>
                 <CelestialViewport
                   characterId={activeChar.id}
                   emotion={companionEmotion}
                   qualityTier={petSettings.qualityTier ?? 'auto'}
                   reducedMotion={petSettings.reducedMotion}
                   audioAmplitude={companionAudio}
+                  presentationMode="hero"
                   onActivate={onOpenCast}
                 />
               </Suspense>

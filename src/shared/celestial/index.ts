@@ -1,4 +1,9 @@
 export {
+  CelestialComparisonEngine,
+  type CelestialComparisonOptions,
+  type ComparisonSlotTarget,
+} from './CelestialComparisonEngine';
+export {
   CelestialSceneEngine,
   type CelestialSceneOptions,
   type SceneEngineStatus,
@@ -16,11 +21,13 @@ export {
   type TextureManifestResolver,
 } from './body-builder';
 export {
+  computeOrbitalCameraFraming,
   computeOrbitalSlotPose,
   DEFAULT_ORBITAL_LAYOUT,
   getSlotBaseAngle,
   stepCatalogIndex,
   wrapAngleDelta,
+  type OrbitalCameraFraming,
   type OrbitalLayoutConfig,
   type OrbitalSlotPose,
 } from './orbital-math';

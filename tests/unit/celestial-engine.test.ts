@@ -4,9 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import {
   buildCelestialBodyAssembly,
+  CelestialComparisonEngine,
   CelestialSceneEngine,
   CelestialTextureCache,
+  computeOrbitalCameraFraming,
   computeOrbitalSlotPose,
+  DEFAULT_ORBITAL_LAYOUT,
   mapCharacterStateToEmotion,
   OrbitalShowroomEngine,
   resolveRenderQualityProfile,
@@ -322,8 +325,12 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(eyeSignatures.size).toBe(6);
 
     for (const id of ids) {
+      const profile = getCharacterProfile(id);
+      expect(profile.visual.eyes.eyeScale).toBeLessThanOrEqual(1.02);
+      expect(profile.visual.eyes.irisRatio ?? 0).toBeGreaterThanOrEqual(0.58);
+      expect(profile.visual.eyes.scleraColor.toLowerCase()).not.toBe('#ffffff');
       const asm = buildCelestialBodyAssembly({
-        profile: getCharacterProfile(id),
+        profile,
         quality,
         keyLightDirection: lightDir,
         textureCache: cache,
@@ -350,6 +357,16 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(front.scale).toBeGreaterThan(sideRight.scale);
     expect(sideRight.scale).toBeGreaterThan(farBack.scale);
     expect(front.brightness).toBeGreaterThan(farBack.brightness);
+
+    // Stage-responsive camera framing guarantees hero & Saturn rings fit unclipped across aspect ratios
+    const fNarrow = computeOrbitalCameraFraming(960, 420, DEFAULT_ORBITAL_LAYOUT);
+    const fWide = computeOrbitalCameraFraming(1600, 560, DEFAULT_ORBITAL_LAYOUT);
+    const fSquare = computeOrbitalCameraFraming(620, 460, DEFAULT_ORBITAL_LAYOUT);
+    expect(fNarrow.cameraZ).toBeGreaterThan(DEFAULT_ORBITAL_LAYOUT.radiusZ + DEFAULT_ORBITAL_LAYOUT.centerZ + 6);
+    expect(fSquare.cameraZ).toBeGreaterThanOrEqual(fWide.cameraZ);
+    const frontDistWide = fWide.cameraZ - (DEFAULT_ORBITAL_LAYOUT.radiusZ + DEFAULT_ORBITAL_LAYOUT.centerZ);
+    const halfVertSpan = frontDistWide * Math.tan((fWide.fovDeg * Math.PI) / 360);
+    expect(halfVertSpan).toBeGreaterThan(DEFAULT_ORBITAL_LAYOUT.maxScale * 1.3);
   });
 
   it('mounts OrbitalShowroomEngine, transitions focus, handles drag snap, fallback, and disposal', () => {
@@ -418,5 +435,56 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(fallbackShowroom.mount(dom.host as unknown as HTMLElement)).toBe(false);
     expect(fallbackShowroom.getStatus()).toBe('fallback-2d');
     fallbackShowroom.dispose();
+  });
+
+  it('mounts single-context CelestialComparisonEngine cleanly and handles fallback + disposal', () => {
+    const dom = createFakeDomEnv();
+    globalThis.document = {
+      createElement: dom.createElement,
+    } as unknown as Document;
+
+    let rafId = 1;
+    globalThis.window = {
+      devicePixelRatio: 1,
+      requestAnimationFrame: vi.fn(() => rafId++),
+      cancelAnimationFrame: vi.fn(),
+    } as unknown as Window & typeof globalThis;
+
+    const rendererDispose = vi.fn();
+    const rendererRender = vi.fn();
+
+    const cmp = new CelestialComparisonEngine({
+      emotion: 'curious',
+      qualityTier: 'balanced',
+      rendererFactory: () =>
+        ({
+          outputColorSpace: '',
+          toneMapping: 0,
+          toneMappingExposure: 1,
+          setClearColor: vi.fn(),
+          setPixelRatio: vi.fn(),
+          setSize: vi.fn(),
+          render: rendererRender,
+          dispose: rendererDispose,
+        }) as unknown as THREE.WebGLRenderer,
+    });
+
+    expect(cmp.mount()).toBe(true);
+    expect(cmp.getStatus()).toBe('ready');
+    cmp.setEmotion('speaking');
+    cmp.setPaused(true);
+    cmp.setPaused(false);
+    cmp.dispose();
+    expect(cmp.getStatus()).toBe('disposed');
+    expect(rendererDispose).toHaveBeenCalledTimes(1);
+
+    const cmpFallback = new CelestialComparisonEngine({
+      rendererFactory: () => {
+        throw new Error('No WebGL');
+      },
+    });
+    expect(cmpFallback.mount()).toBe(false);
+    expect(cmpFallback.getStatus()).toBe('fallback-2d');
+    cmpFallback.dispose();
   });
 });

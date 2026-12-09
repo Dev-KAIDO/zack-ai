@@ -329,7 +329,9 @@ export class VoiceAudioEngine {
 
     this.activeAudio = audio;
     this.activeBlobUrl = url;
+    const playGen = ++this.speechGen;
 
+    let settled = false;
     const cleanup = () => {
       if (this.playRafId !== null) {
         cancelAnimationFrame(this.playRafId);
@@ -339,28 +341,41 @@ export class VoiceAudioEngine {
         URL.revokeObjectURL(this.activeBlobUrl);
         this.activeBlobUrl = null;
       }
-      this.activeAudio = null;
+      if (this.activeAudio === audio) {
+        this.activeAudio = null;
+      }
       onAmplitude(0);
     };
 
-    audio.onended = () => {
+    const settle = (errReason?: string) => {
+      if (settled) return;
+      settled = true;
+      audio.onended = null;
+      audio.onerror = null;
       cleanup();
-      onDone();
+      if (errReason) {
+        onError?.(errReason);
+      } else {
+        onDone();
+      }
     };
+
+    audio.onended = () => settle();
     audio.onerror = () => {
       const code = audio.error?.code;
       const reason = audio.error?.message || (code ? `MediaError code ${code}` : 'Audio playback error');
-      cleanup();
-      onError?.(reason);
-      onDone();
+      settle(reason);
     };
+
+    if (playGen !== this.speechGen) {
+      settle();
+      return;
+    }
 
     try {
       await audio.play();
     } catch (err) {
-      cleanup();
-      onError?.(err instanceof Error ? err.message : 'Audio playback rejected.');
-      onDone();
+      settle(err instanceof Error ? err.message : 'Audio playback rejected.');
       return;
     }
 
@@ -432,13 +447,23 @@ export class VoiceAudioEngine {
       );
     if (match) {
       utterance.voice = match;
+    } else if (params.language === 'ar') {
+      onDeviceWarning?.(
+        'No Arabic speech voice is installed in Windows OneCore/Chromium on this machine.'
+      );
     }
 
     let phase = 0;
     let finished = false;
-    const finish = () => {
+    let started = false;
+    let startCheckTimer: ReturnType<typeof setTimeout> | null = null;
+    const finish = (errReason?: string) => {
       if (finished) return;
       finished = true;
+      if (startCheckTimer) {
+        clearTimeout(startCheckTimer);
+        startCheckTimer = null;
+      }
       if (this.speechFallbackTimer) {
         clearInterval(this.speechFallbackTimer);
         this.speechFallbackTimer = null;
@@ -448,7 +473,11 @@ export class VoiceAudioEngine {
         this.speechWatchdogTimer = null;
       }
       onAmplitude(0);
-      onDone();
+      if (errReason) {
+        onError?.(errReason);
+      } else {
+        onDone();
+      }
     };
 
     // Guard against Chromium speechSynthesis dropping onend/onerror events
@@ -464,7 +493,25 @@ export class VoiceAudioEngine {
       finish();
     }, watchdogMs);
 
+    // If Chromium fails to begin speaking (e.g., missing voice language pack), restore state quickly
+    startCheckTimer = setTimeout(() => {
+      if (currentGen !== this.speechGen || finished || started) return;
+      if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
+        onDeviceWarning?.(
+          voices.length === 0 || !match
+            ? 'System speech did not start because no matching OS speech voice responded.'
+            : 'System speech synthesizer stayed idle.'
+        );
+        finish();
+      }
+    }, 2200);
+
     utterance.onstart = () => {
+      started = true;
+      if (startCheckTimer) {
+        clearTimeout(startCheckTimer);
+        startCheckTimer = null;
+      }
       if (this.speechFallbackTimer) clearInterval(this.speechFallbackTimer);
       this.speechFallbackTimer = setInterval(() => {
         phase += 0.55;
@@ -473,18 +520,24 @@ export class VoiceAudioEngine {
     };
 
     utterance.onboundary = () => {
+      started = true;
       onAmplitude(0.85);
     };
 
-    utterance.onend = finish;
+    utterance.onend = () => finish();
     utterance.onerror = (ev) => {
       const code = (ev as SpeechSynthesisErrorEvent | undefined)?.error ?? 'unknown';
       if (code !== 'interrupted' && code !== 'canceled') {
-        onError?.(`Browser speech error: ${code}`);
+        finish(`Browser speech error: ${code}`);
+      } else {
+        finish();
       }
-      finish();
     };
-    window.speechSynthesis.speak(utterance);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch (speakErr) {
+      finish(speakErr instanceof Error ? speakErr.message : 'Browser speech playback failed.');
+    }
     return { matchedVoiceName: match?.name, voiceCount: voices.length };
   }
 

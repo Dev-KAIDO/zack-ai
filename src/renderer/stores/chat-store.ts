@@ -104,6 +104,7 @@ interface ChatState {
   currentConversationId: string | null;
   messages: ChatMessage[];
   conversations: ConversationSummary[];
+  composerDraft: string;
 
   isStreaming: boolean;
   streamingText: string;
@@ -137,6 +138,7 @@ interface ChatState {
   createNewChat: () => Promise<void>;
   loadConversation: (id: string) => Promise<void>;
   deleteConversation: (id: string) => Promise<void>;
+  setComposerDraft: (draft: string | ((prev: string) => string)) => void;
   sendMessage: (content: string) => Promise<boolean>;
   regenerateResponse: (assistantMessageId?: string) => Promise<boolean>;
   editAndResendMessage: (userMessageId: string, nextContent: string) => Promise<boolean>;
@@ -157,6 +159,7 @@ interface ChatState {
   loadPetSettings: () => Promise<void>;
   updatePetSettings: (patch: Partial<PetSettings>) => Promise<void>;
   resetPetPosition: () => Promise<void>;
+  previewPetMovement: () => Promise<boolean>;
 }
 
 let listenersAttached = false;
@@ -347,6 +350,7 @@ export const useChatStore = create<ChatState>((set, get) => {
   currentConversationId: null,
   messages: [],
   conversations: [],
+  composerDraft: '',
 
   isStreaming: false,
   streamingText: '',
@@ -533,6 +537,7 @@ export const useChatStore = create<ChatState>((set, get) => {
     set({
       currentConversationId: null,
       messages: [],
+      composerDraft: '',
       streamingText: '',
       pendingRequestMeta: null,
       error: null,
@@ -816,6 +821,16 @@ export const useChatStore = create<ChatState>((set, get) => {
   resetPetPosition: async () => {
     await window.electronAPI?.chat.resetPetPosition?.();
   },
+
+  previewPetMovement: async () => {
+    const ok = await window.electronAPI?.chat.previewPetMovement?.();
+    return Boolean(ok);
+  },
+
+  setComposerDraft: (draft) =>
+    set((state) => ({
+      composerDraft: typeof draft === 'function' ? draft(state.composerDraft) : draft,
+    })),
 
   setKnowledgeEnabled: (enabled) => set({ knowledgeEnabled: enabled }),
 

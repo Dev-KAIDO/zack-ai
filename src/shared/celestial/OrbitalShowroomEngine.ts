@@ -24,6 +24,7 @@ import {
 } from './body-builder';
 import type { SceneEngineStatus } from './CelestialSceneEngine';
 import {
+  computeOrbitalCameraFraming,
   computeOrbitalSlotPose,
   DEFAULT_ORBITAL_LAYOUT,
   getSlotBaseAngle,
@@ -61,6 +62,8 @@ export class OrbitalShowroomEngine {
   private ambientLight: THREE.AmbientLight;
   private starfield: DeepSpaceStarfield | null = null;
   private orbitRingMesh: THREE.Line | null = null;
+  private outerTrackMesh: THREE.Line | null = null;
+  private tickMarksMesh: THREE.LineSegments | null = null;
 
   private carouselGroup: THREE.Group;
   private assemblies: CelestialBodyAssembly[] = [];
@@ -125,9 +128,10 @@ export class OrbitalShowroomEngine {
     this.currentWheelAngle = this.targetWheelAngle;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(37, 1.6, 0.1, 140);
-    this.camera.position.set(0, 0.34, 5.25);
-    this.camera.lookAt(0, -0.02, 0);
+    const initialFraming = computeOrbitalCameraFraming(960, 480, DEFAULT_ORBITAL_LAYOUT);
+    this.camera = new THREE.PerspectiveCamera(initialFraming.fovDeg, initialFraming.aspect, 0.1, 140);
+    this.camera.position.set(0, initialFraming.cameraY, initialFraming.cameraZ);
+    this.camera.lookAt(0, initialFraming.lookAtY, 0);
 
     this.carouselGroup = new THREE.Group();
     this.scene.add(this.carouselGroup);
@@ -180,7 +184,7 @@ export class OrbitalShowroomEngine {
         : new THREE.WebGLRenderer({
             canvas,
             antialias: this.qualityProfile.antialias,
-            alpha: false,
+            alpha: true,
             powerPreference:
               this.qualityProfile.effectiveTier === 'low' ? 'low-power' : 'high-performance',
           });
@@ -188,7 +192,7 @@ export class OrbitalShowroomEngine {
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.08;
-      renderer.setClearColor('#05060a', 1);
+      renderer.setClearColor('#040710', 0);
       this.renderer = renderer;
     } catch {
       this.canvas = null;
@@ -220,7 +224,11 @@ export class OrbitalShowroomEngine {
 
     this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
+    const framing = computeOrbitalCameraFraming(w, h, DEFAULT_ORBITAL_LAYOUT);
+    this.camera.fov = framing.fovDeg;
+    this.camera.aspect = framing.aspect;
+    this.camera.position.set(0, framing.cameraY, framing.cameraZ);
+    this.camera.lookAt(0, framing.lookAtY, 0);
     this.camera.updateProjectionMatrix();
 
     if (this.paused || this.qualityProfile.reducedMotion) {
@@ -365,32 +373,91 @@ export class OrbitalShowroomEngine {
       (this.orbitRingMesh.material as THREE.Material).dispose();
       this.orbitRingMesh = null;
     }
+    if (this.outerTrackMesh) {
+      this.scene.remove(this.outerTrackMesh);
+      this.outerTrackMesh.geometry.dispose();
+      (this.outerTrackMesh.material as THREE.Material).dispose();
+      this.outerTrackMesh = null;
+    }
+    if (this.tickMarksMesh) {
+      this.scene.remove(this.tickMarksMesh);
+      this.tickMarksMesh.geometry.dispose();
+      (this.tickMarksMesh.material as THREE.Material).dispose();
+      this.tickMarksMesh = null;
+    }
 
     this.starfield = new DeepSpaceStarfield(this.qualityProfile.starCount);
     this.scene.add(this.starfield.group);
 
-    // Subtle thin brass orbital guide arc showing the tilted elliptical ring
+    // Primary brass orbital trajectory + subtle cool outer track & astronomical tick markers
     const pts: THREE.Vector3[] = [];
-    const segs = 96;
+    const outerPts: THREE.Vector3[] = [];
+    const tickPts: THREE.Vector3[] = [];
+    const segs = 120;
     for (let i = 0; i <= segs; i++) {
       const a = (i / segs) * Math.PI * 2;
       const front = (Math.cos(a) + 1) * 0.5;
+      const yPos = (1 - front) * DEFAULT_ORBITAL_LAYOUT.elevationY - 0.04;
       pts.push(
         new THREE.Vector3(
           Math.sin(a) * DEFAULT_ORBITAL_LAYOUT.radiusX,
-          (1 - front) * DEFAULT_ORBITAL_LAYOUT.elevationY - 0.04,
+          yPos,
           Math.cos(a) * DEFAULT_ORBITAL_LAYOUT.radiusZ + DEFAULT_ORBITAL_LAYOUT.centerZ
         )
       );
+      outerPts.push(
+        new THREE.Vector3(
+          Math.sin(a) * (DEFAULT_ORBITAL_LAYOUT.radiusX * 1.07),
+          yPos - 0.02,
+          Math.cos(a) * (DEFAULT_ORBITAL_LAYOUT.radiusZ * 1.07) + DEFAULT_ORBITAL_LAYOUT.centerZ
+        )
+      );
     }
+    for (let t = 0; t < 18; t++) {
+      const a = (t / 18) * Math.PI * 2;
+      const front = (Math.cos(a) + 1) * 0.5;
+      const yPos = (1 - front) * DEFAULT_ORBITAL_LAYOUT.elevationY - 0.04;
+      const tickSpan = t % 3 === 0 ? 1.07 : 1.035;
+      tickPts.push(
+        new THREE.Vector3(
+          Math.sin(a) * DEFAULT_ORBITAL_LAYOUT.radiusX,
+          yPos,
+          Math.cos(a) * DEFAULT_ORBITAL_LAYOUT.radiusZ + DEFAULT_ORBITAL_LAYOUT.centerZ
+        ),
+        new THREE.Vector3(
+          Math.sin(a) * (DEFAULT_ORBITAL_LAYOUT.radiusX * tickSpan),
+          yPos - 0.01,
+          Math.cos(a) * (DEFAULT_ORBITAL_LAYOUT.radiusZ * tickSpan) + DEFAULT_ORBITAL_LAYOUT.centerZ
+        )
+      );
+    }
+
     const orbitGeo = new THREE.BufferGeometry().setFromPoints(pts);
     const orbitMat = new THREE.LineBasicMaterial({
       color: '#d8a657',
       transparent: true,
-      opacity: 0.22,
+      opacity: 0.28,
     });
     this.orbitRingMesh = new THREE.Line(orbitGeo, orbitMat);
     this.scene.add(this.orbitRingMesh);
+
+    const outerGeo = new THREE.BufferGeometry().setFromPoints(outerPts);
+    const outerMat = new THREE.LineBasicMaterial({
+      color: '#9bb8e8',
+      transparent: true,
+      opacity: 0.13,
+    });
+    this.outerTrackMesh = new THREE.Line(outerGeo, outerMat);
+    this.scene.add(this.outerTrackMesh);
+
+    const tickGeo = new THREE.BufferGeometry().setFromPoints(tickPts);
+    const tickMat = new THREE.LineBasicMaterial({
+      color: '#d8a657',
+      transparent: true,
+      opacity: 0.22,
+    });
+    this.tickMarksMesh = new THREE.LineSegments(tickGeo, tickMat);
+    this.scene.add(this.tickMarksMesh);
   }
 
   private rebuildCarouselBodies(): void {
@@ -403,10 +470,14 @@ export class OrbitalShowroomEngine {
     }
     this.assemblies = [];
 
-    // Use balanced-or-requested profile cleanly across multi-body scene so VRAM stays conservative
+    // Use balanced-or-requested profile cleanly across multi-body scene so VRAM & decode speed stay crisp
     const bodyQuality: RenderQualityProfile = {
       ...this.qualityProfile,
       sphereSegments: Math.min(48, this.qualityProfile.sphereSegments),
+      textureResolution:
+        this.qualityProfile.textureResolution === '2k'
+          ? '1k'
+          : this.qualityProfile.textureResolution,
     };
 
     for (const def of this.catalog) {
@@ -482,7 +553,11 @@ export class OrbitalShowroomEngine {
 
       if (assembly.surfaceMaterial && !def.visual.emission) {
         const tint = pose.brightness;
-        assembly.surfaceMaterial.color.setRGB(tint, tint, tint);
+        if (assembly.surfaceMaterial.map) {
+          assembly.surfaceMaterial.color.setRGB(tint, tint, tint);
+        } else {
+          assembly.surfaceMaterial.color.setHex(def.visual.primaryColor).multiplyScalar(tint);
+        }
       }
 
       applyShaderUniformsToAssembly({
@@ -576,6 +651,18 @@ export class OrbitalShowroomEngine {
       this.orbitRingMesh.geometry.dispose();
       (this.orbitRingMesh.material as THREE.Material).dispose();
       this.orbitRingMesh = null;
+    }
+    if (this.outerTrackMesh) {
+      this.scene.remove(this.outerTrackMesh);
+      this.outerTrackMesh.geometry.dispose();
+      (this.outerTrackMesh.material as THREE.Material).dispose();
+      this.outerTrackMesh = null;
+    }
+    if (this.tickMarksMesh) {
+      this.scene.remove(this.tickMarksMesh);
+      this.tickMarksMesh.geometry.dispose();
+      (this.tickMarksMesh.material as THREE.Material).dispose();
+      this.tickMarksMesh = null;
     }
 
     if (this.starfield) {

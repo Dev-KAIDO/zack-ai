@@ -21,6 +21,7 @@ export const IPC = {
   PET_GET_OVERLAY_CONTEXT: 'pet:getOverlayContext',
   PET_MANUAL_INTERACTION: 'pet:manualInteraction',
   PET_RESET_POSITION: 'pet:resetPosition',
+  PET_PREVIEW_MOVEMENT: 'pet:previewMovement',
   PET_GET_SETTINGS: 'pet:getSettings',
   PET_UPDATE_SETTINGS: 'pet:updateSettings',
   PET_SETTINGS_CHANGED: 'pet:settingsChanged',

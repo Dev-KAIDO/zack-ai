@@ -31,6 +31,8 @@ interface CelestialViewportProps {
   compact?: boolean;
   interactive?: boolean;
   paused?: boolean;
+  presentationMode?: 'hero' | 'card' | 'comparison' | 'compact';
+  transparentBackground?: boolean;
   className?: string;
   onActivate?: () => void;
 }
@@ -44,6 +46,8 @@ export default function CelestialViewport({
   compact = false,
   interactive = true,
   paused = false,
+  presentationMode,
+  transparentBackground,
   className = '',
   onActivate,
 }: CelestialViewportProps) {
@@ -71,12 +75,25 @@ export default function CelestialViewport({
     : profile.scientificIdentity.ar;
   const previewUrl = getCelestialPreviewImageUrl(profile.visual.textureSet);
 
+  const resolvedMode = presentationMode ?? (compact ? 'compact' : 'card');
+  const isTransparent = transparentBackground ?? resolvedMode === 'hero';
+  const heroCameraFactor =
+    resolvedMode === 'hero' ? (profile.visual.rings ? 1.24 : 1.08) : 1.0;
+
   const initialConfigRef = useRef({
     characterId: profile.id,
     emotion,
     qualityTier,
     reducedMotion,
+    cameraDistanceFactor: heroCameraFactor,
   });
+  initialConfigRef.current = {
+    characterId: profile.id,
+    emotion,
+    qualityTier,
+    reducedMotion,
+    cameraDistanceFactor: heroCameraFactor,
+  };
 
   useEffect(() => {
     const onVisChange = () => setDocHidden(document.hidden);
@@ -95,6 +112,8 @@ export default function CelestialViewport({
       qualityTier: init.qualityTier,
       reducedMotion: init.reducedMotion,
       compact,
+      transparentBackground: isTransparent,
+      cameraDistanceFactor: init.cameraDistanceFactor,
       resolveTextures: resolveCelestialTextures,
       onStatusChange: (nextStatus) => setEngineStatus(nextStatus),
     });
@@ -134,7 +153,11 @@ export default function CelestialViewport({
       engine.dispose();
       engineRef.current = null;
     };
-  }, [compact]);
+  }, [compact, isTransparent]);
+
+  useEffect(() => {
+    engineRef.current?.setCameraDistanceFactor(heroCameraFactor);
+  }, [heroCameraFactor]);
 
   useEffect(() => {
     engineRef.current?.setCharacter(profile.id);
@@ -218,7 +241,7 @@ export default function CelestialViewport({
 
   return (
     <div
-      className={`celestial-viewport ${compact ? 'celestial-viewport-compact' : ''} ${className}`}
+      className={`celestial-viewport ${compact ? 'celestial-viewport-compact' : ''} celestial-viewport-${resolvedMode} ${isTransparent ? 'celestial-viewport-transparent' : ''} ${className}`}
       role="img"
       aria-label={`${bodyName} — ${scientificDesc}`}
       tabIndex={interactive ? 0 : undefined}

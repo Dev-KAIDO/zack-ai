@@ -66,6 +66,7 @@ describe('Phase 10 Integration & Security: Redacted Crash Reports, CSP & IPC Con
 
     expect(rendererHtml).toContain("Content-Security-Policy");
     expect(rendererHtml).toContain("default-src 'self'");
+    expect(rendererHtml).toContain("media-src 'self' blob:;");
     expect(rendererHtml).toContain("connect-src 'self';");
     expect(petHtml).toContain("default-src 'self'");
 
