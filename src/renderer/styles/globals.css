@@ -34,17 +34,17 @@ html, body {
   height: 100%;
 }
 
-/* ── App Container (Layered Deep-Space Nebula, Star Depth & Calm Shooting Star) ── */
+/* ── App Container (Calm Milky-Way Night Sky, Fine Pinpoint Stars & Frosted Depth) ── */
 .app-container {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   background:
-    radial-gradient(ellipse 75% 56% at 18% 22%, rgba(44, 72, 134, 0.28), transparent 70%),
-    radial-gradient(ellipse 64% 52% at 84% 78%, rgba(164, 92, 56, 0.2), transparent 68%),
-    radial-gradient(ellipse 48% 40% at 54% 48%, rgba(70, 56, 128, 0.16), transparent 72%),
-    linear-gradient(158deg, #020308 0%, #050814 52%, #090c18 100%);
+    linear-gradient(142deg, transparent 18%, rgba(44, 78, 156, 0.14) 44%, rgba(72, 114, 198, 0.11) 54%, transparent 78%),
+    radial-gradient(ellipse 72% 52% at 22% 24%, rgba(36, 66, 128, 0.22), transparent 72%),
+    radial-gradient(ellipse 56% 44% at 74% 68%, rgba(28, 52, 112, 0.16), transparent 70%),
+    linear-gradient(160deg, #02040b 0%, #050a17 52%, #080d1d 100%);
   overflow: hidden;
 }
 
@@ -60,10 +60,10 @@ html, body {
   position: absolute;
   inset: -6%;
   background:
-    radial-gradient(circle 42vw at 22% 28%, rgba(78, 118, 204, 0.16), transparent 65%),
-    radial-gradient(circle 36vw at 76% 68%, rgba(204, 122, 74, 0.14), transparent 65%),
-    radial-gradient(circle 28vw at 58% 24%, rgba(112, 92, 184, 0.11), transparent 64%);
-  animation: nebulaBreath 26s ease-in-out infinite alternate;
+    linear-gradient(140deg, transparent 25%, rgba(68, 112, 202, 0.11) 46%, rgba(88, 134, 224, 0.08) 54%, transparent 74%),
+    radial-gradient(circle 38vw at 36% 40%, rgba(56, 94, 178, 0.12), transparent 66%),
+    radial-gradient(circle 34vw at 66% 62%, rgba(48, 82, 158, 0.1), transparent 66%);
+  animation: nebulaBreath 28s ease-in-out infinite alternate;
 }
 
 .space-stars-far,
@@ -403,7 +403,9 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 100%;
+  min-height: 100%;
+  margin: auto 0;
+  padding: 8px 0;
   text-align: center;
   gap: 12px;
 }
@@ -828,6 +830,7 @@ html, body {
 
 .chat-error {
   align-self: stretch;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2587,26 +2590,101 @@ html[dir="ltr"] body,
   pointer-events: none;
 }
 
+.attachment-strip-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+  max-height: 196px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-inline-end: 2px;
+}
+
+.attachment-strip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 .attachment-strip {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 8px;
 }
 
 .attachment-card {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 6px 10px;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--glass-edge);
   background: var(--glass-sheen), var(--glass-control-bg);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   box-shadow: var(--glass-specular);
-  max-width: 320px;
+  flex: 1 1 250px;
+  max-width: 340px;
+  min-width: 220px;
+}
+
+.attachment-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.attachment-card-note {
+  font-size: 11px;
+  color: var(--status-warn);
+}
+
+.attachment-card-nextstep {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.attachment-card-nextstep .chat-error-dismiss {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.attachment-card-contextual {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.formats-modal-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.formats-modal-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-edge);
+  background: var(--space-card);
+}
+
+.formats-modal-row-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .attachment-card-error {
@@ -2653,6 +2731,12 @@ html[dir="ltr"] body,
   display: flex;
   flex-direction: column;
   gap: 2px;
+}
+
+.tools-popover-portal .tools-popover-item + .tools-popover-item {
+  border-top: 1px solid var(--glass-divider);
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
 }
 
 .patrol-state-badge {
@@ -2802,6 +2886,18 @@ html[dir="ltr"] body,
   padding-inline-end: 2px;
 }
 
+.model-picker-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.model-picker-group + .model-picker-group {
+  border-top: 1px solid var(--glass-divider);
+  padding-top: 8px;
+  margin-top: 2px;
+}
+
 .model-picker-group-label {
   font-size: 11px;
   font-weight: 600;
@@ -2826,6 +2922,7 @@ html[dir="ltr"] body,
   font-size: 12.5px;
   text-align: start;
   cursor: pointer;
+  transition: background var(--transition), border-color var(--transition);
 }
 
 .model-picker-item:hover {
@@ -2866,7 +2963,7 @@ html[dir="ltr"] body,
 }
 
 .model-picker-footer {
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--glass-divider);
   padding-top: 6px;
   display: flex;
   justify-content: flex-end;
@@ -3046,6 +3143,32 @@ html[dir="ltr"] body,
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+@media (max-height: 690px) {
+  .chat-welcome {
+    gap: 8px;
+    padding: 4px 0;
+  }
+
+  .chat-welcome h2 {
+    font-size: 22px;
+  }
+
+  .chat-welcome p {
+    font-size: 14px;
+  }
+
+  .chat-welcome-stage {
+    width: 220px;
+    height: 176px;
+    margin-bottom: 2px;
+  }
+
+  .welcome-notice {
+    padding: 12px 16px;
+    gap: 8px;
+  }
 }
 
 .chat-companion-strip {
@@ -3261,13 +3384,13 @@ html[dir="ltr"] body,
 .orbital-showroom {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 8px;
 }
 
 .orbital-showroom-stage {
   position: relative;
   width: 100%;
-  height: clamp(380px, 55vh, 560px);
+  height: clamp(390px, 53vh, 580px);
   min-height: 360px;
   direction: ltr;
   overflow: hidden;
@@ -3843,4 +3966,186 @@ html[dir="ltr"] body,
   background: rgba(226, 232, 245, 0.06);
   font-weight: 600;
 }
+
+/* ══════════════════════════════════════════════════
+ * Phase 5: Inline Chat Screen Assist Strip & Picker
+ * ══════════════════════════════════════════════════ */
+
+.chat-screen-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.chat-screen-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--glass-edge);
+  background: var(--glass-sheen), var(--glass-control-bg);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-specular);
+}
+
+.chat-screen-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1 1 320px;
+}
+
+.chat-screen-thumb-btn {
+  padding: 0;
+  border: 1px solid var(--glass-edge);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  background: #050814;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.chat-screen-thumb {
+  display: block;
+  width: 68px;
+  height: 44px;
+  object-fit: cover;
+}
+
+.chat-screen-icon-box {
+  width: 48px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--glass-edge);
+  background: var(--space-input);
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.chat-screen-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.chat-screen-title-row,
+.chat-screen-details-row,
+.chat-screen-quick-asks,
+.chat-screen-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chat-screen-source-name {
+  font-size: 12.5px;
+  color: var(--text-primary);
+  max-width: 240px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-screen-chip-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  border: 1px solid var(--glass-edge);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.chat-screen-chip-btn:hover:not(:disabled) {
+  background: var(--glass-pill-active);
+  border-color: var(--glass-pill-border);
+}
+
+.screen-status-live {
+  background: rgba(224, 96, 96, 0.22);
+  border: 1px solid rgba(255, 110, 110, 0.45);
+  color: #ffd7d7;
+}
+
+.screen-status-paused {
+  background: rgba(216, 166, 87, 0.2);
+  border: 1px solid rgba(216, 166, 87, 0.45);
+  color: #f7deb3;
+}
+
+.screen-picker-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.screen-picker-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.screen-picker-mode-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: var(--radius-md);
+  background: var(--space-input);
+  border: 1px solid var(--glass-edge);
+}
+
+.screen-mode-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.screen-mode-tab-active {
+  background: var(--glass-pill-active);
+  border-color: var(--glass-pill-border);
+  box-shadow: var(--glass-specular);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.screen-picker-footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.screen-picker-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 

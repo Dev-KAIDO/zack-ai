@@ -339,6 +339,18 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
       expect(asm.eyeRig?.group.children.length).toBe(2);
       asm.dispose();
     }
+
+    // Saturn eye elevation clears tilted equatorial rings cleanly above iris midline
+    expect(getCharacterProfile('saturn').visual.eyes.elevationRad).toBeGreaterThan(
+      getCharacterProfile('earth').visual.eyes.elevationRad
+    );
+  });
+
+  it('prevents sin(120°) back-row bodies from stacking directly behind sin(60°) flanking rims', () => {
+    const side60 = computeOrbitalSlotPose(1, 6, 0, 1.0);
+    const back120 = computeOrbitalSlotPose(2, 6, 0, 1.0);
+    expect(Math.abs(back120.x)).toBeLessThan(Math.abs(side60.x) - 0.15);
+    expect(back120.y).toBeGreaterThan(side60.y + 0.15);
   });
 
   it('computes curved orbital perspective poses, shortest-path wrapping, and index steps', () => {

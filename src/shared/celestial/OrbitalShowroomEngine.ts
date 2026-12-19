@@ -489,9 +489,8 @@ export class OrbitalShowroomEngine {
         resolveTextures: this.resolveTextures,
         isStale: () => this.disposed || gen !== this.loadGeneration,
         onTextureReady: () => {
-          if (this.paused || this.qualityProfile.reducedMotion) {
-            this.renderSingleFrame();
-          }
+          this.updateSlotTransforms(0, true);
+          this.renderSingleFrame();
         },
         onTextureError: (url) => {
           this.onTextureError?.(url);

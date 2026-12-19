@@ -13,9 +13,11 @@ vi.mock('electron-store', () => ({
 }));
 
 import {
+  classifyComputerActionRisk,
   ComputerActionSafetyError,
   validateComputerAction,
 } from '../../src/main/computer-use/automation-adapter';
+import { isExcludedCaptureSource } from '../../src/main/computer-use/screen-capture';
 import { ComputerInteractionService } from '../../src/main/computer-use/service';
 import { evaluateActionSemanticVerification } from '../../src/main/computer-use/semantic-verifier';
 import { ObservationSessionManager } from '../../src/main/computer-use/session-manager';
@@ -26,6 +28,7 @@ import {
   type PermissionsBackend,
 } from '../../src/main/security/permission-policy';
 import { mapMessagesToGemini } from '../../src/main/providers/adapters/gemini-adapter';
+import { buildScreenChatContext } from '../../src/renderer/stores/computer-store';
 import type { ProposedComputerAction } from '../../src/shared/types';
 
 describe('Computer-Use Safety & Password Redaction', () => {
@@ -265,5 +268,133 @@ describe('Computer-Use Safety & Password Redaction', () => {
     for (const candidate of blockedTargets) {
       expect(() => validateComputerAction(candidate)).toThrow(ComputerActionSafetyError);
     }
+  });
+
+  it('excludes Zack AI / Zack Pet windows, redacts password automationIds, and classifies consequential risks', () => {
+    const ownIds = new Set(['window:4242:0']);
+    expect(isExcludedCaptureSource({ id: 'window:4242:0', name: 'Any Window' }, ownIds)).toBe(true);
+    expect(isExcludedCaptureSource({ id: 'window:1:0', name: 'Zack Pet' }, ownIds)).toBe(true);
+    expect(isExcludedCaptureSource({ id: 'window:2:0', name: 'zack ai' }, ownIds)).toBe(true);
+    expect(isExcludedCaptureSource({ id: 'window:3:0', name: 'Installer Setup' }, ownIds)).toBe(false);
+    expect(isExcludedCaptureSource({ id: 'screen:0:0', name: 'Entire Screen' }, ownIds)).toBe(false);
+
+    const sanitized = sanitizeUIElements([
+      { name: '', automationId: 'txtUserPassword', controlType: 'Edit', isEnabled: true, isPassword: false, x: 10, y: 10, width: 140, height: 28 },
+      { name: 'Cancel', automationId: 'btnCancel', controlType: 'Button', isEnabled: true, isPassword: false, x: 10, y: 50, width: 80, height: 28 },
+    ]);
+    expect(sanitized.redactedPasswordFieldsCount).toBe(1);
+    expect(sanitized.elements[0].name).toBe('[REDACTED_PASSWORD_FIELD]');
+    expect(sanitized.elements[0].automationId).toBeUndefined();
+    expect(sanitized.elements[1].automationId).toBe('btnCancel');
+
+    expect(
+      classifyComputerActionRisk({
+        kind: 'click_element',
+        elementName: 'Delete Account',
+        reason: 'Remove item',
+        preview: 'CLICK Delete Account',
+      })
+    ).toBe('high');
+    expect(
+      classifyComputerActionRisk({
+        kind: 'focus_window',
+        reason: 'Focus',
+        preview: 'FOCUS',
+      })
+    ).toBe('low');
+
+    expect(() =>
+      validateComputerAction({
+        id: 'self-target',
+        kind: 'focus_window',
+        riskLevel: 'low',
+        targetSourceId: 'window:zack',
+        targetWindowName: 'Zack AI',
+        reason: 'Self focus',
+        preview: 'Focus Zack AI',
+      })
+    ).toThrow(ComputerActionSafetyError);
+  });
+
+  it('purges screen captures on stop/clearCapture, enforces pause, and builds honest chat context (Phase 5)', async () => {
+    const memStore = new Map<string, unknown>();
+    const permissions = new PermissionPolicyService({
+      get: (k: string) => memStore.get(k),
+      set: (k: string, v: unknown) => memStore.set(k, v),
+    } as unknown as PermissionsBackend);
+
+    const svc = new ComputerInteractionService({
+      permissions,
+      providers: new ProviderRegistry(),
+      adapters: {
+        captureSourceSnapshot: async () => ({
+          sourceId: 'window:ext',
+          sourceName: 'Installer App',
+          imageDataUrl: 'data:image/png;base64,QUJDRA==',
+          imageBase64: 'QUJDRA==',
+          width: 1000,
+          height: 700,
+        }),
+        inspectWindowAccessibility: async () => ({
+          elements: [],
+          redactedPasswordFieldsCount: 0,
+        }),
+      },
+    });
+
+    // 1. One-time snapshot reports honest UIA unavailability & supports clearCapture
+    const snap = await svc.captureOnce('window:ext', true);
+    expect(snap.uiaAvailable).toBe(false);
+    expect(snap.sessionMode).toBe('one_time');
+    expect(typeof snap.expiresAt).toBe('number');
+
+    const chatCtxAttached = buildScreenChatContext({
+      attachedToChat: true,
+      latestCapture: snap,
+      session: svc.getSessionState(),
+    });
+    expect(chatCtxAttached.attached).toBe(true);
+    expect(chatCtxAttached.image?.dataBase64).toBe('QUJDRA==');
+    expect(chatCtxAttached.contextBlock).toContain('Target app exposed no accessible controls');
+
+    svc.clearCapture(snap.captureId);
+    await expect(
+      svc.analyzeScreen({ captureId: snap.captureId, question: 'Explain?' })
+    ).rejects.toThrow();
+
+    // 2. Session pause immediately stops capture & blocks chat attachment; stop purges frames
+    const session = svc.startSession({
+      sourceId: 'window:ext',
+      sourceName: 'Installer App',
+      mode: 'window_session',
+      durationMinutes: 5,
+      includeAccessibility: true,
+    });
+    const frame = await svc.captureSessionFrame();
+    const pausedState = svc.pauseSession();
+    expect(pausedState.paused).toBe(true);
+    await expect(svc.captureSessionFrame()).rejects.toThrow();
+
+    const pausedChatCtx = buildScreenChatContext({
+      attachedToChat: true,
+      latestCapture: frame,
+      session: pausedState,
+    });
+    expect(pausedChatCtx.attached).toBe(false);
+    expect(pausedChatCtx.blockedReason).toBe('paused');
+
+    expect(
+      buildScreenChatContext({
+        attachedToChat: false,
+        latestCapture: frame,
+        session,
+      }).attached
+    ).toBe(false);
+
+    svc.stopSession();
+    await expect(
+      svc.analyzeScreen({ captureId: frame.captureId, question: 'Explain?' })
+    ).rejects.toThrow();
+    svc.dispose();
   });
 });

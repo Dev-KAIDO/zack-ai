@@ -72,4 +72,23 @@ describe('UI OverlayPortal Placement Engine (Phase 1)', () => {
     expect(compact.width).toBe(300); // 320 - 10*2
     expect(compact.left).toBe(10);
   });
+
+  it('never clips RTL/LTR end-aligned or center-aligned overlays at 1280x720 and 1366x768', () => {
+    const rtlComposerEnd = computeFloatingPlacement(
+      { left: 1090, right: 1250, top: 640, bottom: 676, width: 160, height: 36 },
+      { width: 1280, height: 720 },
+      { align: 'end', isRtl: true, preferredWidth: 280, preferredMaxHeight: 360 }
+    );
+    expect(rtlComposerEnd.placement).toBe('top');
+    expect(rtlComposerEnd.left).toBeGreaterThanOrEqual(10);
+    expect(rtlComposerEnd.left + rtlComposerEnd.width).toBeLessThanOrEqual(1280 - 10);
+
+    const ltrRightEdge = computeFloatingPlacement(
+      { left: 1290, right: 1356, top: 56, bottom: 90, width: 66, height: 34 },
+      { width: 1366, height: 768 },
+      { align: 'center', isRtl: false, preferredWidth: 260 }
+    );
+    expect(ltrRightEdge.placement).toBe('bottom');
+    expect(ltrRightEdge.left).toBe(1366 - 260 - 10);
+  });
 });

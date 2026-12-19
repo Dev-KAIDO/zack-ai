@@ -26,21 +26,12 @@ if (-not [string]::IsNullOrWhiteSpace($targetTitle)) {
   $children = $root.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition)
   foreach ($w in $children) {
     try {
-      if ($w.Current.Name -and $w.Current.Name.IndexOf($targetTitle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+      $wName = [string]$w.Current.Name
+      if ($wName -and $wName -notmatch '^(Zack\\s*AI|Zack\\s*Pet)$' -and $wName.IndexOf($targetTitle, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
         $targetWin = $w
         break
       }
     } catch {}
-  }
-}
-if ($null -eq $targetWin) {
-  $focused = [System.Windows.Automation.AutomationElement]::FocusedElement
-  $walker = [System.Windows.Automation.TreeWalker]::ControlViewWalker
-  $curr = $focused
-  while ($null -ne $curr) {
-    $parent = $walker.GetParent($curr)
-    if ($null -eq $parent -or $parent -eq $root) { $targetWin = $curr; break }
-    $curr = $parent
   }
 }
 $results = @()
@@ -54,7 +45,8 @@ if ($null -ne $targetWin) {
       $r = $c.BoundingRectangle
       if ($r.Width -le 0 -or $r.Height -le 0 -or [double]::IsInfinity($r.X) -or [double]::IsInfinity($r.Y)) { continue }
       $typeName = $c.ControlType.ProgrammaticName -replace '^ControlType\\.', ''
-      if ($typeName -notin @('Button','Edit','CheckBox','RadioButton','ComboBox','TabItem','Hyperlink','MenuItem','Text','ListItem')) { continue }
+      $isLabeledPane = ($typeName -eq 'Pane') -and ($c.IsPassword -or -not [string]::IsNullOrWhiteSpace([string]$c.Name))
+      if ($typeName -notin @('Button','Edit','CheckBox','RadioButton','ComboBox','TabItem','Hyperlink','MenuItem','Text','ListItem','SplitButton','Custom','Document') -and -not $isLabeledPane) { continue }
       $results += [PSCustomObject]@{
         name = if ($c.IsPassword) { '' } else { [string]$c.Name }
         controlType = $typeName
@@ -100,7 +92,11 @@ export function sanitizeUIElements(
   for (let i = 0; i < rawList.length; i++) {
     const item = rawList[i];
     const rawName = typeof item.name === 'string' ? item.name.trim() : '';
-    const isPassword = Boolean(item.isPassword) || SENSITIVE_NAME_PATTERN.test(rawName);
+    const rawAutomationId = typeof item.automationId === 'string' ? item.automationId.trim() : '';
+    const isPassword =
+      Boolean(item.isPassword) ||
+      SENSITIVE_NAME_PATTERN.test(rawName) ||
+      SENSITIVE_NAME_PATTERN.test(rawAutomationId);
 
     if (isPassword) {
       redactedPasswordFieldsCount++;
@@ -110,7 +106,7 @@ export function sanitizeUIElements(
       id: `uia-${i}`,
       name: isPassword ? '[REDACTED_PASSWORD_FIELD]' : rawName || '(unlabeled)',
       controlType: typeof item.controlType === 'string' ? item.controlType : 'Control',
-      automationId: item.automationId || undefined,
+      automationId: isPassword ? undefined : rawAutomationId || undefined,
       isEnabled: Boolean(item.isEnabled ?? true),
       isPassword,
       bounds: {
@@ -138,7 +134,7 @@ export async function inspectWindowAccessibility(windowTitleHint?: string): Prom
       'powershell.exe',
       ['-NoProfile', '-NonInteractive', '-Command', READ_UIA_SCRIPT],
       {
-        timeout: 4500,
+        timeout: 2500,
         windowsHide: true,
         env: {
           ...process.env,

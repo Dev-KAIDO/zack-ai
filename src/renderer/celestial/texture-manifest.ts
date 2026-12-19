@@ -8,6 +8,7 @@
  */
 
 import type { CelestialTextureUrls, TextureResolution } from '../../shared/celestial';
+import { preloadCelestialImage } from '../../shared/celestial/body-builder';
 
 import sun2k from '../assets/celestial/sun/albedo_2k.webp';
 import sun1k from '../assets/celestial/sun/albedo_1k.webp';
@@ -96,4 +97,31 @@ export function resolveCelestialTextures(
  */
 export function getCelestialPreviewImageUrl(textureSet: string): string | null {
   return TEXTURE_MANIFEST[textureSet]?.albedo['512'] ?? null;
+}
+
+let preloadStarted = false;
+
+/**
+ * Quietly pre-decode celestial WebP assets in Chromium memory so Showroom and Compare-6
+ * render textured globes immediately on Frame 0 instead of brief solid matte spheres.
+ */
+export function preloadAllCelestialTextures(): void {
+  if (preloadStarted || typeof Image === 'undefined') return;
+  preloadStarted = true;
+  // Prioritize Earth hero first, then remaining 5 companions' 512 + 1k maps immediately
+  const order = ['earth', 'moon', 'mars', 'saturn', 'neptune', 'sun'];
+  const urls: string[] = [];
+  for (const key of order) {
+    const entry = TEXTURE_MANIFEST[key];
+    if (!entry) continue;
+    urls.push(entry.albedo['512'], entry.albedo['1k']);
+    if (entry.clouds) urls.push(entry.clouds);
+    if (entry.normal) urls.push(entry.normal);
+    if (entry.roughness) urls.push(entry.roughness);
+    if (entry.night) urls.push(entry.night);
+    if (entry.ringAlpha) urls.push(entry.ringAlpha);
+  }
+  for (const url of urls) {
+    void preloadCelestialImage(url);
+  }
 }

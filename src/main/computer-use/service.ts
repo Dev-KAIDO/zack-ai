@@ -19,8 +19,17 @@ import type {
 import type { ProviderRegistry } from '../providers/registry';
 import type { ModelRouter } from '../providers/router';
 import type { PermissionPolicyService } from '../security/permission-policy';
-import { runBoundedDesktopAction, validateComputerAction } from './automation-adapter';
-import { captureSourceSnapshot, listCaptureSources } from './screen-capture';
+import {
+  classifyComputerActionRisk,
+  runBoundedDesktopAction,
+  validateComputerAction,
+} from './automation-adapter';
+import {
+  captureSourceSnapshot,
+  getOwnWindowSourceIds,
+  isExcludedCaptureSource,
+  listCaptureSources,
+} from './screen-capture';
 import {
   evaluateActionSemanticVerification,
   inspectForegroundWindowTitle,
@@ -41,6 +50,7 @@ interface StoredCapture {
 }
 
 const MAX_IN_MEMORY_CAPTURES = 3;
+const ONE_TIME_CAPTURE_TTL_MS = 10 * 60_000;
 
 function parseGuidanceJson(
   raw: string,
@@ -99,23 +109,36 @@ function parseGuidanceJson(
                 )
               : undefined;
 
+        const actionKind = kind;
+        const previewStr = `${kind.toUpperCase()} on "${capture.sourceName}"${
+          matchedElement?.name ? ` → [${matchedElement.name}]` : ''
+        }`;
+        const elementName =
+          matchedElement?.name ??
+          (typeof p.elementName === 'string' ? p.elementName : undefined);
+        const reasonText =
+          typeof p.reason === 'string'
+            ? p.reason
+            : 'إجراء مقترح لمساعدتك في الخطوة التالية.';
+
         const candidate: ProposedComputerAction = {
           id: crypto.randomUUID(),
-          kind,
-          riskLevel: kind === 'focus_window' || kind === 'scroll_window' ? 'low' : 'medium',
+          kind: actionKind,
+          riskLevel: classifyComputerActionRisk({
+            kind: actionKind,
+            elementName,
+            reason: reasonText,
+            preview: previewStr,
+          }),
           targetSourceId: capture.sourceId,
           targetWindowName: capture.sourceName,
-          elementName:
-            matchedElement?.name ??
-            (typeof p.elementName === 'string' ? p.elementName : undefined),
+          elementName,
           elementBounds: matchedElement?.bounds,
           isPasswordTarget: matchedElement?.isPassword ?? false,
           text: typeof p.text === 'string' ? p.text : undefined,
           scrollDelta: typeof p.scrollDelta === 'number' ? p.scrollDelta : undefined,
-          reason: typeof p.reason === 'string' ? p.reason : 'إجراء مقترح لمساعدتك في الخطوة التالية.',
-          preview: `${kind.toUpperCase()} on "${capture.sourceName}"${
-            matchedElement?.name ? ` → [${matchedElement.name}]` : ''
-          }`,
+          reason: reasonText,
+          preview: previewStr,
         };
 
         try {
@@ -151,6 +174,8 @@ export class ComputerInteractionService {
   private readonly providers: ProviderRegistry;
   private readonly router?: ModelRouter;
   private readonly captures = new Map<string, StoredCapture>();
+  private readonly captureExpiresAt = new Map<string, number>();
+  private readonly sessionCaptureIds = new Set<string>();
   private readonly adapters: Required<ComputerAdapterOverrides>;
 
   constructor(deps: {
@@ -173,18 +198,63 @@ export class ComputerInteractionService {
     };
     this.sessionManager = new ObservationSessionManager((state) => {
       if (!state.active) {
-        // Keep only non-session captures or clear stale frame state on stop
+        this.purgeSessionCaptures();
       }
       deps.onSessionChanged?.(state);
     });
   }
 
-  private rememberCapture(context: CapturedScreenContext, imageBase64: string): void {
+  private pruneExpiredCaptures(): void {
+    const now = Date.now();
+    for (const [id, exp] of this.captureExpiresAt.entries()) {
+      if (now >= exp) {
+        this.captures.delete(id);
+        this.captureExpiresAt.delete(id);
+        this.sessionCaptureIds.delete(id);
+      }
+    }
+  }
+
+  private purgeSessionCaptures(): void {
+    for (const id of this.sessionCaptureIds) {
+      this.captures.delete(id);
+      this.captureExpiresAt.delete(id);
+    }
+    this.sessionCaptureIds.clear();
+  }
+
+  private rememberCapture(
+    context: CapturedScreenContext,
+    imageBase64: string,
+    expiresAt: number,
+    isSessionCapture: boolean
+  ): void {
+    this.pruneExpiredCaptures();
     this.captures.set(context.captureId, { context, imageBase64 });
+    this.captureExpiresAt.set(context.captureId, expiresAt);
+    if (isSessionCapture) {
+      this.sessionCaptureIds.add(context.captureId);
+    }
     if (this.captures.size > MAX_IN_MEMORY_CAPTURES) {
       const oldestKey = this.captures.keys().next().value;
-      if (oldestKey) this.captures.delete(oldestKey);
+      if (oldestKey) {
+        this.captures.delete(oldestKey);
+        this.captureExpiresAt.delete(oldestKey);
+        this.sessionCaptureIds.delete(oldestKey);
+      }
     }
+  }
+
+  clearCapture(captureId?: string): void {
+    if (captureId) {
+      this.captures.delete(captureId);
+      this.captureExpiresAt.delete(captureId);
+      this.sessionCaptureIds.delete(captureId);
+      return;
+    }
+    this.captures.clear();
+    this.captureExpiresAt.clear();
+    this.sessionCaptureIds.clear();
   }
 
   listSources(): Promise<CaptureSourceInfo[]> {
@@ -196,24 +266,41 @@ export class ComputerInteractionService {
   }
 
   async captureOnce(sourceId: string, includeAccessibility: boolean): Promise<CapturedScreenContext> {
+    if (isExcludedCaptureSource({ id: sourceId }, getOwnWindowSourceIds())) {
+      throw new Error('لا يمكن التقاط نافذة Zack نفسها لأسباب الخصوصية.');
+    }
     const snap = await this.adapters.captureSourceSnapshot(sourceId);
-    const uia = includeAccessibility
+    if (isExcludedCaptureSource({ id: snap.sourceId, name: snap.sourceName }, getOwnWindowSourceIds())) {
+      throw new Error('لا يمكن التقاط نافذة Zack نفسها لأسباب الخصوصية.');
+    }
+    const canInspectWindowUia = includeAccessibility && !snap.sourceId.startsWith('screen:');
+    const uia = canInspectWindowUia
       ? await this.adapters.inspectWindowAccessibility(snap.sourceName)
       : undefined;
+
+    const now = Date.now();
+    const activeSession = this.sessionManager.getState();
+    const expiresAt =
+      activeSession.active && activeSession.expiresAt
+        ? activeSession.expiresAt
+        : now + ONE_TIME_CAPTURE_TTL_MS;
 
     const context: CapturedScreenContext = {
       captureId: crypto.randomUUID(),
       sourceId: snap.sourceId,
       sourceName: snap.sourceName,
-      capturedAt: Date.now(),
+      capturedAt: now,
       imageDataUrl: snap.imageDataUrl,
       width: snap.width,
       height: snap.height,
       accessibilityElements: uia?.elements,
       redactedPasswordFieldsCount: uia?.redactedPasswordFieldsCount,
+      uiaAvailable: includeAccessibility ? Boolean(uia && uia.elements.length > 0) : undefined,
+      sessionMode: activeSession.active ? activeSession.mode : 'one_time',
+      expiresAt,
     };
 
-    this.rememberCapture(context, snap.imageBase64);
+    this.rememberCapture(context, snap.imageBase64, expiresAt, activeSession.active);
     this.permissions.logAudit({
       category: 'computer_use',
       action: 'capture_once',
@@ -233,6 +320,14 @@ export class ComputerInteractionService {
     includeAccessibility: boolean;
     intervalSeconds?: number;
   }): ObservationSessionState {
+    if (
+      isExcludedCaptureSource(
+        { id: params.sourceId, name: params.sourceName },
+        getOwnWindowSourceIds()
+      )
+    ) {
+      throw new Error('لا يمكن بدء مشاركة شاشة على نافذة Zack نفسها.');
+    }
     const state = this.sessionManager.startSession(params);
     this.permissions.logAudit({
       category: 'computer_use',
@@ -271,7 +366,7 @@ export class ComputerInteractionService {
   stopSession(): ObservationSessionState {
     const prev = this.sessionManager.getState();
     const state = this.sessionManager.stopSession();
-    this.captures.clear();
+    this.clearCapture();
     if (prev.active) {
       this.permissions.logAudit({
         category: 'computer_use',
@@ -291,25 +386,32 @@ export class ComputerInteractionService {
     }
 
     const snap = await this.adapters.captureSourceSnapshot(session.sourceId);
-    const uia = session.includeAccessibility
+    const canInspectWindowUia =
+      session.includeAccessibility && !snap.sourceId.startsWith('screen:');
+    const uia = canInspectWindowUia
       ? await this.adapters.inspectWindowAccessibility(snap.sourceName)
       : undefined;
 
     this.sessionManager.recordFrameCaptured();
+    const now = Date.now();
+    const expiresAt = session.expiresAt ?? now + ONE_TIME_CAPTURE_TTL_MS;
 
     const context: CapturedScreenContext = {
       captureId: crypto.randomUUID(),
       sourceId: snap.sourceId,
       sourceName: snap.sourceName,
-      capturedAt: Date.now(),
+      capturedAt: now,
       imageDataUrl: snap.imageDataUrl,
       width: snap.width,
       height: snap.height,
       accessibilityElements: uia?.elements,
       redactedPasswordFieldsCount: uia?.redactedPasswordFieldsCount,
+      uiaAvailable: session.includeAccessibility ? Boolean(uia && uia.elements.length > 0) : undefined,
+      sessionMode: session.mode,
+      expiresAt,
     };
 
-    this.rememberCapture(context, snap.imageBase64);
+    this.rememberCapture(context, snap.imageBase64, expiresAt, true);
     this.permissions.logAudit({
       category: 'computer_use',
       action: 'capture_session_frame',
@@ -327,6 +429,7 @@ export class ComputerInteractionService {
     providerId?: string;
     model?: string;
   }): Promise<ScreenGuidanceResult> {
+    this.pruneExpiredCaptures();
     const stored = this.captures.get(params.captureId);
     if (!stored) {
       throw new Error('انتهت صلاحية اللقطة في الذاكرة. التقط لقطة جديدة أولاً.');
@@ -427,6 +530,7 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
   }
 
   async executeApprovedAction(action: ProposedComputerAction): Promise<ComputerActionResult> {
+    this.pruneExpiredCaptures();
     // Verify authorization: either active unpaused session OR matching captured source in memory
     const session = this.sessionManager.getState();
     const matchingCaptures = Array.from(this.captures.values()).filter(
@@ -526,6 +630,6 @@ CRITICAL RULES (Master Plan §5.2 - §5.4):
 
   dispose(): void {
     this.sessionManager.dispose();
-    this.captures.clear();
+    this.clearCapture();
   }
 }

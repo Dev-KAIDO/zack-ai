@@ -182,19 +182,19 @@ export default function CompanionSettings({
               className="chat-model-select"
               ariaLabel={t('companion.patrolRestLabel')}
               value={
-                (petSettings.patrolRestMs ?? 7000) <= 5000
-                  ? '3500'
-                  : (petSettings.patrolRestMs ?? 7000) >= 9000
-                    ? '11000'
-                    : '7000'
+                (petSettings.patrolRestMs ?? 4500) <= 3800
+                  ? '3000'
+                  : (petSettings.patrolRestMs ?? 4500) >= 7500
+                    ? '9000'
+                    : '4500'
               }
               onChange={(val) =>
                 void updatePetSettings({ patrolRestMs: Number(val) })
               }
               options={[
-                { value: '3500', label: t('companion.patrolRests.quick') },
-                { value: '7000', label: t('companion.patrolRests.standard') },
-                { value: '11000', label: t('companion.patrolRests.calm') },
+                { value: '3000', label: t('companion.patrolRests.quick') },
+                { value: '4500', label: t('companion.patrolRests.standard') },
+                { value: '9000', label: t('companion.patrolRests.calm') },
               ]}
             />
           </div>

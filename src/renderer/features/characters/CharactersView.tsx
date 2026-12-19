@@ -16,10 +16,10 @@ import {
 } from '../../../shared/characters/catalog';
 import type { CompanionEmotion } from '../../../shared/types';
 import { Dialog } from '../../components/ui';
+import OrbitalShowroom from '../../components/celestial/OrbitalShowroom';
 import { useChatStore } from '../../stores/chat-store';
 import { useVoiceStore } from '../../stores/voice-store';
 
-const OrbitalShowroom = React.lazy(() => import('../../components/celestial/OrbitalShowroom'));
 const CelestialComparisonGrid = React.lazy(
   () => import('../../components/celestial/CelestialComparisonGrid')
 );
@@ -82,17 +82,15 @@ export default function CharactersView({ onBackToChat }: CharactersViewProps = {
         </div>
       </div>
 
-      <Suspense fallback={<div className="orbital-showroom-stage" />}>
-        <OrbitalShowroom
-          activeCharacterId={activeId}
-          qualityTier={petSettings.qualityTier ?? 'auto'}
-          reducedMotion={petSettings.reducedMotion}
-          isSpeaking={isSpeaking}
-          paused={compareOpen}
-          onSelectCharacter={handleSelectCharacter}
-          onPreviewVoice={handlePreviewVoice}
-        />
-      </Suspense>
+      <OrbitalShowroom
+        activeCharacterId={activeId}
+        qualityTier={petSettings.qualityTier ?? 'auto'}
+        reducedMotion={petSettings.reducedMotion}
+        isSpeaking={isSpeaking}
+        paused={compareOpen}
+        onSelectCharacter={handleSelectCharacter}
+        onPreviewVoice={handlePreviewVoice}
+      />
 
       <p className="characters-shared-note">{t('characters.sharedIntelligenceNote')}</p>
 

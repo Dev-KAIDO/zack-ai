@@ -13,13 +13,20 @@ import { join } from 'path';
 import log from 'electron-log';
 import { applyAndBroadcastPetSettings } from '../ipc/pet-handlers';
 import type { PreferencesStore } from '../storage/preferences-store';
+import { setQuitting } from '../windows/main-window';
 
 function createTrayIcon(): Electron.NativeImage {
-  const iconPath = join(__dirname, '../../build/icon.png');
-  if (existsSync(iconPath)) {
-    const img = nativeImage.createFromPath(iconPath);
-    if (!img.isEmpty()) {
-      return img.resize({ width: 16, height: 16 });
+  const candidates = [
+    join(__dirname, '../../build/icon.png'),
+    join(app.getAppPath(), 'build/icon.png'),
+    ...(process.resourcesPath ? [join(process.resourcesPath, 'build/icon.png')] : []),
+  ];
+  for (const iconPath of candidates) {
+    if (existsSync(iconPath)) {
+      const img = nativeImage.createFromPath(iconPath);
+      if (!img.isEmpty()) {
+        return img.resize({ width: 16, height: 16 });
+      }
     }
   }
 
@@ -53,15 +60,21 @@ function buildContextMenu(
 ): Menu {
   const settings = preferences.getPetSettings();
   const petVisible = settings.visible && !petWindow.isDestroyed() && petWindow.isVisible();
+  const chatVisible =
+    !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized();
 
   return Menu.buildFromTemplate([
     {
-      label: '🪐 إظهار Zack AI',
+      label: chatVisible ? '🪐 تصغير Zack AI إلى الشريط' : '🪐 إظهار Zack AI',
       click: () => {
-        if (!mainWindow.isDestroyed()) {
-          mainWindow.show();
-          mainWindow.focus();
+        if (mainWindow.isDestroyed()) return;
+        if (chatVisible) {
+          mainWindow.hide();
+          return;
         }
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
       },
     },
     {
@@ -80,8 +93,9 @@ function buildContextMenu(
     },
     { type: 'separator' },
     {
-      label: 'خروج',
+      label: 'خروج (Exit)',
       click: () => {
+        setQuitting(true);
         app.quit();
       },
     },
@@ -99,6 +113,7 @@ export function createTray(
   const tray = new Tray(createTrayIcon());
 
   const refreshMenu = () => {
+    if (tray.isDestroyed()) return;
     tray.setContextMenu(buildContextMenu(mainWindow, petWindow, preferences));
   };
 
@@ -107,10 +122,18 @@ export function createTray(
 
   petWindow.on('show', refreshMenu);
   petWindow.on('hide', refreshMenu);
+  mainWindow.on('show', refreshMenu);
+  mainWindow.on('hide', refreshMenu);
+  mainWindow.on('minimize', refreshMenu);
+  mainWindow.on('restore', refreshMenu);
 
   tray.on('click', () => {
     if (mainWindow.isDestroyed()) return;
-    if (mainWindow.isVisible()) {
+    if (mainWindow.isMinimized()) {
+      mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    } else if (mainWindow.isVisible()) {
       mainWindow.hide();
     } else {
       mainWindow.show();

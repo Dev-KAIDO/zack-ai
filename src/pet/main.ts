@@ -243,6 +243,11 @@ async function init(): Promise<void> {
 
   const onPointerLeave = () => {
     engine.setPointerNormalized(0, 0);
+    if (!isPointerDown && isInsideHitArea) {
+      isInsideHitArea = false;
+      document.body.style.cursor = 'default';
+      window.petAPI?.setIgnoreMouseEvents(true, { forward: true });
+    }
   };
   window.addEventListener('pointerleave', onPointerLeave);
 

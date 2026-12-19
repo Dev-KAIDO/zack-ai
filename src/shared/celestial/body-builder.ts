@@ -68,9 +68,60 @@ export function disposeObjectSubtree(root: THREE.Object3D): void {
   });
 }
 
+const DECODED_IMAGE_CACHE = new Map<string, HTMLImageElement>();
+const PENDING_IMAGE_LOADS = new Map<string, Promise<HTMLImageElement | null>>();
+
+export function preloadCelestialImage(url: string | undefined): Promise<HTMLImageElement | null> {
+  if (!url || typeof Image === 'undefined') return Promise.resolve(null);
+  const existing = DECODED_IMAGE_CACHE.get(url);
+  if (existing && existing.complete && existing.naturalWidth > 0) {
+    return Promise.resolve(existing);
+  }
+  const inFlight = PENDING_IMAGE_LOADS.get(url);
+  if (inFlight) return inFlight;
+
+  const promise = new Promise<HTMLImageElement | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      const done = () => {
+        DECODED_IMAGE_CACHE.set(url, img);
+        PENDING_IMAGE_LOADS.delete(url);
+        resolve(img);
+      };
+      if (typeof img.decode === 'function') {
+        img.decode().then(done, done);
+      } else {
+        done();
+      }
+    };
+    img.onerror = () => {
+      PENDING_IMAGE_LOADS.delete(url);
+      resolve(null);
+    };
+    img.src = url;
+  });
+  PENDING_IMAGE_LOADS.set(url, promise);
+  return promise;
+}
+
 export class CelestialTextureCache {
   private readonly loader = new THREE.TextureLoader();
   private readonly cache = new Map<string, THREE.Texture>();
+
+  private bindDecodedImage(
+    key: string,
+    img: HTMLImageElement,
+    isColor: boolean,
+    anisotropy: number
+  ): THREE.Texture {
+    const tex = new THREE.Texture(img);
+    tex.colorSpace = isColor ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.anisotropy = anisotropy;
+    tex.needsUpdate = true;
+    this.cache.set(key, tex);
+    return tex;
+  }
 
   public loadAsync(
     url: string | undefined,
@@ -85,6 +136,26 @@ export class CelestialTextureCache {
     const existing = this.cache.get(key);
     if (existing) {
       onLoaded(existing);
+      return;
+    }
+
+    const preDecoded = DECODED_IMAGE_CACHE.get(url);
+    if (preDecoded && preDecoded.complete && preDecoded.naturalWidth > 0) {
+      if (!isStale()) {
+        onLoaded(this.bindDecodedImage(key, preDecoded, isColor, anisotropy));
+      }
+      return;
+    }
+
+    if (typeof Image !== 'undefined') {
+      void preloadCelestialImage(url).then((img) => {
+        if (isStale()) return;
+        if (img) {
+          onLoaded(this.bindDecodedImage(key, img, isColor, anisotropy));
+        } else {
+          onError?.(url);
+        }
+      });
       return;
     }
 
@@ -206,6 +277,23 @@ export function buildCelestialBodyAssembly(params: {
     spinGroup.add(primaryMesh);
 
     const activeSurfaceMat = surfaceMaterial;
+
+    if (quality.textureResolution === '2k') {
+      const fastAlbedoUrl = resolveTextures?.(visual.textureSet, '1k')?.albedo;
+      if (fastAlbedoUrl && fastAlbedoUrl !== texUrls?.albedo) {
+        textureCache.loadAsync(fastAlbedoUrl, true, anisotropy, isStale, (fastTex) => {
+          if (!activeSurfaceMat.map) {
+            activeSurfaceMat.map = fastTex;
+            activeSurfaceMat.color.setHex(0xffffff);
+            if (visual.hasCraters && visual.bumpScale > 0) {
+              activeSurfaceMat.bumpMap = fastTex;
+            }
+            activeSurfaceMat.needsUpdate = true;
+            onTextureReady?.();
+          }
+        });
+      }
+    }
 
     textureCache.loadAsync(
       texUrls?.albedo,

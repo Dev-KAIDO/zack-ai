@@ -24,8 +24,13 @@ import {
   X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { getDocument, GlobalWorkerOptions, TextLayer, type PDFDocumentProxy } from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import {
+  getDocument,
+  GlobalWorkerOptions,
+  TextLayer,
+  type PDFDocumentProxy,
+} from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import {
   buildCharacterSystemPrompt,
   getCharacterProfile,
@@ -113,6 +118,7 @@ export default function StudyView() {
   const {
     byConv,
     activePdfDocId,
+    pickAndAttach,
     registerPickedPdf,
     applyPdfOcrText,
     setActivePdfDocId,
@@ -697,6 +703,17 @@ Cite exact source pages strictly in [Page X] or [ص X] format matching ONLY page
       {!pdfDoc ? (
         <div className="settings-info-card">
           <p className="api-key-desc">{t('study.emptyState')}</p>
+          <div className="api-key-actions">
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() =>
+                void pickAndAttach(currentConversationId, i18n.language === 'en' ? 'en' : 'ar')
+              }
+            >
+              <span>{t('study.attachAnyBtn')}</span>
+            </button>
+          </div>
         </div>
       ) : (
         <div className="study-split">

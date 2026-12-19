@@ -65,7 +65,7 @@ const ar = {
       'تُحفظ محادثاتك وملاحظاتك محلياً على جهازك، بينما تُرسل الرسائل والمرفقات ولقطات الشاشة عند استخدام مزود سحابي (Gemini أو OpenAI أو Anthropic) إلى ذلك المزود عبر مفتاحك. للعمل دون إنترنت أو إرسال سحابي، اختر Ollama من الإعدادات.',
     disclosureAction: 'إعدادات الخصوصية',
     disclosureDismiss: 'فهمت',
-    attachFilesBtn: 'إرفاق ملفات',
+    attachFilesBtn: 'إرفاق ملفات (PDF · مستندات · صور · كود)',
     toolsMenuBtn: 'الأدوات والأوضاع',
     dropHint: 'أفلت الملفات هنا للإرفاق (PDF، صور PNG/JPG/WEBP، مستندات DOCX/PPTX/XLSX، أو نصوص وأكواد)',
     parsingAttachments: 'جاري قراءة وفهرسة المرفقات...',
@@ -74,6 +74,28 @@ const ar = {
     openPdfInDrawer: 'فتح في المذاكرة',
     analyzeAttachmentsDefaultPrompt: 'حلل الملفات المرفقة ولخص أبرز نقاطها.',
     analyzeAttachmentAction: 'تحليل وتلخيص المرفقات',
+    formatsBtn: 'الصيغ والحدود المدعومة',
+    formatsTitle: 'الصيغ وحدود الحجم المدعومة',
+    formatsSubtitle:
+      'مدخل ملفات موحد للمستندات والجداول والشرائح والصور والأكواد. تُرفض الصيغ غير المدعومة أو الثنائية القديمة بوضوح.',
+    formatsUnsupportedHeading: 'صيغ غير مدعومة حالياً:',
+    formatsUnsupportedBody:
+      'ملفات Office الثنائية القديمة (.doc و.xls و.ppt) والملفات التنفيذية أو الأرشيفات الثنائية لا تُقرأ. صدّرها أولاً إلى .docx أو .xlsx أو .pptx أو .pdf.',
+    openPdfStudyContextual: 'مذاكرة PDF المرفق',
+    actionPdfSummarize: 'تلخيص PDF',
+    actionPdfQuiz: 'أسئلة مراجعة',
+    actionDocxSummarize: 'تلخيص المستند',
+    actionXlsxAnalyze: 'تحليل الجداول',
+    actionPptxExtract: 'استخراج الشرائح',
+    actionImageUnderstand: 'تحليل الصورة',
+    actionCodeReview: 'مراجعة الكود / النص',
+    contextualPromptPdfSummarize: 'لخّص مستند PDF «{{name}}» في نقاط واضحة مع توثيق أرقام الصفحات.',
+    contextualPromptPdfQuiz: 'أنشئ 3 أسئلة مراجعة اختيار من متعدد مع الإجابات من ملف «{{name}}» مع ذكر الصفحات.',
+    contextualPromptDocx: 'لخّص أبرز الأفكار والبنية الرئيسية في مستند «{{name}}».',
+    contextualPromptXlsx: 'حلّل الجداول والأرقام والاتجاهات الرئيسية داخل جدول البيانات «{{name}}».',
+    contextualPromptPptx: 'استخرج محتوى الشرائح في عرض «{{name}}» ولخّص كل شريحة بإيجاز.',
+    contextualPromptImage: 'اشرح ما يظهر في الصورة «{{name}}» وحدّد العناصر أو النصوص المهمة فيها.',
+    contextualPromptText: 'راجع الملف النصي/البرمجي «{{name}}» واشرح وظيفته وأبرز الملاحظات.',
     knowledgeToggleLabel: 'تضمين قاعدة المعرفة المحلية',
     webSearchToggleLabel: 'بحث الويب الحي (HTTPS)',
     webSearchBadge: 'بحث الويب الحي مفعّل للرسالة القادمة مع استشهادات الروابط الموثقة',
@@ -346,6 +368,31 @@ const ar = {
     actionVerified: 'تم التنفيذ والتحقق من الحالة بعد الإجراء ✅',
     actionUnverified: 'نُفّذ الإجراء أو فشل التحقق:',
     noPreview: 'لم تُلتقط أي صورة بعد. اختر نافذة أو شاشة أعلاه لالتقاط لقطة واحدة أو بدء جلسة.',
+    inspectOnceAction: 'فحص نافذة أو شاشة (مرة واحدة)',
+    startObservationAction: 'بدء متابعة مؤقتة',
+    openWorkspaceAction: 'فتح لوحة مساعد الشاشة',
+    pickerTitleOnce: 'اختيار نافذة أو شاشة للفحص لمرة واحدة',
+    pickerTitleSession: 'بدء متابعة مؤقتة للشاشة',
+    pickerSubtitle:
+      'لا يلتقط Zack أي شاشة تلقائياً. نوافذ Zack مستبعدة، وتُحجب حقول كلمات المرور تلقائياً قبل التحليل.',
+    modeTabOnce: 'لقطة واحدة',
+    modeTabSession: 'متابعة مؤقتة',
+    captureAndAttachBtn: 'التقاط وإرفاق بالمحادثة',
+    startSessionAndAttachBtn: 'بدء المتابعة وإرفاق الإطار الأول',
+    noSourcesFound: 'لا توجد نوافذ أو شاشات متاحة للالتقاط حالياً.',
+    lastUpdateLabel: 'آخر تحديث',
+    oneTimeAttachedBadge: 'لقطة شاشة مرفقة',
+    sessionAttachedBadge: 'مشاركة نشطة',
+    sessionPausedBadge: 'مشاركة متوقفة مؤقتاً',
+    uiaUnavailableNote:
+      'تطبيق الهدف لم يعرض شجرة عناصر UI Automation كاملة — التحليل بالرؤية البصرية',
+    quickExplainButton: 'ما هذا الزر؟',
+    quickWhichOption: 'أي خيار أختار؟',
+    detachScreenBtn: 'إزالة لقطة الشاشة من المحادثة',
+    askAboutScreenDefaultPrompt:
+      'اشرح لي ما يظهر في لقطة الشاشة المرفقة وما الخطوة المناسبة التالية.',
+    highRiskWarningNote:
+      'تنبيه: قد ينفّذ هذا الإجراء إرسالاً أو تثبيتاً أو تغييراً مهماً في النافذة المستهدفة. راجع التفاصيل قبل الموافقة.',
   },
   voice: {
     micBanner: '🎙️ المايكروفون نشط — جاري التسجيل الصوتي',
@@ -396,6 +443,10 @@ const ar = {
     cloudTtsOptInDesc:
       'معطّل افتراضياً لحماية الخصوصية ومنع أي تكلفة تلقائية. عند تفعيله صراحةً مع وجود مفتاح OpenAI، يُرسل نص الرد إلى خدمة OpenAI الصوتية لتوليد نطق طبيعي عربي وإنجليزي.',
     cloudTtsOptInLabel: 'أوافق صراحةً على إرسال نص الرد لتوليد صوت سحابي عبر OpenAI (يستهلك رصيد API)',
+    ttsCloudOptInWarning:
+      'يتطلب الصوت العصبي السحابي تفعيل خيار الموافقة الصريحة أدناه — سيعمل النطق المحلي تلقائياً حتى يتم التفعيل.',
+    ttsCloudMissingKeyWarning:
+      'الموافقة مفعّلة، لكن لا يوجد مفتاح OpenAI API في قسم المفاتيح — سيعمل النطق المحلي تلقائياً.',
     diagnosticsTitle: 'سجل تشخيص مراحل الصوت (STT / TTS)',
     diagnosticsEmpty: 'لم تُسجَّل أي عمليات صوتية في هذه الجلسة بعد.',
     browserDeviceLimitationNote:
@@ -465,6 +516,7 @@ const ar = {
     openPdfBtn: 'فتح ملف PDF',
     externalNotice:
       'ملاحظة: ملفات PDF المرفقة في المحادثة تتزامن هنا تلقائياً؛ وتتم فهرسة المستندات المفتوحة محلياً فقط.',
+    attachAnyBtn: 'إرفاق ملفات (PDF وغيرها)',
     emptyState: 'أرفق ملف PDF في المحادثة أو افتح ملفاً من جهازك للبدء بالمذاكرة واسترجاع الفصول.',
     loadError: 'تعذر فتح ملف PDF.',
     renderError: 'تعذر عرض هذه الصفحة.',

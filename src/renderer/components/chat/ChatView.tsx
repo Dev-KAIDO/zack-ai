@@ -12,23 +12,24 @@ import {
   BookOpen,
   Bot,
   Brain,
+  Camera,
   Check,
   ChevronDown,
   ChevronUp,
   Copy,
   Database,
   EyeOff,
-  FileSpreadsheet,
   FileText,
-  FileWarning,
   Globe,
   Image as ImageIcon,
+  Info,
   KeyRound,
   Mic,
   Monitor,
   Orbit,
   Paperclip,
   Pencil,
+  Radio,
   RotateCcw,
   Send,
   Sparkles,
@@ -36,7 +37,6 @@ import {
   Volume2,
   VolumeX,
   Wrench,
-  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getCharacterProfile } from '../../../shared/characters/catalog';
@@ -49,11 +49,14 @@ import {
   resolveMessageSpeakerAttribution,
   useChatStore,
 } from '../../stores/chat-store';
-import { useComputerStore } from '../../stores/computer-store';
+import { buildScreenChatContext, useComputerStore } from '../../stores/computer-store';
 import { useDocumentStore, DRAFT_CONV_KEY } from '../../stores/document-store';
 import { useVoiceStore } from '../../stores/voice-store';
+import ChatAttachmentsBar from './ChatAttachmentsBar';
+import ChatScreenBar from './ChatScreenBar';
 import MarkdownRenderer from './MarkdownRenderer';
 import ModelPicker from './ModelPicker';
+import ScreenAssistPickerModal from './ScreenAssistPickerModal';
 import { Popover, Select, Tooltip } from '../ui';
 
 const CelestialViewport = React.lazy(() => import('../celestial/CelestialViewport'));
@@ -68,6 +71,8 @@ interface ChatViewProps {
   activeDrawer: WorkspaceDrawer;
   onToggleDrawer: (drawer: Exclude<WorkspaceDrawer, 'none'>) => void;
 }
+
+const CONVERSATION_SCROLL_MEMORY = new Map<string, { scrollTop: number; nearBottom: boolean }>();
 
 const MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
 
@@ -132,7 +137,17 @@ export default function ChatView({
   const pendingApprovalCount = useAgentStore(
     (s) => s.tasks.filter((task) => task.status === 'awaiting_approval').length
   );
-  const isScreenActive = useComputerStore((s) => s.session.active);
+  const computerSession = useComputerStore((s) => s.session);
+  const computerCapture = useComputerStore((s) => s.latestCapture);
+  const attachedToChat = useComputerStore((s) => s.attachedToChat);
+  const openScreenPicker = useComputerStore((s) => s.openPicker);
+  const closeScreenPicker = useComputerStore((s) => s.closePicker);
+  const isScreenActive = computerSession.active;
+  const hasAttachedScreen = buildScreenChatContext({
+    attachedToChat,
+    latestCapture: computerCapture,
+    session: computerSession,
+  }).attached;
 
   const [disclosureAck, setDisclosureAck] = useState<boolean>(() => {
     try {
@@ -170,6 +185,7 @@ export default function ChatView({
 
   const [isDragging, setIsDragging] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [formatsModalOpen, setFormatsModalOpen] = useState(false);
   const [stageExpanded, setStageExpanded] = useState(true);
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [editCandText, setEditCandText] = useState('');
@@ -178,14 +194,35 @@ export default function ChatView({
   const [editingMsgText, setEditingMsgText] = useState('');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesListRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const toolsBtnRef = useRef<HTMLButtonElement>(null);
   const pttStartedAtRef = useRef<number>(0);
   const dragDepthRef = useRef<number>(0);
+  const prevMsgCountRef = useRef<number>(messages.length);
+  const restoredForConvRef = useRef<string | null>(null);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, streamingText, isStreaming]);
+    const convKey = currentConversationId || DRAFT_CONV_KEY;
+    const listEl = messagesListRef.current;
+    const saved = CONVERSATION_SCROLL_MEMORY.get(convKey);
+
+    if (restoredForConvRef.current !== convKey) {
+      restoredForConvRef.current = convKey;
+      prevMsgCountRef.current = messages.length;
+      if (listEl && saved && !saved.nearBottom) {
+        listEl.scrollTop = saved.scrollTop;
+        return;
+      }
+      messagesEndRef.current?.scrollIntoView({ behavior: 'auto' });
+      return;
+    }
+
+    if (messages.length !== prevMsgCountRef.current || isStreaming) {
+      prevMsgCountRef.current = messages.length;
+      messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [currentConversationId, messages.length, streamingText, isStreaming]);
 
   const activeAttachments = useMemo(
     () => byConv[currentConversationId || DRAFT_CONV_KEY] ?? [],
@@ -193,6 +230,7 @@ export default function ChatView({
   );
 
   const hasReadyAttachments = activeAttachments.some((a) => a.status === 'ready');
+  const hasReadyPdf = activeAttachments.some((a) => a.kind === 'pdf' && a.status === 'ready');
   const hasReadyImages = activeAttachments.some((a) => a.kind === 'image' && a.status === 'ready');
   const needsVisionConsent =
     hasReadyImages && !visionConsentGranted && !routingPolicy?.localOnly;
@@ -245,7 +283,7 @@ export default function ChatView({
   const handleSend = async () => {
     if (isStreaming || needsVisionConsent) return;
     const text = input.trim();
-    if (!text && !hasReadyAttachments) return;
+    if (!text && !hasReadyAttachments && !hasAttachedScreen) return;
     if (isSpeaking && voiceSettings.bargeIn) {
       stopSpeaking();
     }
@@ -466,15 +504,6 @@ export default function ChatView({
         <div className="chat-tool-triggers">
           <button
             type="button"
-            className={`chat-tool-btn ${activeDrawer === 'study' ? 'chat-tool-btn-active' : ''}`}
-            onClick={() => onToggleDrawer('study')}
-          >
-            <BookOpen size={14} aria-hidden="true" />
-            <span>{t('chat.toolsStudy')}</span>
-          </button>
-
-          <button
-            type="button"
             className={`chat-tool-btn ${activeDrawer === 'tasks' ? 'chat-tool-btn-active' : ''}`}
             onClick={() => onToggleDrawer('tasks')}
           >
@@ -488,11 +517,21 @@ export default function ChatView({
           <button
             type="button"
             className={`chat-tool-btn ${activeDrawer === 'computer' ? 'chat-tool-btn-active' : ''}`}
-            onClick={() => onToggleDrawer('computer')}
+            onClick={() => {
+              if (activeDrawer === 'computer' || isScreenActive || attachedToChat) {
+                onToggleDrawer('computer');
+              } else {
+                openScreenPicker('inspect_once');
+              }
+            }}
           >
             <Monitor size={14} aria-hidden="true" />
             <span>{t('chat.toolsScreen')}</span>
-            {isScreenActive && <span className="chat-tool-badge">LIVE</span>}
+            {isScreenActive && (
+              <span className="chat-tool-badge">
+                {computerSession.paused ? t('computer.sessionPausedBadge') : 'LIVE'}
+              </span>
+            )}
           </button>
         </div>
 
@@ -586,7 +625,19 @@ export default function ChatView({
       )}
 
       {/* Messages area */}
-      <div className="chat-messages">
+      <div
+        ref={messagesListRef}
+        className="chat-messages"
+        onScroll={(e) => {
+          const el = e.currentTarget;
+          const convKey = currentConversationId || DRAFT_CONV_KEY;
+          const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 48;
+          CONVERSATION_SCROLL_MEMORY.set(convKey, {
+            scrollTop: el.scrollTop,
+            nearBottom,
+          });
+        }}
+      >
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
             <div className="chat-welcome-stage">
@@ -913,10 +964,10 @@ export default function ChatView({
           </div>
         )}
 
-        {(error || voiceError || attachmentError) && (
+        {(error || voiceError) && (
           <div className="chat-error" role="alert">
             <span>
-              <AlertTriangle size={14} aria-hidden="true" /> {error || voiceError || attachmentError}
+              <AlertTriangle size={14} aria-hidden="true" /> {error || voiceError}
             </span>
             <button
               type="button"
@@ -924,7 +975,6 @@ export default function ChatView({
               onClick={() => {
                 clearError();
                 clearVoiceError();
-                clearAttachmentError();
               }}
             >
               {t('chat.dismissError')}
@@ -982,84 +1032,39 @@ export default function ChatView({
           <div className="chat-usage-hint">{t('chat.parsingAttachments')}</div>
         )}
 
-        {activeAttachments.length > 0 && (
-          <div className="attachment-strip">
-            {activeAttachments.map((att) => {
-              const IconComp =
-                att.status !== 'ready'
-                  ? FileWarning
-                  : att.kind === 'image'
-                    ? ImageIcon
-                    : att.kind === 'xlsx'
-                      ? FileSpreadsheet
-                      : FileText;
-
-              return (
-                <div
-                  key={att.id}
-                  className={`attachment-card ${
-                    att.status !== 'ready' ? 'attachment-card-error' : ''
-                  }`}
-                >
-                  <div className="attachment-card-main">
-                    <IconComp size={15} aria-hidden="true" />
-                    <div className="attachment-card-meta">
-                      <strong title={att.fileName}>{att.fileName}</strong>
-                      <span>
-                        {att.status === 'ready'
-                          ? `${formatByteSize(att.byteLength)}${
-                              att.numPages
-                                ? ` · ${att.numPages} p`
-                                : att.itemCount
-                                  ? ` · ${att.itemCount}`
-                                  : ''
-                            }`
-                          : `${att.failureStage ? `[${att.failureStage}] ` : ''}${att.error ?? ''}`}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="attachment-card-actions">
-                    {att.kind === 'pdf' && att.status === 'ready' && (
-                      <button
-                        type="button"
-                        className="cap-badge"
-                        onClick={() => {
-                          setActivePdfDocId(att.id);
-                          if (activeDrawer !== 'study') onToggleDrawer('study');
-                        }}
-                      >
-                        {t('chat.openPdfInDrawer')}
-                      </button>
-                    )}
-                    {att.status === 'error' && (
-                      <Tooltip content={t('chat.retryAttachment')}>
-                        <button
-                          type="button"
-                          className="chat-error-dismiss"
-                          aria-label={t('chat.retryAttachment')}
-                          onClick={() =>
-                            void retryAttachment(currentConversationId, att.id, langHint)
-                          }
-                        >
-                          <RotateCcw size={13} />
-                        </button>
-                      </Tooltip>
-                    )}
-                    <button
-                      type="button"
-                      className="chat-error-dismiss"
-                      aria-label={t('chat.removeAttachment')}
-                      title={t('chat.removeAttachment')}
-                      onClick={() => void removeAttachment(currentConversationId, att.id)}
-                    >
-                      <X size={13} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
+        {attachmentError && (
+          <div className="chat-error" style={{ marginBottom: 8 }} role="alert">
+            <span>
+              <AlertTriangle size={14} aria-hidden="true" /> {attachmentError}
+            </span>
+            <button
+              type="button"
+              className="chat-error-dismiss"
+              onClick={clearAttachmentError}
+            >
+              {t('chat.dismissError')}
+            </button>
           </div>
         )}
+
+        <ChatAttachmentsBar
+          attachments={activeAttachments}
+          locale={langHint}
+          formatsModalOpen={formatsModalOpen}
+          onOpenFormatsModal={() => setFormatsModalOpen(true)}
+          onCloseFormatsModal={() => setFormatsModalOpen(false)}
+          onOpenPdfStudy={(docId) => {
+            setActivePdfDocId(docId);
+            if (activeDrawer !== 'study') onToggleDrawer('study');
+          }}
+          onContextualPrompt={(promptText) => {
+            setInput(promptText);
+            setToolsOpen(false);
+            inputRef.current?.focus();
+          }}
+          onRetryAttachment={(docId) => void retryAttachment(currentConversationId, docId, langHint)}
+          onRemoveAttachment={(docId) => void removeAttachment(currentConversationId, docId)}
+        />
 
         {needsVisionConsent && (
           <div className="cloud-disclosure-banner" style={{ margin: '0 0 8px' }} role="alert">
@@ -1100,6 +1105,13 @@ export default function ChatView({
           </div>
         )}
 
+        <ChatScreenBar
+          onQuickAsk={(q) => void sendMessage(q)}
+          onOpenDrawer={() => {
+            if (activeDrawer !== 'computer') onToggleDrawer('computer');
+          }}
+        />
+
         <div className="composer-tools-wrap">
           <Popover
             open={toolsOpen}
@@ -1120,6 +1132,17 @@ export default function ChatView({
                 }}
               >
                 <Paperclip size={14} /> <span>{t('chat.attachFilesBtn')}</span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  setFormatsModalOpen(true);
+                }}
+              >
+                <Info size={14} /> <span>{t('chat.formatsBtn')}</span>
               </button>
 
               {hasReadyAttachments && (
@@ -1157,16 +1180,18 @@ export default function ChatView({
                 </span>
               </button>
 
-              <button
-                type="button"
-                className="tools-popover-item"
-                onClick={() => {
-                  setToolsOpen(false);
-                  onToggleDrawer('study');
-                }}
-              >
-                <BookOpen size={14} /> <span>{t('chat.toolsStudy')}</span>
-              </button>
+              {hasReadyPdf && (
+                <button
+                  type="button"
+                  className="tools-popover-item"
+                  onClick={() => {
+                    setToolsOpen(false);
+                    onToggleDrawer('study');
+                  }}
+                >
+                  <BookOpen size={14} /> <span>{t('chat.openPdfStudyContextual')}</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1184,10 +1209,32 @@ export default function ChatView({
                 className="tools-popover-item"
                 onClick={() => {
                   setToolsOpen(false);
+                  openScreenPicker('inspect_once');
+                }}
+              >
+                <Camera size={14} /> <span>{t('computer.inspectOnceAction')}</span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
+                  openScreenPicker('session');
+                }}
+              >
+                <Radio size={14} /> <span>{t('computer.startObservationAction')}</span>
+              </button>
+
+              <button
+                type="button"
+                className="tools-popover-item"
+                onClick={() => {
+                  setToolsOpen(false);
                   onToggleDrawer('computer');
                 }}
               >
-                <Monitor size={14} /> <span>{t('chat.toolsScreen')}</span>
+                <Monitor size={14} /> <span>{t('computer.openWorkspaceAction')}</span>
               </button>
           </Popover>
 
@@ -1275,7 +1322,7 @@ export default function ChatView({
                 type="button"
                 className="chat-send-btn"
                 onClick={() => void handleSend()}
-                disabled={(!input.trim() && !hasReadyAttachments) || needsVisionConsent}
+                disabled={(!input.trim() && !hasReadyAttachments && !hasAttachedScreen) || needsVisionConsent}
                 aria-label={t('chat.send')}
               >
                 <Send size={16} />
@@ -1284,6 +1331,13 @@ export default function ChatView({
           </div>
         </div>
       </div>
+
+      <ScreenAssistPickerModal
+        onOpenFullWorkspace={() => {
+          closeScreenPicker();
+          if (activeDrawer !== 'computer') onToggleDrawer('computer');
+        }}
+      />
     </div>
   );
 }

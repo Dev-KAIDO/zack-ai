@@ -7,7 +7,7 @@
  * @module main/index
  */
 
-import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen } from 'electron';
+import { app, BrowserWindow, globalShortcut, ipcMain, powerMonitor, screen, Tray } from 'electron';
 import log from 'electron-log';
 import path from 'path';
 import { IPC } from '../shared/constants/ipc-channels';
@@ -87,6 +87,7 @@ app.on('child-process-gone', (_event, details) => {
 
 let mainWindow: BrowserWindow | null = null;
 let petWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
 
 // Ensure single instance on Windows
 const gotSingleInstanceLock = app.requestSingleInstanceLock();
@@ -109,7 +110,7 @@ if (!gotSingleInstanceLock) {
 
     mainWindow = createMainWindow();
     petWindow = createPetWindow(initialPetSettings);
-    createTray(mainWindow, petWindow, preferences);
+    tray = createTray(mainWindow, petWindow, preferences);
 
     setupWindowIPC(mainWindow);
     setupPetIPC(petWindow, mainWindow, preferences);
@@ -296,10 +297,17 @@ if (!gotSingleInstanceLock) {
 
   app.on('before-quit', () => {
     setQuitting(true);
+    if (petWindow && !petWindow.isDestroyed()) {
+      petWindow.close();
+    }
   });
 
   app.on('will-quit', () => {
     globalShortcut.unregisterAll();
+    if (tray && !tray.isDestroyed()) {
+      tray.destroy();
+      tray = null;
+    }
   });
 
   app.on('activate', () => {

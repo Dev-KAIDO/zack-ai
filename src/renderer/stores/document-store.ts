@@ -6,8 +6,8 @@
  * @module renderer/stores/document-store
  */
 
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { create } from 'zustand';
 import {
   chunkPdfPages,
@@ -638,12 +638,17 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
           query,
           { maxChunks: 6, maxTotalChars: 9000 }
         );
+        const scannedNote =
+          (doc.emptyTextPages?.length ?? 0) > 0
+            ? `\n[Note: Pages without selectable text (possibly scanned images): ${doc.emptyTextPages!.join(', ')}. Offer Vision OCR inside the PDF Study viewer if the user asks about those pages.]`
+            : '';
+
         if (retrieved.chunks.length > 0) {
           const formatted = retrieved.chunks
             .map((c) => `[Page ${c.pageNumber}] ${c.text}`)
             .join('\n\n');
           sections.push(
-            `[Attached PDF: ${doc.fileName} (${doc.numPages ?? '?'} pages; retrieved pages ${retrieved.retrievedPages.join(', ')})]\n${formatted}`
+            `[Attached PDF: ${doc.fileName} (${doc.numPages ?? '?'} pages; retrieved pages ${retrieved.retrievedPages.join(', ')})]\n${formatted}${scannedNote}`
           );
         } else {
           sections.push(
@@ -659,6 +664,10 @@ export const useDocumentStore = create<DocumentStoreState>((set, get) => ({
             ? `${doc.extractedText.slice(0, 10_000)}\n[...excerpted...]`
             : doc.extractedText;
         sections.push(`[Attached ${doc.kind.toUpperCase()}: ${doc.fileName}]\n${excerpt}`);
+      } else {
+        sections.push(
+          `[Attached ${doc.kind.toUpperCase()}: ${doc.fileName} — No readable text content extracted${doc.warning ? ` (${doc.warning})` : ''}]`
+        );
       }
     }
 

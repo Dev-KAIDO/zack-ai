@@ -375,6 +375,9 @@ export default function ComputerAssistView() {
                       {t(`tasks.risk.${pendingAction.riskLevel}`)}
                     </span>
                   </div>
+                  {pendingAction.riskLevel === 'high' && (
+                    <p className="guidance-warnings">{t('computer.highRiskWarningNote')}</p>
+                  )}
                   <p className="approval-summary">{pendingAction.reason}</p>
                   <pre className="approval-preview" dir="ltr">
                     {pendingAction.preview}

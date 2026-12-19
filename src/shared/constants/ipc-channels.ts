@@ -85,6 +85,7 @@ export const IPC = {
   COMPUTER_CAPTURE_SESSION_FRAME: 'computer:captureSessionFrame',
   COMPUTER_ANALYZE_SCREEN: 'computer:analyzeScreen',
   COMPUTER_EXECUTE_ACTION: 'computer:executeAction',
+  COMPUTER_CLEAR_CAPTURE: 'computer:clearCapture',
 
   // ── Voice & Audio System ──
   VOICE_GET_SETTINGS: 'voice:getSettings',

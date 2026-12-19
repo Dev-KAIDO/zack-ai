@@ -10,9 +10,10 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { BookOpen, Bot, Mic, Monitor, Pause, Radio, X } from 'lucide-react';
+import { BookOpen, Bot, Mic, Monitor, Pause, Radio, RefreshCw, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import ChatView, { type WorkspaceDrawer } from './components/chat/ChatView';
+import { preloadAllCelestialTextures } from './celestial/texture-manifest';
 import Sidebar, { type AppView } from './components/layout/Sidebar';
 import TitleBar from './components/layout/TitleBar';
 import CharactersView from './features/characters/CharactersView';
@@ -33,6 +34,15 @@ function formatCountdown(expiresAt?: number, now = Date.now()): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function formatBannerTime(timestamp?: number, locale = 'ar-SA'): string {
+  if (!timestamp) return '—';
+  return new Date(timestamp).toLocaleTimeString(locale, {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
 export default function App() {
   const { t, i18n } = useTranslation();
   const [currentView, setCurrentView] = useState<AppView>('chat');
@@ -47,6 +57,7 @@ export default function App() {
   const reducedMotion = useChatStore((state) => state.petSettings.reducedMotion);
 
   const session = useComputerStore((state) => state.session);
+  const computerBusy = useComputerStore((state) => state.isBusy);
   const pauseSession = useComputerStore((state) => state.pauseSession);
   const resumeSession = useComputerStore((state) => state.resumeSession);
   const stopSession = useComputerStore((state) => state.stopSession);
@@ -57,6 +68,7 @@ export default function App() {
   const sendChatMessage = useChatStore((state) => state.sendMessage);
 
   useEffect(() => {
+    preloadAllCelestialTextures();
     void initializeChat();
     void initializeAgent();
     void initializeComputer();
@@ -144,8 +156,23 @@ export default function App() {
                 {t('computer.bannerCaptures', { count: session.capturesCount })}
               </span>
             )}
+            <span className="cap-badge" dir="ltr">
+              {t('computer.lastUpdateLabel')}:{' '}
+              {formatBannerTime(session.lastCaptureAt, i18n.language === 'en' ? 'en-US' : 'ar-SA')}
+            </span>
           </div>
           <div className="capture-banner-actions">
+            {!session.paused && (
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={computerBusy}
+                onClick={() => void captureSessionFrame()}
+                title={t('computer.captureFrameBtn')}
+              >
+                <RefreshCw size={13} aria-hidden="true" />
+              </button>
+            )}
             {session.paused ? (
               <button type="button" className="btn-secondary" onClick={() => void resumeSession()}>
                 {t('computer.resumeBtn')}

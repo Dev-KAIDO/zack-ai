@@ -11,38 +11,40 @@
   color-scheme: dark;
 
   /* Core Night-Sky & Space Backdrop */
-  --space-void: #03040a;
-  --space-abyss: #060913;
-  --space-panel: rgba(24, 29, 43, 0.34);
-  --space-chrome: rgba(16, 20, 32, 0.42);
-  --space-elevated: rgba(34, 40, 58, 0.38);
-  --space-card: rgba(30, 35, 52, 0.33);
-  --space-input: rgba(22, 26, 40, 0.44);
-  --space-hover: rgba(255, 255, 255, 0.11);
-  --space-active: rgba(216, 166, 87, 0.18);
+  --space-void: #02050d;
+  --space-abyss: #060b18;
+  --space-panel: rgba(17, 23, 39, 0.38);
+  --space-chrome: rgba(12, 17, 30, 0.48);
+  --space-elevated: rgba(31, 39, 59, 0.36);
+  --space-card: rgba(29, 36, 56, 0.34);
+  --space-input: rgba(20, 26, 42, 0.44);
+  --space-hover: rgba(255, 255, 255, 0.12);
+  --space-active: rgba(216, 166, 87, 0.16);
 
-  /* Smoky Translucent Frosted Glass Primitives */
-  --glass-surface: rgba(38, 44, 62, 0.36);
-  --glass-control-bg: rgba(48, 54, 74, 0.36);
-  --glass-popover-bg: rgba(22, 26, 40, 0.72);
-  --glass-blur: blur(26px) saturate(1.42);
-  --glass-blur-heavy: blur(30px) saturate(1.48);
+  /* Smoky Translucent Frosted Glass Primitives (4 Elevation Tiers) */
+  --glass-surface: rgba(34, 42, 62, 0.34);
+  --glass-control-bg: rgba(44, 53, 76, 0.34);
+  --glass-popover-bg: rgba(16, 22, 37, 0.8);
+  --glass-modal-bg: rgba(15, 20, 34, 0.86);
+  --glass-blur: blur(24px) saturate(1.42);
+  --glass-blur-heavy: blur(28px) saturate(1.48);
   --glass-sheen: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.14) 0%,
-    rgba(218, 226, 245, 0.04) 46%,
-    rgba(216, 152, 98, 0.085) 100%
+    rgba(255, 255, 255, 0.16) 0%,
+    rgba(218, 229, 248, 0.05) 48%,
+    rgba(168, 192, 232, 0.05) 100%
   );
   --glass-edge: rgba(255, 255, 255, 0.21);
+  --glass-divider: rgba(255, 255, 255, 0.085);
   --glass-specular:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
     inset 0 -1px 0 rgba(255, 255, 255, 0.06);
   --glass-pill-active: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.18) 0%,
-    rgba(216, 166, 87, 0.16) 100%
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(216, 166, 87, 0.14) 100%
   );
-  --glass-pill-border: rgba(248, 250, 255, 0.32);
+  --glass-pill-border: rgba(248, 250, 255, 0.34);
 
   /* Celestial Accents & Semantics */
   --accent-stellar: #d8a657;

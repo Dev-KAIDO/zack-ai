@@ -180,19 +180,34 @@ export class VoiceAudioEngine {
     const supportedMime = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
     this.recordedMimeType = supportedMime ? supportedMime.split(';')[0] : 'audio/webm';
 
-    const recorder = supportedMime
-      ? new MediaRecorder(stream, { mimeType: supportedMime })
-      : new MediaRecorder(stream);
+    let recorder: MediaRecorder;
+    try {
+      recorder = supportedMime
+        ? new MediaRecorder(stream, { mimeType: supportedMime })
+        : new MediaRecorder(stream);
 
-    recorder.ondataavailable = (ev) => {
-      if (ev.data.size > 0) {
-        this.recordedChunks.push(ev.data);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) {
+          this.recordedChunks.push(ev.data);
+        }
+      };
+      recorder.onerror = () => {
+        this.recordedChunks = [];
+      };
+      recorder.start(150);
+    } catch (recorderErr) {
+      for (const track of stream.getTracks()) {
+        try {
+          track.stop();
+        } catch {
+          // Ignore track stop errors during cleanup
+        }
       }
-    };
-    recorder.onerror = () => {
+      this.mediaStream = null;
+      this.mediaRecorder = null;
       this.recordedChunks = [];
-    };
-    recorder.start(150);
+      throw recorderErr;
+    }
     this.mediaRecorder = recorder;
     this.recordStartedAtMs = Date.now();
 
@@ -304,6 +319,7 @@ export class VoiceAudioEngine {
     onDeviceWarning?: (reason: string) => void
   ): Promise<void> {
     this.stopSpeaking(onAmplitude);
+    const playGen = ++this.speechGen;
 
     const blob = base64ToBlob(params.audioBase64, params.mimeType || 'audio/wav');
     const url = URL.createObjectURL(blob);
@@ -327,9 +343,13 @@ export class VoiceAudioEngine {
       }
     }
 
+    if (playGen !== this.speechGen) {
+      URL.revokeObjectURL(url);
+      return;
+    }
+
     this.activeAudio = audio;
     this.activeBlobUrl = url;
-    const playGen = ++this.speechGen;
 
     let settled = false;
     const cleanup = () => {
@@ -353,6 +373,7 @@ export class VoiceAudioEngine {
       audio.onended = null;
       audio.onerror = null;
       cleanup();
+      if (playGen !== this.speechGen) return;
       if (errReason) {
         onError?.(errReason);
       } else {
@@ -473,6 +494,7 @@ export class VoiceAudioEngine {
         this.speechWatchdogTimer = null;
       }
       onAmplitude(0);
+      if (currentGen !== this.speechGen) return;
       if (errReason) {
         onError?.(errReason);
       } else {
@@ -489,20 +511,33 @@ export class VoiceAudioEngine {
       } catch {
         // Ignore
       }
-      onDeviceWarning?.('Browser speech watchdog timed out and restored idle state cleanly.');
-      finish();
+      if (!started) {
+        const reason = 'Browser speech synthesizer timed out before producing audio.';
+        onDeviceWarning?.(reason);
+        finish(reason);
+      } else {
+        onDeviceWarning?.('Browser speech watchdog timed out and restored idle state cleanly.');
+        finish();
+      }
     }, watchdogMs);
 
-    // If Chromium fails to begin speaking (e.g., missing voice language pack), restore state quickly
+    // If Chromium fails to begin speaking (e.g., missing voice language pack), report error loudly
     startCheckTimer = setTimeout(() => {
       if (currentGen !== this.speechGen || finished || started) return;
       if (!window.speechSynthesis.speaking && !window.speechSynthesis.pending) {
-        onDeviceWarning?.(
+        const errReason =
           voices.length === 0 || !match
-            ? 'System speech did not start because no matching OS speech voice responded.'
-            : 'System speech synthesizer stayed idle.'
-        );
-        finish();
+            ? params.language === 'ar'
+              ? 'No Arabic speech voice is available in Windows OneCore/Chromium; speech could not start.'
+              : 'System speech did not start because no matching OS speech voice responded.'
+            : 'System speech synthesizer stayed idle.';
+        try {
+          window.speechSynthesis.cancel();
+        } catch {
+          // Ignore
+        }
+        onDeviceWarning?.(errReason);
+        finish(errReason);
       }
     }, 2200);
 

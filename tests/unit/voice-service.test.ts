@@ -34,6 +34,7 @@ import { resolveMicErrorMessage, VoiceAudioEngine } from '../../src/renderer/voi
 import { SecureStorage } from '../../src/main/providers/secure-storage';
 import { CHARACTER_CATALOG } from '../../src/shared/characters/catalog';
 import { resolveSpeechTelemetrySample } from '../../src/shared/celestial/speech-telemetry';
+import { useVoiceStore } from '../../src/renderer/stores/voice-store';
 
 function createMemBackend<T = unknown>(): { get(k: string): T | undefined; set(k: string, v: T): void } {
   const m = new Map<string, T>();
@@ -466,6 +467,151 @@ describe('Voice Service, WAV Lip-Sync, and Gemini STT', () => {
     } finally {
       globalThis.Audio = prevAudio;
       globalThis.URL = prevUrl;
+    }
+  });
+
+  it('reports explicit error when Chromium speechSynthesis stays idle instead of failing silently', async () => {
+    vi.useFakeTimers();
+    const prevWindow = globalThis.window;
+    const prevUtterance = (globalThis as Record<string, unknown>).SpeechSynthesisUtterance;
+
+    class MockUtterance {
+      lang = '';
+      rate = 1;
+      pitch = 1;
+      volume = 1;
+      voice: unknown = null;
+      onstart: (() => void) | null = null;
+      onboundary: (() => void) | null = null;
+      onend: (() => void) | null = null;
+      onerror: ((ev: unknown) => void) | null = null;
+      constructor(public text: string) {}
+    }
+
+    (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = MockUtterance;
+    (globalThis as Record<string, unknown>).window = {
+      speechSynthesis: {
+        speaking: false,
+        pending: false,
+        getVoices: () => [{ name: 'English Desktop', lang: 'en-US', voiceURI: 'en-US' }],
+        speak: vi.fn(),
+        cancel: vi.fn(),
+      },
+    };
+
+    try {
+      const engine = new VoiceAudioEngine();
+      const onAmp = vi.fn();
+      const onDone = vi.fn();
+      const onErr = vi.fn();
+      const onWarn = vi.fn();
+
+      const speakPromise = engine.speakWithBrowserFallback(
+        { text: 'مرحبا بك', language: 'ar', speed: 1, volume: 0.9 },
+        onAmp,
+        onDone,
+        onErr,
+        onWarn
+      );
+      await vi.advanceTimersByTimeAsync(2500);
+      await speakPromise;
+
+      expect(onErr).toHaveBeenCalledTimes(1);
+      expect(onErr.mock.calls[0][0]).toContain('Arabic');
+      expect(onDone).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+      (globalThis as Record<string, unknown>).window = prevWindow;
+      (globalThis as Record<string, unknown>).SpeechSynthesisUtterance = prevUtterance;
+    }
+  });
+
+  it('stops all mic stream tracks cleanly if MediaRecorder creation throws', async () => {
+    const stopTrack = vi.fn();
+
+    vi.stubGlobal('navigator', {
+      mediaDevices: {
+        getUserMedia: vi.fn(async () => ({
+          getTracks: () => [{ stop: stopTrack }],
+          getAudioTracks: () => [{ onended: null, stop: stopTrack }],
+        })),
+      },
+    });
+    const BrokenMediaRecorder = vi.fn(() => {
+      throw new Error('Unsupported codec initialization');
+    }) as unknown as { isTypeSupported: (t: string) => boolean };
+    BrokenMediaRecorder.isTypeSupported = () => false;
+    vi.stubGlobal('MediaRecorder', BrokenMediaRecorder);
+
+    try {
+      const engine = new VoiceAudioEngine();
+      await expect(
+        engine.startRecording({ deviceId: 'default', noiseSuppression: true }, vi.fn())
+      ).rejects.toThrow('Unsupported codec initialization');
+      expect(stopTrack).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('ignores stale async synthesis response when stopSpeaking interrupts speakText mid-flight', async () => {
+    let resolveSynth!: (val: unknown) => void;
+    const synthPromise = new Promise((res) => {
+      resolveSynth = res;
+    });
+
+    const updateState = vi.fn();
+    vi.stubGlobal('window', {
+      speechSynthesis: {
+        getVoices: () => [],
+        cancel: vi.fn(),
+      },
+      electronAPI: {
+        voice: {
+          synthesize: vi.fn(() => synthPromise),
+          onSettingsChanged: vi.fn(),
+          sendLipSync: vi.fn(),
+        },
+        chat: {
+          updateState,
+          updateSpeechAmplitude: vi.fn(),
+        },
+      },
+    });
+
+    try {
+      useVoiceStore.setState({
+        isSpeaking: false,
+        speakingMessageId: null,
+        speakingAmplitude: 0,
+        diagnostics: [],
+        error: null,
+      });
+
+      const speakTask = useVoiceStore.getState().speakText('Hello world', 'en', 'earth', 'msg-race-1');
+      expect(useVoiceStore.getState().isSpeaking).toBe(true);
+
+      // User stops / barges in while synthesize IPC is still resolving
+      useVoiceStore.getState().stopSpeaking();
+      expect(useVoiceStore.getState().isSpeaking).toBe(false);
+
+      resolveSynth({
+        audioBase64: Buffer.from('fake-wav').toString('base64'),
+        mimeType: 'audio/wav',
+        providerId: 'windows-sapi',
+        language: 'en',
+        frames: [],
+        useBrowserSpeechFallback: true,
+      });
+      await speakTask;
+
+      expect(useVoiceStore.getState().isSpeaking).toBe(false);
+      expect(useVoiceStore.getState().speakingMessageId).toBeNull();
+      expect(
+        useVoiceStore.getState().diagnostics.some((d) => d.stage === 'tts_playback_done')
+      ).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

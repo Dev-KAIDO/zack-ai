@@ -31,6 +31,7 @@ import {
   MANUAL_INTERACTION_PRIORITY_MS,
   resolveBubbleSchedule,
   resolvePetWindowMetrics,
+  selectNextPatrolTarget,
 } from '../../src/shared/celestial';
 import { DEFAULT_PET_SETTINGS } from '../../src/main/storage/preferences-store';
 
@@ -261,7 +262,7 @@ describe('clampPetCoordinates & Wide Autonomous Patrol (Phase 4)', () => {
     }
   });
 
-  it('uses setPosition when window dimensions match and deduplicates identical rounded coords', () => {
+  it('locks preset bounds against Windows DPI creep via setBounds and deduplicates unchanged rounded coords', () => {
     let curBounds = { x: 100, y: 120, width: 336, height: 356 };
     const setPosition = vi.fn((nx: number, ny: number) => {
       curBounds = { ...curBounds, x: nx, y: ny };
@@ -277,26 +278,68 @@ describe('clampPetCoordinates & Wide Autonomous Patrol (Phase 4)', () => {
 
     const p1 = movePetWindowSafely(mockWin, 210.4, 180.2, 336, 356, null);
     expect(p1).toEqual({ x: 210, y: 180 });
-    expect(setPosition).toHaveBeenCalledTimes(1);
-    expect(setBounds).not.toHaveBeenCalled();
+    expect(setBounds).toHaveBeenCalledTimes(1);
+    expect(setBounds).toHaveBeenLastCalledWith({ x: 210, y: 180, width: 336, height: 356 });
+    expect(setPosition).not.toHaveBeenCalled();
 
-    // Same rounded integer coordinate -> skipped completely
+    // Same rounded integer coordinate with matching +/-1px DPI rounding -> skipped completely
+    curBounds = { x: 210, y: 180, width: 337, height: 357 };
     const p2 = movePetWindowSafely(mockWin, 210.2, 180.4, 336, 356, p1);
     expect(p2).toEqual({ x: 210, y: 180 });
-    expect(setPosition).toHaveBeenCalledTimes(1);
-    expect(setBounds).not.toHaveBeenCalled();
+    expect(setBounds).toHaveBeenCalledTimes(1);
 
-    // Simulated +/-1px Windows fractional DPI rounding keeps using setPosition cleanly
-    curBounds = { x: 210, y: 180, width: 337, height: 357 };
+    // Moving to a new integer coordinate preserves exact preset width/height without setPosition creep
     const pDpi = movePetWindowSafely(mockWin, 218.2, 188.6, 336, 356, p2);
     expect(pDpi).toEqual({ x: 218, y: 189 });
-    expect(setPosition).toHaveBeenCalledTimes(2);
-    expect(setBounds).not.toHaveBeenCalled();
+    expect(setBounds).toHaveBeenCalledTimes(2);
+    expect(setBounds).toHaveBeenLastCalledWith({ x: 218, y: 189, width: 336, height: 356 });
 
-    // Genuine larger dimension drift restores preset dimensions once via setBounds
+    // Genuine larger dimension drift repairs bounds immediately on exact target coordinates
     curBounds = { x: 218, y: 189, width: 360, height: 380 };
-    const p3 = movePetWindowSafely(mockWin, 225.7, 195.1, 336, 356, pDpi);
-    expect(p3).toEqual({ x: 226, y: 195 });
-    expect(setBounds).toHaveBeenCalledWith({ x: 226, y: 195, width: 336, height: 356 });
+    const p3 = movePetWindowSafely(mockWin, 218.0, 189.0, 336, 356, pDpi);
+    expect(p3).toEqual({ x: 218, y: 189 });
+    expect(setBounds).toHaveBeenCalledTimes(3);
+    expect(setBounds).toHaveBeenLastCalledWith({ x: 218, y: 189, width: 336, height: 356 });
+  });
+
+  it('selects varied non-repeating destinations across all screen quadrants across DPI scales', () => {
+    const med = resolvePetWindowMetrics('medium');
+    const workArea125 = { x: 0, y: 0, width: 1536, height: 824 };
+    const waypoints = computeSafePatrolWaypoints({
+      anchorX: 1176,
+      anchorY: 444,
+      winWidth: med.windowWidth,
+      winHeight: med.windowHeight,
+      workArea: workArea125,
+      patrolRange: 'wide',
+    });
+
+    expect(waypoints.length).toBeGreaterThanOrEqual(8);
+    let cur = { x: 1176, y: 444 };
+    let recent: string[] = [];
+    const visited = new Set<string>();
+
+    for (let step = 0; step < 6; step++) {
+      const pick = selectNextPatrolTarget({
+        currentPos: cur,
+        waypoints,
+        recentKeys: recent,
+        stepCount: step,
+        minHopPx: 200,
+      });
+      const k = `${pick.target.x},${pick.target.y}`;
+      // Never immediately repeat same spot
+      expect(k).not.toBe(`${cur.x},${cur.y}`);
+      expect(pick.target.x).toBeGreaterThanOrEqual(workArea125.x);
+      expect(pick.target.y).toBeGreaterThanOrEqual(workArea125.y);
+      expect(pick.target.x + med.windowWidth).toBeLessThanOrEqual(workArea125.width);
+      expect(pick.target.y + med.windowHeight).toBeLessThanOrEqual(workArea125.height);
+      visited.add(k);
+      cur = pick.target;
+      recent = pick.nextRecentKeys;
+    }
+
+    // Must visit at least 4 distinct desktop zones across 6 steps
+    expect(visited.size).toBeGreaterThanOrEqual(4);
   });
 });

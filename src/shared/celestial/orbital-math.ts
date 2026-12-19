@@ -17,12 +17,12 @@ export interface OrbitalLayoutConfig {
 }
 
 export const DEFAULT_ORBITAL_LAYOUT: OrbitalLayoutConfig = {
-  radiusX: 3.35,
-  radiusZ: 2.35,
-  centerZ: -1.1,
-  elevationY: 0.42,
-  minScale: 0.4,
-  maxScale: 1.28,
+  radiusX: 3.65,
+  radiusZ: 2.65,
+  centerZ: -1.15,
+  elevationY: 0.82,
+  minScale: 0.34,
+  maxScale: 1.32,
 };
 
 export interface OrbitalCameraFraming {
@@ -128,10 +128,12 @@ export function computeOrbitalSlotPose(
   const frontFactor = (Math.cos(theta) + 1) * 0.5;
   const scaleCurve = Math.pow(frontFactor, 1.95);
 
-  const x = Math.sin(theta) * layout.radiusX;
+  // Pull distant rear-orbit entries nicely into upper sky gaps so sin(120°) clears sin(60°) neighbors cleanly
+  const horizontalSpread = layout.radiusX * (1 - 0.42 * (1 - frontFactor));
+  const x = Math.sin(theta) * horizontalSpread;
   const z = Math.cos(theta) * layout.radiusZ + layout.centerZ;
-  // Slightly elevate distant bodies along the tilted orbital plane so siblings remain visible
-  const y = (1 - frontFactor) * layout.elevationY - 0.04;
+  // Smoothly elevate back-arc companions along an inclined orbital crescent
+  const y = Math.pow(1 - frontFactor, 0.85) * layout.elevationY - 0.05;
   const scale =
     (layout.minScale + (layout.maxScale - layout.minScale) * scaleCurve) * bodyBaseScale;
   const brightness = 0.58 + frontFactor * 0.42;

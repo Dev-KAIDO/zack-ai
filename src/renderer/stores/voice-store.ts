@@ -107,12 +107,13 @@ let voiceListenerAttached = false;
 let lastAmpSent = 0;
 let isStartingRecording = false;
 let pendingCancelRecording = false;
+let activeSpeakGeneration = 0;
 
 function emitLipSync(amp: number): void {
   const now = performance.now();
   if (amp > 0.01 && now - lastAmpSent < 33) return;
   lastAmpSent = now;
-  window.electronAPI?.voice?.sendLipSync(amp);
+  window.electronAPI?.voice?.sendLipSync?.(amp);
 }
 
 function detectTextLanguage(text: string): 'ar' | 'en' {
@@ -147,6 +148,16 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     if (!voiceListenerAttached) {
       voiceListenerAttached = true;
       api.onSettingsChanged((settings) => set({ settings }));
+      if (typeof navigator !== 'undefined' && navigator.mediaDevices?.addEventListener) {
+        navigator.mediaDevices.addEventListener('devicechange', () => {
+          void get().refreshProvidersAndDevices();
+        });
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.addEventListener?.('voiceschanged', () => {
+          void get().refreshProvidersAndDevices();
+        });
+      }
     }
 
     const settings = await api.getSettings();
@@ -158,6 +169,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     const api = window.electronAPI?.voice;
     if (!api) return;
 
+    const prevState = get();
     const [provData, mainVoices, browserVoices, devices] = await Promise.all([
       api.listProviders(),
       api.listVoices(),
@@ -171,13 +183,43 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       ...browserVoices.filter((bv) => !seenIds.has(`${bv.providerId}:${bv.id}`)),
     ];
 
-    set({
+    const disconnectWarnings: VoiceDiagnosticEntry[] = [];
+    if (prevState.initialized) {
+      if (
+        prevState.settings.inputDeviceId !== 'default' &&
+        !devices.inputs.some((d) => d.deviceId === prevState.settings.inputDeviceId)
+      ) {
+        disconnectWarnings.push({
+          timestamp: Date.now(),
+          stage: 'stt_start',
+          deviceId: prevState.settings.inputDeviceId,
+          warning: 'Selected microphone device disconnected or became unavailable.',
+        });
+      }
+      if (
+        prevState.settings.outputDeviceId !== 'default' &&
+        !devices.outputs.some((d) => d.deviceId === prevState.settings.outputDeviceId)
+      ) {
+        disconnectWarnings.push({
+          timestamp: Date.now(),
+          stage: 'tts_playback_start',
+          deviceId: prevState.settings.outputDeviceId,
+          warning: 'Selected speaker device disconnected or became unavailable.',
+        });
+      }
+    }
+
+    set((s) => ({
       sttProviders: provData.stt,
       ttsProviders: provData.tts,
       voices: mergedVoices,
       inputDevices: devices.inputs,
       outputDevices: devices.outputs,
-    });
+      diagnostics:
+        disconnectWarnings.length > 0
+          ? [...s.diagnostics, ...disconnectWarnings].slice(-MAX_DIAGNOSTICS)
+          : s.diagnostics,
+    }));
   },
 
   updateSettings: async (patch) => {
@@ -385,6 +427,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
 
     const detectedLang = language ?? detectTextLanguage(clean);
     get().stopSpeaking();
+    const speakGen = ++activeSpeakGeneration;
 
     const activeSpeechProvider =
       settings.ttsProviderId && settings.ttsProviderId !== 'auto'
@@ -406,6 +449,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
     window.electronAPI?.chat.updateState('speaking');
 
     const publishAmplitude = (amp: number) => {
+      if (speakGen !== activeSpeakGeneration) return;
       set({ speakingAmplitude: amp });
       emitLipSync(amp);
     };
@@ -423,6 +467,10 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
             : undefined,
       });
 
+      if (speakGen !== activeSpeakGeneration) {
+        return;
+      }
+
       pushDiag({
         stage: 'tts_resolved',
         characterId,
@@ -439,14 +487,26 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
         missingLocaleNotice: res.voiceLocaleMissing ?? null,
       });
 
+      const playbackStartMs = Date.now();
+      let resolvedVoiceForDiag = res.resolvedVoiceId;
+
       const onDone = () => {
-        pushDiag({ stage: 'tts_playback_done', characterId, providerId: res.providerId });
+        if (speakGen !== activeSpeakGeneration) return;
+        pushDiag({
+          stage: 'tts_playback_done',
+          characterId,
+          providerId: res.providerId,
+          locale: detectedLang,
+          resolvedVoiceId: resolvedVoiceForDiag,
+          durationMs: Math.max(0, Date.now() - playbackStartMs),
+        });
         set({ isSpeaking: false, speakingMessageId: null, speakingAmplitude: 0 });
         emitLipSync(0);
         window.electronAPI?.chat.updateState('idle');
       };
 
       const onPlaybackError = (reason: string) => {
+        if (speakGen !== activeSpeakGeneration) return;
         pushDiag({
           stage: 'tts_error',
           characterId,
@@ -460,6 +520,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
       };
 
       const onDeviceWarning = (warningMsg: string) => {
+        if (speakGen !== activeSpeakGeneration) return;
         pushDiag({
           stage: 'tts_playback_start',
           characterId,
@@ -493,7 +554,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           onDeviceWarning
         );
       } else {
-        await audioEngine.speakWithBrowserFallback(
+        const fallbackMeta = await audioEngine.speakWithBrowserFallback(
           {
             text: clean,
             language: detectedLang,
@@ -508,8 +569,14 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
           onPlaybackError,
           onDeviceWarning
         );
+        if (speakGen === activeSpeakGeneration && fallbackMeta.matchedVoiceName) {
+          resolvedVoiceForDiag = fallbackMeta.matchedVoiceName;
+        }
       }
     } catch (err) {
+      if (speakGen !== activeSpeakGeneration) {
+        return;
+      }
       const msg = err instanceof Error ? err.message : 'تعذر تشغيل الصوت.';
       pushDiag({ stage: 'tts_error', characterId, locale: detectedLang, error: msg });
       set({
@@ -524,6 +591,7 @@ export const useVoiceStore = create<VoiceState>((set, get) => ({
   },
 
   stopSpeaking: () => {
+    activeSpeakGeneration += 1;
     audioEngine.stopSpeaking(emitLipSync);
     if (get().isSpeaking || get().speakingAmplitude > 0) {
       set((s) => ({

@@ -10,12 +10,34 @@
 
 import { execFile } from 'child_process';
 import { promisify } from 'util';
-import type { ProposedComputerAction } from '../../shared/types';
+import type { ProposedComputerAction, RiskLevel } from '../../shared/types';
 
 const execFileAsync = promisify(execFile);
 
 const SENSITIVE_TEXT_OR_TARGET =
   /(password|passcode|pin\b|credit\s*card|cvv|cvc|secret|otp|2fa|payment|checkout|banking|credential|administrator|uac\b|registry\s*editor|كلمة\s*المرور|كلمة\s*السر|رمز\s*التحقق|الدفع|بطاقة\s*الائتمان|مسؤول)/i;
+
+const HIGH_CONSEQUENCE_ACTION_PATTERN =
+  /(submit|delete|remove|uninstall|format|erase|install|confirm|apply|send|publish|transfer|حذف|إزالة|تثبيت|تأكيد|إرسال|نشر|مسح)/i;
+
+const EXCLUDED_ZACK_WINDOW_PATTERN = /^(zack\s*pet|zack\s*ai)$/i;
+
+/**
+ * Classify operational risk level for a proposed computer action so consequential
+ * steps (submit/delete/install/confirm) clearly surface elevated approval warning.
+ */
+export function classifyComputerActionRisk(
+  candidate: Pick<ProposedComputerAction, 'kind' | 'elementName' | 'reason' | 'preview'>
+): RiskLevel {
+  if (candidate.kind === 'focus_window' || candidate.kind === 'scroll_window') {
+    return 'low';
+  }
+  const haystack = `${candidate.elementName ?? ''} ${candidate.reason ?? ''} ${candidate.preview ?? ''}`;
+  if (HIGH_CONSEQUENCE_ACTION_PATTERN.test(haystack)) {
+    return 'high';
+  }
+  return 'medium';
+}
 
 // Fixed PowerShell automation runner reading validated JSON from ZACK_ACTION_JSON
 const RUN_ACTION_SCRIPT = `
@@ -124,6 +146,9 @@ export function validateComputerAction(action: ProposedComputerAction): void {
   }
   if (!action.targetWindowName || !action.targetWindowName.trim()) {
     throw new ComputerActionSafetyError('اسم النافذة المستهدفة مطلوب.');
+  }
+  if (EXCLUDED_ZACK_WINDOW_PATTERN.test(action.targetWindowName.trim())) {
+    throw new ComputerActionSafetyError('تم حظر الإجراء: لا يمكن استهداف نافذة Zack نفسها.');
   }
   if (/(user\s*account\s*control|windows\s*security|credential\s*manager)/i.test(action.targetWindowName)) {
     throw new ComputerActionSafetyError(

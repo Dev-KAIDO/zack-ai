@@ -66,11 +66,13 @@ function stripXmlToText(xml: string, blockTagsPattern: RegExp): string {
   const withBreaks = xml
     .replace(/<w:tab\b[^>]*\/>/gi, '\t')
     .replace(/<w:br\b[^>]*\/>/gi, '\n')
+    .replace(/<\/w:p>\s*(?=<\/w:tc>)/gi, '')
+    .replace(/<\/(?:w:tc|a:tc)>/gi, ' | ')
     .replace(blockTagsPattern, '\n');
   const plain = decodeXmlEntities(withBreaks.replace(/<[^>]+>/g, ''));
   return plain
     .split(/\r?\n/)
-    .map((line) => line.replace(/[ \t]{2,}/g, ' ').trim())
+    .map((line) => line.replace(/[ \t]{2,}/g, ' ').replace(/\|\s*$/, '').trim())
     .filter(Boolean)
     .join('\n');
 }
@@ -364,6 +366,18 @@ export function parseAttachmentBuffer(input: {
     }
 
     if (spec.kind === 'image') {
+      if (byteLength === 0) {
+        return {
+          id,
+          fileName: cleanName,
+          mimeType: mime,
+          byteLength,
+          kind: 'image',
+          status: 'error',
+          failureStage: 'parser',
+          error: isEn ? 'Image file is empty (0 bytes).' : 'ملف الصورة فارغ (0 بايت).',
+        };
+      }
       const normalizedMime = /^image\/(png|jpe?g|webp)$/i.test(mime)
         ? mime.toLowerCase().replace('image/jpg', 'image/jpeg')
         : spec.ext === '.png'
@@ -393,12 +407,14 @@ export function parseAttachmentBuffer(input: {
           byteLength,
           kind: 'unsupported',
           status: 'unsupported',
+          failureStage: 'validation',
           error: isEn
             ? 'Binary null bytes detected; file cannot be parsed safely as UTF-8 text.'
             : 'يحتوي الملف على بيانات ثنائية غير نصية ولا يمكن قراءته كنص UTF-8.',
         };
       }
-      const { text, truncated } = capExtractedText(input.buffer.toString('utf8'));
+      const utf8Raw = input.buffer.toString('utf8').replace(/^\uFEFF/, '');
+      const { text, truncated } = capExtractedText(utf8Raw);
       const lineCount = text ? text.split(/\r?\n/).length : 0;
       return {
         id,
@@ -410,6 +426,15 @@ export function parseAttachmentBuffer(input: {
         extractedText: text,
         truncated,
         itemCount: lineCount,
+        warning: !text
+          ? isEn
+            ? 'The attached text file is empty.'
+            : 'الملف النصي المرفق فارغ.'
+          : truncated
+            ? isEn
+              ? 'Large text file excerpted to safe prompt limit.'
+              : 'تم اختصار الملف النصي إلى الحد الآمن للمحادثة.'
+            : undefined,
       };
     }
 
@@ -433,11 +458,15 @@ export function parseAttachmentBuffer(input: {
       extractedText: text,
       truncated,
       itemCount: extracted.itemCount,
-      warning: truncated
+      warning: !text
         ? isEn
-          ? 'Large document excerpted to safe prompt limit.'
-          : 'تم اختصار النص المستخرج إلى الحد الآمن للمحادثة.'
-        : undefined,
+          ? 'No readable text extracted from this document (it may contain only images or drawings).'
+          : 'لم يُعثر على نص مقروء داخل هذا المستند (قد يحتوي على صور فقط).'
+        : truncated
+          ? isEn
+            ? 'Large document excerpted to safe prompt limit.'
+            : 'تم اختصار النص المستخرج إلى الحد الآمن للمحادثة.'
+          : undefined,
     };
   } catch (err) {
     return {

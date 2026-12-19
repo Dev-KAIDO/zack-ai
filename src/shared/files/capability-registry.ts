@@ -66,6 +66,118 @@ const TEXT_EXTENSIONS = new Set([
 
 const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 
+export const SUPPORTED_FILE_DIALOG_EXTENSIONS: readonly string[] = [
+  'pdf',
+  'docx',
+  'pptx',
+  'xlsx',
+  ...Array.from(IMAGE_EXTENSIONS, (e) => e.slice(1)),
+  ...Array.from(TEXT_EXTENSIONS, (e) => e.slice(1)),
+];
+
+export interface FormatCapabilitySummaryItem {
+  kind: Exclude<FileAttachmentKind, 'unsupported'>;
+  titleEn: string;
+  titleAr: string;
+  extensionsLabel: string;
+  maxBytesLabel: string;
+  noteEn: string;
+  noteAr: string;
+}
+
+export function getSupportedFormatCapabilities(): FormatCapabilitySummaryItem[] {
+  return [
+    {
+      kind: 'pdf',
+      titleEn: 'PDF Documents & Study',
+      titleAr: 'مستندات PDF والمذاكرة',
+      extensionsLabel: '.pdf',
+      maxBytesLabel: '50 MB',
+      noteEn: 'Multi-page retrieval, interactive viewer, bookmarks, notes & optional Vision OCR',
+      noteAr: 'فهرسة متعددة الصفحات، عارض للمذاكرة، إشارات وملاحظات، وOCR اختياري',
+    },
+    {
+      kind: 'docx',
+      titleEn: 'Word Documents',
+      titleAr: 'مستندات Word',
+      extensionsLabel: '.docx',
+      maxBytesLabel: '15 MB',
+      noteEn: 'Safe OOXML paragraph & table text extraction (legacy .doc not supported)',
+      noteAr: 'استخراج آمن للفقرات والجداول (.doc القديم غير مدعوم)',
+    },
+    {
+      kind: 'xlsx',
+      titleEn: 'Excel Spreadsheets',
+      titleAr: 'جداول Excel',
+      extensionsLabel: '.xlsx',
+      maxBytesLabel: '15 MB',
+      noteEn: 'Worksheet cell/table extraction across sheets (legacy .xls not supported)',
+      noteAr: 'قراءة الجداول والخلايا عبر أوراق العمل (.xls القديم غير مدعوم)',
+    },
+    {
+      kind: 'pptx',
+      titleEn: 'PowerPoint Decks',
+      titleAr: 'عروض PowerPoint',
+      extensionsLabel: '.pptx',
+      maxBytesLabel: '15 MB',
+      noteEn: 'Slide-by-slide XML text extraction (legacy .ppt not supported)',
+      noteAr: 'استخراج نص الشرائح بالترتيب (.ppt القديم غير مدعوم)',
+    },
+    {
+      kind: 'image',
+      titleEn: 'Images (Vision)',
+      titleAr: 'الصور (تحليل بصري)',
+      extensionsLabel: '.png, .jpg, .jpeg, .webp',
+      maxBytesLabel: '10 MB',
+      noteEn: 'Multimodal image analysis with vision-capable models',
+      noteAr: 'إرسال وتحليل عبر نماذج الرؤية بموافقة صريحة',
+    },
+    {
+      kind: 'text',
+      titleEn: 'Text, Data & Source Code',
+      titleAr: 'نصوص وبيانات وأكواد برمجية',
+      extensionsLabel:
+        '.txt, .md, .csv, .tsv, .json, .ts, .tsx, .js, .py, .sql, .yaml, .html, .css, .rs, .go, .java, .cs, .c, .cpp',
+      maxBytesLabel: '2 MB',
+      noteEn: 'Direct UTF-8 text and code inspection (binary files rejected)',
+      noteAr: 'قراءة مباشرة للنصوص والأكواد بترميز UTF-8 (ترفض الملفات الثنائية)',
+    },
+  ];
+}
+
+export function getAttachmentNextStepHint(params: {
+  ext?: string;
+  failureStage?: string;
+  locale: 'ar' | 'en';
+}): string {
+  const isEn = params.locale === 'en';
+  const ext = (params.ext ?? '').toLowerCase();
+  if (ext === '.doc' || ext === '.xls' || ext === '.ppt') {
+    const target = ext === '.doc' ? '.docx / .pdf' : ext === '.xls' ? '.xlsx / .csv' : '.pptx / .pdf';
+    return isEn
+      ? `Next step: Save or export this file as ${target}, then attach again.`
+      : `الخطوة التالية: احفظ الملف أو صدّره بصيغة ${target} ثم أرفقه مجدداً.`;
+  }
+  if (params.failureStage === 'validation') {
+    return isEn
+      ? 'Next step: Check supported formats and size limits, or export/split oversized files.'
+      : 'الخطوة التالية: راجع الصيغ المدعومة وحدود الحجم، أو قسّم الملف/قلّل حجمه.';
+  }
+  if (params.failureStage === 'parser' || params.failureStage === 'pdf-index') {
+    return isEn
+      ? 'Next step: Verify the file is uncorrupted and password-unprotected, then retry or re-export it.'
+      : 'الخطوة التالية: تأكد من سلامة الملف وعدم حمايته بكلمة مرور ثم أعد المحاولة.';
+  }
+  if (params.failureStage === 'ipc' || params.failureStage === 'persistence') {
+    return isEn
+      ? 'Next step: Click Retry or re-attach the file from its local folder.'
+      : 'الخطوة التالية: اضغط إعادة المحاولة أو أعد إرفاق الملف من مجلده المحلي.';
+  }
+  return isEn
+    ? 'Next step: Attach a file in one of the supported formats.'
+    : 'الخطوة التالية: أرفق ملفاً بإحدى الصيغ المدعومة.';
+}
+
 const LEGACY_BINARY_OFFICE_EXPLAINED: Record<string, { en: string; ar: string }> = {
   '.doc': {
     en: 'Legacy binary Word (.doc) files are not supported. Save or export as .docx or .pdf.',

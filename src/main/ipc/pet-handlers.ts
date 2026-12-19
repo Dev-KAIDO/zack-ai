@@ -16,6 +16,7 @@ import {
   DEFAULT_PATROL_SPEED,
   easeInOutCubic,
   isAutonomousMovementAllowed,
+  selectNextPatrolTarget,
   type WorkAreaRect,
 } from '../../shared/celestial/overlay-motion';
 import type { PatrolMotionState, PetSettings } from '../../shared/types';
@@ -47,9 +48,14 @@ export interface PetWindowPlacementTarget {
 }
 
 /**
- * Move the pet overlay cleanly using `setPosition` whenever its window size
- * already matches the expected preset dimensions, skipping redundant identical
- * integer coordinates to avoid per-tick OS resize/DPI IPC churn.
+ * Move the pet overlay safely using explicit preset dimensions in `setBounds`
+ * whenever integer coordinates change or bounds drift outside 1px fractional DPI
+ * inverse rounding.
+ *
+ * NOTE: On Windows fractional scaling (e.g. 125% DPI), repeated `setPosition()`
+ * calls accumulate cumulative +1px width/height creep and trigger DOM resize events,
+ * whereas `setBounds({ x, y, width, height })` locks DIP dimensions invariant with
+ * zero renderer resize events.
  */
 export function movePetWindowSafely(
   win: Pick<BrowserWindow, 'getBounds' | 'setPosition' | 'setBounds'>,
@@ -62,20 +68,14 @@ export function movePetWindowSafely(
   const rx = Math.round(targetX);
   const ry = Math.round(targetY);
   const bounds = win.getBounds();
-  // Allow +/-4px tolerance so Windows fractional DPI rounding (e.g. 338x359 vs 336x356) keeps pure setPosition
-  const sizeMatches =
-    Math.abs(bounds.width - expectedWidth) <= 4 && Math.abs(bounds.height - expectedHeight) <= 4;
+  const sizeClose =
+    Math.abs(bounds.width - expectedWidth) <= 1 && Math.abs(bounds.height - expectedHeight) <= 1;
 
-  if (sizeMatches && lastApplied && lastApplied.x === rx && lastApplied.y === ry) {
+  if (sizeClose && lastApplied && lastApplied.x === rx && lastApplied.y === ry) {
     return lastApplied;
   }
 
-  if (sizeMatches) {
-    win.setPosition(rx, ry);
-  } else {
-    win.setBounds({ x: rx, y: ry, width: expectedWidth, height: expectedHeight });
-  }
-
+  win.setBounds({ x: rx, y: ry, width: expectedWidth, height: expectedHeight });
   return { x: rx, y: ry };
 }
 
@@ -113,15 +113,18 @@ export function setupPetIPC(
   let lastManualInteractionMs = 0;
   let patrolState: PatrolMotionState = 'resting';
   let phaseStartedAtMs = Date.now();
-  let restDurationMs = preferences.getPetSettings().patrolRestMs ?? DEFAULT_PATROL_REST_MS;
-  let glideDurationMs = 2600;
+  const initialConfiguredRest = preferences.getPetSettings().patrolRestMs ?? DEFAULT_PATROL_REST_MS;
+  let restDurationMs = Math.min(2600, initialConfiguredRest);
+  let glideDurationMs = 2200;
   let glideStart = { x: 0, y: 0 };
   let glideTarget = { x: 0, y: 0 };
-  let waypointIdx = 0;
+  let hopCount = 0;
+  let recentWaypointKeys: string[] = [];
   let anchorPos: { x: number; y: number } | null = null;
   let lastPlacedPos: PetWindowPlacementTarget | null = null;
+  let cachedGlideWorkArea: WorkAreaRect | null = null;
   let isPreviewGlide = false;
-  let glideTimer: ReturnType<typeof setInterval> | null = null;
+  let glideTimer: ReturnType<typeof setTimeout> | null = null;
 
   const setPatrolState = (nextState: PatrolMotionState) => {
     const changed = patrolState !== nextState;
@@ -135,8 +138,9 @@ export function setupPetIPC(
   const stopActiveGlide = (nextState: PatrolMotionState = 'resting') => {
     isPreviewGlide = false;
     lastPlacedPos = null;
+    cachedGlideWorkArea = null;
     if (glideTimer) {
-      clearInterval(glideTimer);
+      clearTimeout(glideTimer);
       glideTimer = null;
     }
     setPatrolState(nextState);
@@ -181,26 +185,74 @@ export function setupPetIPC(
     setPatrolState('preparing');
     const fixedDims = getPetWindowDimensions(settings);
     const bounds = petWindow.getBounds();
-    const anchor = anchorPos ?? { x: bounds.x, y: bounds.y };
-    const display = screen.getDisplayNearestPoint({
-      x: Math.round(anchor.x + fixedDims.width / 2),
-      y: Math.round(anchor.y + fixedDims.height / 2),
-    });
-    const waypoints = computeSafePatrolWaypoints({
-      anchorX: anchor.x,
-      anchorY: anchor.y,
+    // Resolve active monitor from actual clamped petWindow center so monitor disconnect never anchors off-screen
+    const display = screen.getDisplayMatching(bounds);
+    const [safeAnchorX, safeAnchorY] = clampPetCoordinates(
+      anchorPos?.x ?? bounds.x,
+      anchorPos?.y ?? bounds.y,
+      fixedDims.width,
+      fixedDims.height,
+      display.workArea
+    );
+    anchorPos = { x: safeAnchorX, y: safeAnchorY };
+
+    // Politely avoid sitting directly over a compact non-maximized main window center if outer lanes exist
+    let exclusionZones: WorkAreaRect[] | undefined;
+    if (!mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) {
+      const mb = mainWindow.getBounds();
+      const workAreaArea = Math.max(1, display.workArea.width * display.workArea.height);
+      const mainArea = mb.width * mb.height;
+      if (mainArea <= workAreaArea * 0.68 && mb.width > 120 && mb.height > 120) {
+        exclusionZones = [
+          {
+            x: mb.x + 28,
+            y: mb.y + 44,
+            width: Math.max(64, mb.width - 56),
+            height: Math.max(64, mb.height - 88),
+          },
+        ];
+      }
+    }
+
+    const baseWaypoints = computeSafePatrolWaypoints({
+      anchorX: safeAnchorX,
+      anchorY: safeAnchorY,
       winWidth: fixedDims.width,
       winHeight: fixedDims.height,
       workArea: display.workArea,
       patrolRange: settings.patrolRange ?? DEFAULT_PATROL_RANGE,
+      exclusionZones,
     });
+    const waypoints =
+      baseWaypoints.length >= 3
+        ? baseWaypoints
+        : computeSafePatrolWaypoints({
+            anchorX: safeAnchorX,
+            anchorY: safeAnchorY,
+            winWidth: fixedDims.width,
+            winHeight: fixedDims.height,
+            workArea: display.workArea,
+            patrolRange: settings.patrolRange ?? DEFAULT_PATROL_RANGE,
+          });
     if (waypoints.length <= 1) {
       setPatrolState('resting');
       return false;
     }
 
-    waypointIdx = (waypointIdx + 1) % waypoints.length;
-    const target = waypoints[waypointIdx];
+    const range = settings.patrolRange ?? DEFAULT_PATROL_RANGE;
+    const minHopPx =
+      range === 'anchored' ? 24 : Math.max(110, Math.round(display.workArea.width * 0.14));
+    const selection = selectNextPatrolTarget({
+      currentPos: { x: bounds.x, y: bounds.y },
+      waypoints,
+      recentKeys: recentWaypointKeys,
+      stepCount: hopCount,
+      minHopPx,
+    });
+    recentWaypointKeys = selection.nextRecentKeys;
+    hopCount += 1;
+
+    const target = selection.target;
     const distPx = Math.hypot(target.x - bounds.x, target.y - bounds.y);
     if (distPx < 4) {
       setPatrolState('resting');
@@ -208,6 +260,7 @@ export function setupPetIPC(
     }
 
     isPreviewGlide = forcePreview;
+    cachedGlideWorkArea = display.workArea;
     lastPlacedPos = { x: bounds.x, y: bounds.y };
     setPatrolState('gliding');
     glideStart = { x: bounds.x, y: bounds.y };
@@ -217,14 +270,25 @@ export function setupPetIPC(
       settings.patrolSpeed ?? DEFAULT_PATROL_SPEED
     );
 
-    if (glideTimer) clearInterval(glideTimer);
-    glideTimer = setInterval(() => {
+    if (glideTimer) {
+      clearTimeout(glideTimer);
+      glideTimer = null;
+    }
+
+    const targetStepMs = settings.qualityTier === 'low' ? 33 : 16;
+
+    const scheduleNextTick = (delayMs: number) => {
+      glideTimer = setTimeout(runGlideFrame, delayMs);
+    };
+
+    const runGlideFrame = () => {
+      glideTimer = null;
       if (petWindow.isDestroyed()) {
         stopActiveGlide('paused');
         return;
       }
+      const frameWorkStart = Date.now();
       const curSettings = preferences.getPetSettings();
-      const tickNow = Date.now();
       const previewStillAllowed =
         isPreviewGlide &&
         curSettings.visible &&
@@ -237,7 +301,7 @@ export function setupPetIPC(
           settings: curSettings,
           isUserDragging,
           lastManualInteractionMs,
-          nowMs: tickNow,
+          nowMs: frameWorkStart,
         })
       ) {
         stopActiveGlide(isUserDragging ? 'user-dragged' : 'paused');
@@ -245,15 +309,15 @@ export function setupPetIPC(
       }
 
       const dims = getPetWindowDimensions(curSettings);
-      const progress = Math.min(1, (tickNow - phaseStartedAtMs) / glideDurationMs);
+      const progress = Math.min(1, (frameWorkStart - phaseStartedAtMs) / glideDurationMs);
       const eased = easeInOutCubic(progress);
       const nextX = glideStart.x + (glideTarget.x - glideStart.x) * eased;
       const nextY = glideStart.y + (glideTarget.y - glideStart.y) * eased;
-      const curDisplay = screen.getDisplayNearestPoint({
-        x: Math.round(nextX + dims.width / 2),
-        y: Math.round(nextY + dims.height / 2),
-      });
-      const [cx, cy] = clampPetCoordinates(nextX, nextY, dims.width, dims.height, curDisplay.workArea);
+
+      const workArea =
+        cachedGlideWorkArea ??
+        screen.getDisplayMatching(petWindow.getBounds()).workArea;
+      const [cx, cy] = clampPetCoordinates(nextX, nextY, dims.width, dims.height, workArea);
       lastPlacedPos = movePetWindowSafely(
         petWindow,
         cx,
@@ -266,9 +330,15 @@ export function setupPetIPC(
       if (progress >= 1) {
         stopActiveGlide('arrived');
         const baseRest = curSettings.patrolRestMs ?? DEFAULT_PATROL_REST_MS;
-        restDurationMs = baseRest + ((waypointIdx * 1100) % 2400);
+        restDurationMs = baseRest + ((hopCount * 750) % 1600);
+        return;
       }
-    }, 28);
+
+      const workElapsed = Date.now() - frameWorkStart;
+      scheduleNextTick(Math.max(8, targetStepMs - workElapsed));
+    };
+
+    scheduleNextTick(targetStepMs);
     return true;
   };
 
@@ -280,12 +350,12 @@ export function setupPetIPC(
     }
     if (patrolState === 'gliding' || patrolState === 'preparing') return;
     const now = Date.now();
-    if (patrolState === 'arrived' && now - phaseStartedAtMs >= 900) {
+    if (patrolState === 'arrived' && now - phaseStartedAtMs >= 750) {
       setPatrolState('resting');
     }
     if (now - phaseStartedAtMs < restDurationMs) return;
     beginNextPatrolStep();
-  }, 1000);
+  }, 500);
 
   petWindow.once('closed', () => {
     clearInterval(patrolScheduler);
@@ -332,7 +402,8 @@ export function setupPetIPC(
     const [clampedX, clampedY] = clampPetCoordinates(x, y, dims.width, dims.height, display.workArea);
     movePetWindowSafely(petWindow, clampedX, clampedY, dims.width, dims.height);
     anchorPos = { x: clampedX, y: clampedY };
-    waypointIdx = 0;
+    hopCount = 0;
+    recentWaypointKeys = [];
     preferences.updatePetSettings({ position: { x: clampedX, y: clampedY } });
     // Clear active drag flag shortly after stream of move events finishes
     if (dragReleaseTimer) clearTimeout(dragReleaseTimer);
@@ -372,12 +443,14 @@ export function setupPetIPC(
     stopActiveGlide();
     lastManualInteractionMs = Date.now();
     const currentSettings = preferences.getPetSettings();
+    const dims = getPetWindowDimensions(currentSettings);
     const [defaultX, defaultY] = getDefaultPetPosition(currentSettings);
     if (!petWindow.isDestroyed()) {
-      petWindow.setPosition(defaultX, defaultY);
+      movePetWindowSafely(petWindow, defaultX, defaultY, dims.width, dims.height);
     }
     anchorPos = { x: defaultX, y: defaultY };
-    waypointIdx = 0;
+    hopCount = 0;
+    recentWaypointKeys = [];
     const updated = preferences.updatePetSettings({ position: { x: defaultX, y: defaultY } });
     applyAndBroadcastPetSettings(updated, mainWindow, petWindow);
     return [defaultX, defaultY];
@@ -409,14 +482,15 @@ export function setupPetIPC(
     let updated = preferences.updatePetSettings(safePatch);
 
     if (typeof safePatch.patrolRestMs === 'number' && Number.isFinite(safePatch.patrolRestMs)) {
-      restDurationMs = Math.max(1000, Math.min(20000, safePatch.patrolRestMs));
+      restDurationMs = Math.max(2500, Math.min(30000, safePatch.patrolRestMs));
     }
 
     if (safePatch.petSize && safePatch.petSize !== prev.petSize) {
       const resizedPos = resizePetWindowPreservingCenter(petWindow, updated);
       if (resizedPos) {
         anchorPos = { x: resizedPos[0], y: resizedPos[1] };
-        waypointIdx = 0;
+        hopCount = 0;
+        recentWaypointKeys = [];
         updated = preferences.updatePetSettings({
           position: { x: resizedPos[0], y: resizedPos[1] },
         });

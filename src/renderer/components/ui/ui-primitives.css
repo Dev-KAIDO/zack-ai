@@ -13,8 +13,8 @@
   border-radius: var(--radius-lg);
   box-shadow:
     var(--glass-specular),
-    0 22px 52px rgba(0, 0, 0, 0.62),
-    0 0 0 1px rgba(4, 6, 12, 0.38);
+    0 22px 52px rgba(0, 0, 0, 0.58),
+    0 0 0 1px rgba(4, 8, 18, 0.42);
   color: var(--text-primary);
   overflow: hidden;
   display: flex;
@@ -199,7 +199,7 @@
 .ui-option-group + .ui-option-group {
   margin-top: 4px;
   padding-top: 6px;
-  border-top: 1px solid var(--border-subtle);
+  border-top: 1px solid var(--glass-divider);
 }
 
 .ui-option-group-label {
@@ -331,7 +331,7 @@
   max-height: calc(100vh - 48px);
   display: flex;
   flex-direction: column;
-  background: var(--glass-sheen), rgba(22, 26, 40, 0.72);
+  background: var(--glass-sheen), var(--glass-modal-bg);
   backdrop-filter: var(--glass-blur-heavy);
   -webkit-backdrop-filter: var(--glass-blur-heavy);
   border: 1px solid var(--glass-edge);

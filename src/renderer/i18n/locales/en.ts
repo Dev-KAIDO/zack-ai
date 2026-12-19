@@ -65,7 +65,7 @@ const en = {
       'Chats, notes, and preferences stay local on this device, while requests sent to cloud providers (Gemini, OpenAI, Anthropic) transmit your prompt and attached content under your API key. Use Ollama in Settings for offline local inference.',
     disclosureAction: 'Privacy Settings',
     disclosureDismiss: 'Got it',
-    attachFilesBtn: 'Attach files',
+    attachFilesBtn: 'Attach Files (PDF · Office · Images · Code)',
     toolsMenuBtn: 'Tools & Modes',
     dropHint: 'Drop files here to attach (PDF, PNG/JPG/WEBP, DOCX/PPTX/XLSX, TXT/MD/CSV/JSON/Code)',
     parsingAttachments: 'Processing attachments...',
@@ -74,6 +74,28 @@ const en = {
     openPdfInDrawer: 'Open in PDF Study',
     analyzeAttachmentsDefaultPrompt: 'Analyze the attached file(s) and summarize the key points.',
     analyzeAttachmentAction: 'Summarize & Analyze Attachments',
+    formatsBtn: 'Supported Formats & Limits',
+    formatsTitle: 'Supported File Formats & Size Limits',
+    formatsSubtitle:
+      'One unified Files entry point for documents, spreadsheets, slides, images, and code. Legacy binary formats are safely blocked.',
+    formatsUnsupportedHeading: 'Not Supported Right Now:',
+    formatsUnsupportedBody:
+      'Legacy binary Office files (.doc, .xls, .ppt), executables, and raw archives are refused cleanly. Export/save as .docx, .xlsx, .pptx, or .pdf first.',
+    openPdfStudyContextual: 'Study Attached PDF',
+    actionPdfSummarize: 'Summarize PDF',
+    actionPdfQuiz: 'Practice Quiz',
+    actionDocxSummarize: 'Summarize Doc',
+    actionXlsxAnalyze: 'Analyze Sheets',
+    actionPptxExtract: 'Extract Slides',
+    actionImageUnderstand: 'Analyze Image',
+    actionCodeReview: 'Review Code / Text',
+    contextualPromptPdfSummarize: 'Summarize the attached PDF "{{name}}" in concise bullet points with page references.',
+    contextualPromptPdfQuiz: 'Generate 3 multiple-choice study questions with answers from "{{name}}" citing page numbers.',
+    contextualPromptDocx: 'Summarize the key points and structure of the Word document "{{name}}".',
+    contextualPromptXlsx: 'Analyze the tables, metrics, and patterns in the spreadsheet "{{name}}".',
+    contextualPromptPptx: 'Extract the slide structure from "{{name}}" and summarize each slide concisely.',
+    contextualPromptImage: 'Describe and analyze what is shown in the attached image "{{name}}".',
+    contextualPromptText: 'Review the attached text or source file "{{name}}" and summarize its behavior or key issues.',
     knowledgeToggleLabel: 'Local Knowledge RAG',
     webSearchToggleLabel: 'Live HTTPS Web Search',
     webSearchBadge: 'Live HTTPS web search armed for next reply (DuckDuckGo HTML / verified URLs)',
@@ -346,6 +368,31 @@ const en = {
     actionVerified: 'Action executed and post-action state verified ✅',
     actionUnverified: 'Action result / unverified:',
     noPreview: 'Nothing captured yet. Select a window or screen above to take a one-time snapshot or start a session.',
+    inspectOnceAction: 'Inspect Window or Display (Once)',
+    startObservationAction: 'Start Temporary Observation',
+    openWorkspaceAction: 'Open Screen Assist Panel',
+    pickerTitleOnce: 'Choose Window or Display to Inspect Once',
+    pickerTitleSession: 'Start Temporary Screen Observation',
+    pickerSubtitle:
+      'Zack never captures automatically. Zack windows are excluded and password fields are automatically redacted.',
+    modeTabOnce: 'One-Time Snapshot',
+    modeTabSession: 'Temporary Observation',
+    captureAndAttachBtn: 'Capture & Attach to Chat',
+    startSessionAndAttachBtn: 'Start Observation & Attach Frame',
+    noSourcesFound: 'No eligible windows or displays found right now.',
+    lastUpdateLabel: 'Last update',
+    oneTimeAttachedBadge: 'Snapshot Attached',
+    sessionAttachedBadge: 'Live Sharing',
+    sessionPausedBadge: 'Sharing Paused',
+    uiaUnavailableNote:
+      'Target app exposed incomplete UI Automation info — using visual inspection',
+    quickExplainButton: 'What does this button do?',
+    quickWhichOption: 'Which option should I choose?',
+    detachScreenBtn: 'Detach screen capture',
+    askAboutScreenDefaultPrompt:
+      'Explain what is shown in the attached screen capture and guide my next step.',
+    highRiskWarningNote:
+      'Warning: This action may submit, install, or modify state in the target window. Review carefully before approving.',
   },
   voice: {
     micBanner: '🎙️ Microphone is active — recording audio',
@@ -396,6 +443,10 @@ const en = {
     cloudTtsOptInDesc:
       'Off by default for privacy and cost control. When checked with a configured OpenAI API key, spoken replies are sent to OpenAI speech synthesis to produce natural bilingual audio.',
     cloudTtsOptInLabel: 'Allow opt-in cloud speech synthesis via OpenAI (consumes API credits)',
+    ttsCloudOptInWarning:
+      'OpenAI Neural TTS requires explicit consent below — playback currently falls back to local system speech until you enable opt-in.',
+    ttsCloudMissingKeyWarning:
+      'OpenAI Neural TTS is consented, but no OpenAI API key is configured in API Keys — playback falls back to local speech.',
     diagnosticsTitle: 'Voice Pipeline Telemetry (STT / TTS)',
     diagnosticsEmpty: 'No voice events recorded in this session yet.',
     browserDeviceLimitationNote:
@@ -465,6 +516,7 @@ const en = {
     openPdfBtn: 'Open PDF File',
     externalNotice:
       'Note: PDFs attached in chat stay synced here automatically; only opened documents are indexed locally.',
+    attachAnyBtn: 'Attach Files (PDF & More)',
     emptyState: 'Attach a PDF in chat or open one from disk to study with full-document retrieval.',
     loadError: 'Could not open PDF file.',
     renderError: 'Could not render this page.',

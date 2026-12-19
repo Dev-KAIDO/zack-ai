@@ -19,6 +19,10 @@ import { hardenWindowNavigation } from '../ipc/validator';
 /** Tracks whether the user triggered an actual quit (vs. window close). */
 let isQuitting = false;
 
+export function getIsQuitting(): boolean {
+  return isQuitting;
+}
+
 /**
  * Mark the app as quitting so the main window can close for real.
  */

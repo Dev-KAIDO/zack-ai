@@ -12,6 +12,7 @@ import { join } from 'path';
 import log from 'electron-log';
 import type { PetSettings } from '../../shared/types';
 import { hardenWindowNavigation } from '../ipc/validator';
+import { getIsQuitting } from './main-window';
 import {
   clampOverlayToWorkArea,
   resolvePetWindowMetrics,
@@ -159,9 +160,37 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   win.setBackgroundColor('#00000000');
   hardenWindowNavigation(win);
 
+  // Prevent unintended non-quit closes from silently killing the companion window
+  win.on('close', (event) => {
+    if (!getIsQuitting()) {
+      event.preventDefault();
+      win.hide();
+    }
+  });
+
   // Click-through by default (transparent areas pass clicks)
   win.setIgnoreMouseEvents(true, { forward: true });
   win.setVisibleOnAllWorkspaces(true);
+
+  const normalizeInitialBounds = () => {
+    if (win.isDestroyed()) return;
+    const cur = win.getBounds();
+    if (cur.width !== width || cur.height !== height || cur.x !== startX || cur.y !== startY) {
+      win.setBounds({ x: startX, y: startY, width, height });
+    }
+  };
+
+  let petReadyLogged = false;
+  const markPetReady = () => {
+    normalizeInitialBounds();
+    if (!petReadyLogged) {
+      petReadyLogged = true;
+      log.info('Pet window ready');
+    }
+  };
+
+  win.once('ready-to-show', markPetReady);
+  win.webContents.once('did-finish-load', markPetReady);
 
   // ── Load pet renderer (dev server when ELECTRON_RENDERER_URL is set, otherwise built dist/) ──
   const devUrl = process.env['ELECTRON_RENDERER_URL'];
@@ -170,10 +199,6 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   } else {
     void win.loadFile(join(__dirname, '../../dist/pet/index.html'));
   }
-
-  win.once('ready-to-show', () => {
-    log.info('Pet window ready');
-  });
 
   return win;
 }

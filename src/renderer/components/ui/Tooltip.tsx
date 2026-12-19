@@ -1,6 +1,30 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { computeFloatingPlacement, type FloatingPlacementResult } from './overlay-position';
+
+let lastKeyboardNavAt = 0;
+let keyboardTrackerBound = false;
+
+function ensureKeyboardNavTracker(): void {
+  if (keyboardTrackerBound || typeof window === 'undefined') return;
+  keyboardTrackerBound = true;
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (e.key === 'Tab' || e.key.startsWith('Arrow')) {
+        lastKeyboardNavAt = Date.now();
+      }
+    },
+    true
+  );
+  window.addEventListener(
+    'pointerdown',
+    () => {
+      lastKeyboardNavAt = 0;
+    },
+    true
+  );
+}
 
 export interface TooltipProps {
   content: string;
@@ -17,6 +41,27 @@ export function Tooltip({ content, placement = 'top', children }: TooltipProps) 
   const [visible, setVisible] = useState(false);
   const [coords, setCoords] = useState<FloatingPlacementResult | null>(null);
   const wrapRef = useRef<HTMLSpanElement>(null);
+  const suppressFocusShowRef = useRef(false);
+
+  useEffect(() => {
+    ensureKeyboardNavTracker();
+  }, []);
+
+  useEffect(() => {
+    if (!visible) return;
+    const hide = () => setVisible(false);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') hide();
+    };
+    window.addEventListener('blur', hide);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('scroll', hide, true);
+    return () => {
+      window.removeEventListener('blur', hide);
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('scroll', hide, true);
+    };
+  }, [visible]);
 
   useLayoutEffect(() => {
     if (!visible || !wrapRef.current || typeof window === 'undefined') {
@@ -42,14 +87,43 @@ export function Tooltip({ content, placement = 'top', children }: TooltipProps) 
     );
   }, [visible, placement, content]);
 
+  const handleFocus = (e: React.FocusEvent<HTMLSpanElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (suppressFocusShowRef.current) {
+      suppressFocusShowRef.current = false;
+      return;
+    }
+    if (target?.getAttribute('aria-expanded') === 'true') return;
+    const recentKeyboardNav = Date.now() - lastKeyboardNavAt < 500;
+    const matchesFocusVisible =
+      typeof target?.matches === 'function' && target.matches(':focus-visible');
+    if (recentKeyboardNav && matchesFocusVisible) {
+      setVisible(true);
+    }
+  };
+
   return (
     <span
       ref={wrapRef}
       className="ui-tooltip-anchor"
-      onMouseEnter={() => setVisible(true)}
+      onPointerDownCapture={() => {
+        suppressFocusShowRef.current = true;
+        setVisible(false);
+      }}
+      onClickCapture={() => {
+        suppressFocusShowRef.current = true;
+        setVisible(false);
+      }}
+      onMouseEnter={() => {
+        suppressFocusShowRef.current = false;
+        setVisible(true);
+      }}
       onMouseLeave={() => setVisible(false)}
-      onFocus={() => setVisible(true)}
-      onBlur={() => setVisible(false)}
+      onFocus={handleFocus}
+      onBlur={() => {
+        suppressFocusShowRef.current = false;
+        setVisible(false);
+      }}
     >
       {children}
       {visible &&

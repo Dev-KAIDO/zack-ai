@@ -40,7 +40,7 @@ export interface SmartBubbleLayout {
 export const DEFAULT_PET_SIZE: PetSizePreset = 'medium';
 export const DEFAULT_PATROL_RANGE: PatrolRangePreset = 'wide';
 export const DEFAULT_PATROL_SPEED: PatrolSpeedPreset = 'normal';
-export const DEFAULT_PATROL_REST_MS = 7000;
+export const DEFAULT_PATROL_REST_MS = 4500;
 export const DEFAULT_BUBBLE_DELAY_MS = 260;
 export const DEFAULT_BUBBLE_DURATION_MS = 4200;
 export const MANUAL_INTERACTION_PRIORITY_MS = 25_000;
@@ -50,7 +50,7 @@ const OVERLAY_METRICS_TABLE: Record<PetSizePreset, OverlayWindowMetrics> = {
     preset: 'small',
     windowWidth: 280,
     windowHeight: 296,
-    orbHitRadiusPx: 56,
+    orbHitRadiusPx: 70,
     fallbackOrbPx: 96,
     cameraDistanceFactor: 1.44,
   },
@@ -58,7 +58,7 @@ const OVERLAY_METRICS_TABLE: Record<PetSizePreset, OverlayWindowMetrics> = {
     preset: 'medium',
     windowWidth: 336,
     windowHeight: 356,
-    orbHitRadiusPx: 72,
+    orbHitRadiusPx: 88,
     fallbackOrbPx: 122,
     cameraDistanceFactor: 1.44,
   },
@@ -66,7 +66,7 @@ const OVERLAY_METRICS_TABLE: Record<PetSizePreset, OverlayWindowMetrics> = {
     preset: 'large',
     windowWidth: 408,
     windowHeight: 428,
-    orbHitRadiusPx: 90,
+    orbHitRadiusPx: 108,
     fallbackOrbPx: 150,
     cameraDistanceFactor: 1.44,
   },
@@ -177,19 +177,25 @@ export function computeSafePatrolWaypoints(params: {
       { x: midX, y: homeY },
     ];
   } else {
-    // Wide autonomous patrol: calm deterministic loop visiting distinct safe zones across desktop
-    const q1X = minSafeX + Math.round(spanX * 0.25);
+    // Wide autonomous patrol: calm deterministic coverage across all safe corners, lanes, and vertical zones
+    const q1X = minSafeX + Math.round(spanX * 0.24);
     const midX = minSafeX + Math.round(spanX * 0.5);
     const q3X = minSafeX + Math.round(spanX * 0.76);
+    const upperY = minSafeY + Math.round(spanY * 0.08);
     const midY = minSafeY + Math.round(spanY * 0.46);
+    const lowerMidY = minSafeY + Math.round(spanY * 0.72);
     rawCandidates = [
       { x: homeX, y: homeY },
       { x: maxSafeX, y: midY },
-      { x: q3X, y: minSafeY },
-      { x: q1X, y: minSafeY + Math.round(spanY * 0.08) },
+      { x: maxSafeX, y: minSafeY },
+      { x: q3X, y: upperY },
+      { x: midX, y: minSafeY },
+      { x: minSafeX, y: minSafeY },
+      { x: q1X, y: upperY },
       { x: minSafeX, y: midY },
       { x: minSafeX, y: maxSafeY },
       { x: midX, y: maxSafeY },
+      { x: maxSafeX, y: lowerMidY },
     ];
   }
 
@@ -218,18 +224,62 @@ export function computeSafePatrolWaypoints(params: {
   return deduped;
 }
 
+/**
+ * Pick the next varied, deterministic patrol destination while avoiding immediate
+ * backtracking or repeating recently visited spots across the workArea.
+ */
+export function selectNextPatrolTarget(params: {
+  currentPos: { x: number; y: number };
+  waypoints: Array<{ x: number; y: number }>;
+  recentKeys?: string[];
+  stepCount?: number;
+  minHopPx?: number;
+}): { target: { x: number; y: number }; nextRecentKeys: string[] } {
+  const { currentPos, waypoints, recentKeys = [], stepCount = 0, minHopPx = 80 } = params;
+  if (waypoints.length === 0) {
+    return { target: { ...currentPos }, nextRecentKeys: recentKeys.slice(0, 3) };
+  }
+
+  const keyOf = (p: { x: number; y: number }) => `${p.x},${p.y}`;
+  const farCandidates = waypoints.filter(
+    (wp) => Math.hypot(wp.x - currentPos.x, wp.y - currentPos.y) >= minHopPx
+  );
+  const nonZeroCandidates =
+    farCandidates.length > 0
+      ? farCandidates
+      : waypoints.filter((wp) => Math.hypot(wp.x - currentPos.x, wp.y - currentPos.y) >= 4);
+
+  const pool = nonZeroCandidates.length > 0 ? nonZeroCandidates : waypoints;
+  const freshPool = pool.filter((wp) => !recentKeys.includes(keyOf(wp)));
+  const activePool = freshPool.length > 0 ? freshPool : pool;
+
+  // Deterministic cross-desktop ordering: sort descending/mixed by distance, pick with coprime stride
+  const ranked = [...activePool].sort(
+    (a, b) =>
+      Math.hypot(b.x - currentPos.x, b.y - currentPos.y) -
+      Math.hypot(a.x - currentPos.x, a.y - currentPos.y)
+  );
+  const topBand = Math.max(1, Math.min(ranked.length, Math.ceil(ranked.length * 0.65)));
+  const pickIdx = (Math.abs(stepCount) * 3 + 1) % topBand;
+  const target = ranked[pickIdx] ?? ranked[0];
+  const targetKey = keyOf(target);
+  const nextRecentKeys = [targetKey, ...recentKeys.filter((k) => k !== targetKey)].slice(0, 3);
+
+  return { target, nextRecentKeys };
+}
+
 export function computePatrolGlideDurationMs(
   distancePx: number,
   speed: PatrolSpeedPreset = DEFAULT_PATROL_SPEED
 ): number {
   const safeDist = Math.max(0, Number.isFinite(distancePx) ? distancePx : 0);
   if (speed === 'slow') {
-    return Math.min(8200, Math.max(2600, Math.round(safeDist * 5.2)));
+    return Math.min(6800, Math.max(2200, Math.round(safeDist * 4.2)));
   }
   if (speed === 'lively') {
-    return Math.min(4600, Math.max(1500, Math.round(safeDist * 2.3)));
+    return Math.min(3400, Math.max(1050, Math.round(safeDist * 1.65)));
   }
-  return Math.min(6400, Math.max(2200, Math.round(safeDist * 3.4)));
+  return Math.min(4800, Math.max(1550, Math.round(safeDist * 2.45)));
 }
 
 export function isAutonomousMovementAllowed(params: {

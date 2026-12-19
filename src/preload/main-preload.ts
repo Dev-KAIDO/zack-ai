@@ -171,6 +171,7 @@ const computerAPI: ComputerUseAPI = {
   captureSessionFrame: () => ipcRenderer.invoke(IPC.COMPUTER_CAPTURE_SESSION_FRAME),
   analyzeScreen: (params) => ipcRenderer.invoke(IPC.COMPUTER_ANALYZE_SCREEN, params),
   executeApprovedAction: (action) => ipcRenderer.invoke(IPC.COMPUTER_EXECUTE_ACTION, action),
+  clearCapture: (captureId) => ipcRenderer.invoke(IPC.COMPUTER_CLEAR_CAPTURE, captureId),
 };
 
 const voiceAPI: VoiceAPI = {

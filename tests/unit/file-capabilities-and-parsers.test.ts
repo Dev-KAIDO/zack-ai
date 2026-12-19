@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import {
   classifyFileCapability,
+  getAttachmentNextStepHint,
+  getSupportedFormatCapabilities,
   MAX_IMAGE_UPLOAD_BYTES,
+  MAX_OFFICE_UPLOAD_BYTES,
   MAX_PDF_UPLOAD_BYTES,
   MAX_TEXT_UPLOAD_BYTES,
+  SUPPORTED_FILE_DIALOG_EXTENSIONS,
 } from '../../src/shared/files/capability-registry';
 import { chunkPdfPages } from '../../src/shared/documents/pdf-retrieval';
 import { parseAttachmentBuffer } from '../../src/main/files/document-parser';
+import { useDocumentStore } from '../../src/renderer/stores/document-store';
 
 /**
  * Minimal uncompressed (method 0) ZIP archive builder for testing OOXML parsers cleanly.
@@ -249,5 +254,157 @@ describe('File Capability Registry & Safe Buffer Parsers', () => {
     });
     expect(csvRes.status).toBe('ready');
     expect(csvRes.extractedText).toContain('Saturn,true');
+  });
+
+  it('ingests PNG/JPG/WEBP, JSON, TS/PY/SQL/YAML, DOCX tables, and exposes honest limits & next-step errors (Phase 6)', () => {
+    // 1. Supported capability summary & dialog extension list consistency
+    const caps = getSupportedFormatCapabilities();
+    expect(caps.map((c) => c.kind)).toEqual(['pdf', 'docx', 'xlsx', 'pptx', 'image', 'text']);
+    expect(SUPPORTED_FILE_DIALOG_EXTENSIONS).toEqual(
+      expect.arrayContaining(['pdf', 'docx', 'pptx', 'xlsx', 'png', 'jpg', 'webp', 'ts', 'py', 'sql', 'yaml', 'json'])
+    );
+
+    // 2. Office & binary size boundary + legacy Office (.doc/.xls/.ppt) next-step hints
+    expect(
+      classifyFileCapability('big-deck.pptx', '', MAX_OFFICE_UPLOAD_BYTES + 1).status
+    ).toBe('too_large');
+    for (const [legacyName, expectedTarget] of [
+      ['draft.doc', '.docx'],
+      ['sheet.xls', '.xlsx'],
+      ['slides.ppt', '.pptx'],
+    ] as const) {
+      const legacyParsed = parseAttachmentBuffer({
+        fileName: legacyName,
+        buffer: Buffer.from('legacy-binary'),
+        locale: 'en',
+      });
+      expect(legacyParsed.status).toBe('unsupported');
+      expect(legacyParsed.failureStage).toBe('validation');
+      expect(
+        getAttachmentNextStepHint({ ext: `.${legacyName.split('.')[1]}`, failureStage: 'validation', locale: 'en' })
+      ).toContain(expectedTarget);
+    }
+
+    // 3. Representative images (PNG, JPG, WEBP) + 0-byte error guard
+    for (const [imgName, imgMime] of [
+      ['diagram.png', 'image/png'],
+      ['photo.jpg', 'image/jpeg'],
+      ['scene.webp', 'image/webp'],
+    ] as const) {
+      const imgRes = parseAttachmentBuffer({
+        fileName: imgName,
+        mimeType: imgMime,
+        buffer: Buffer.from('fake-img-bytes'),
+        locale: 'en',
+      });
+      expect(imgRes.status).toBe('ready');
+      expect(imgRes.kind).toBe('image');
+      expect(imgRes.dataBase64).toBeTruthy();
+    }
+    const emptyImg = parseAttachmentBuffer({
+      fileName: 'empty.png',
+      mimeType: 'image/png',
+      buffer: Buffer.alloc(0),
+      locale: 'en',
+    });
+    expect(emptyImg.status).toBe('error');
+    expect(emptyImg.failureStage).toBe('parser');
+
+    // 4. Representative source code & structured data files with UTF-8 BOM stripping
+    const samples: Array<[string, string]> = [
+      ['config.json', '{"planet":"Saturn","rings":true}'],
+      ['service.ts', '\uFEFFexport function orbitRadius(n: number): number { return n * 2; }'],
+      ['analysis.py', 'def summarize(rows):\n    return len(rows)\n'],
+      ['schema.sql', 'SELECT id, name FROM companions;'],
+      ['pipeline.yaml', 'mode: wide\nrestMs: 4500\n'],
+    ];
+    for (const [fname, content] of samples) {
+      const res = parseAttachmentBuffer({
+        fileName: fname,
+        buffer: Buffer.from(content, 'utf8'),
+        locale: 'en',
+      });
+      expect(res.status).toBe('ready');
+      expect(res.kind).toBe('text');
+      expect(res.extractedText).not.toContain('\uFEFF');
+    }
+
+    // 5. DOCX table separator & empty document warning
+    const tableDocx = buildMockZipBuffer([
+      {
+        name: 'word/document.xml',
+        content:
+          '<w:document><w:body><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Col A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>Col B</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>',
+      },
+    ]);
+    const tableParsed = parseAttachmentBuffer({ fileName: 'table.docx', buffer: tableDocx, locale: 'en' });
+    expect(tableParsed.status).toBe('ready');
+    expect(tableParsed.extractedText).toContain('Col A | Col B');
+
+    const blankDocx = buildMockZipBuffer([
+      { name: 'word/document.xml', content: '<w:document><w:body></w:body></w:document>' },
+    ]);
+    const blankParsed = parseAttachmentBuffer({ fileName: 'blank.docx', buffer: blankDocx, locale: 'en' });
+    expect(blankParsed.status).toBe('ready');
+    expect(blankParsed.warning).toBeTruthy();
+
+    // 6. Store buildPromptContext propagates PDF scanned-page notes, DOCX, blank notices, and images end-to-end
+    const testConvId = 'phase6-ctx-conv';
+    useDocumentStore.setState({
+      byConv: {
+        [testConvId]: [
+          {
+            id: 'pdf-1',
+            conversationId: testConvId,
+            fileName: 'mixed.pdf',
+            mimeType: 'application/pdf',
+            byteLength: 2048,
+            kind: 'pdf',
+            status: 'ready',
+            numPages: 2,
+            pages: [
+              { pageNumber: 1, text: 'Saturn rings composition notes.' },
+              { pageNumber: 2, text: '' },
+            ],
+            chunks: chunkPdfPages([
+              { pageNumber: 1, text: 'Saturn rings composition notes.' },
+              { pageNumber: 2, text: '' },
+            ]).chunks,
+            emptyTextPages: [2],
+            updatedAt: Date.now(),
+          },
+          {
+            id: 'docx-blank',
+            conversationId: testConvId,
+            fileName: 'blank.docx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            byteLength: 512,
+            kind: 'docx',
+            status: 'ready',
+            extractedText: '',
+            warning: blankParsed.warning,
+            updatedAt: Date.now(),
+          },
+          {
+            id: 'img-1',
+            conversationId: testConvId,
+            fileName: 'chart.png',
+            mimeType: 'image/png',
+            byteLength: 128,
+            kind: 'image',
+            status: 'ready',
+            dataBase64: 'AAAA',
+            updatedAt: Date.now(),
+          },
+        ],
+      },
+    });
+
+    const ctx = useDocumentStore.getState().buildPromptContext(testConvId, 'Saturn rings');
+    expect(ctx.hasDocuments).toBe(true);
+    expect(ctx.images).toHaveLength(1);
+    expect(ctx.contextBlock).toContain('Saturn rings composition notes');
+    expect(ctx.contextBlock).toContain('Pages without selectable text');
+    expect(ctx.contextBlock).toContain('No readable text content extracted');
   });
 });

@@ -42,10 +42,23 @@ export default function VoiceSettings() {
   }, [refreshProvidersAndDevices]);
 
   const isEn = i18n.language === 'en';
-  const arVoices = voices.filter((v) => v.locale.toLowerCase().startsWith('ar'));
-  const enVoices = voices.filter((v) => v.locale.toLowerCase().startsWith('en'));
+  const openAiProvider = ttsProviders.find((p) => p.id === 'openai-tts');
+  const cloudTtsReady = Boolean(settings.cloudTtsOptIn) && Boolean(openAiProvider?.isAvailable);
+  const usableVoices = voices.filter(
+    (v) => v.providerId !== 'openai-tts' || cloudTtsReady
+  );
+  const arVoices = usableVoices.filter((v) => v.locale.toLowerCase().startsWith('ar'));
+  const enVoices = usableVoices.filter((v) => v.locale.toLowerCase().startsWith('en'));
   const showMissingArNotice =
-    missingLocaleNotice === 'ar' || (voices.length > 0 && arVoices.length === 0);
+    missingLocaleNotice === 'ar' || (usableVoices.length > 0 && !cloudTtsReady && arVoices.length === 0);
+  const selectedTtsProvider = ttsProviders.find((p) => p.id === settings.ttsProviderId);
+  const showCloudOptInWarning =
+    settings.ttsProviderId === 'openai-tts' && !settings.cloudTtsOptIn;
+  const showCloudMissingKeyWarning =
+    settings.ttsProviderId === 'openai-tts' &&
+    Boolean(settings.cloudTtsOptIn) &&
+    selectedTtsProvider != null &&
+    !selectedTtsProvider.isAvailable;
 
   const handleCharacterVoiceChange = (
     charId: CharacterId,
@@ -134,6 +147,16 @@ export default function VoiceSettings() {
               })),
             ]}
           />
+          {showCloudOptInWarning && (
+            <div className="settings-feedback" role="note">
+              <Info size={14} aria-hidden="true" /> {t('voice.ttsCloudOptInWarning')}
+            </div>
+          )}
+          {showCloudMissingKeyWarning && (
+            <div className="settings-feedback" role="note">
+              <Info size={14} aria-hidden="true" /> {t('voice.ttsCloudMissingKeyWarning')}
+            </div>
+          )}
         </div>
 
         <div className="voice-field">
@@ -146,7 +169,7 @@ export default function VoiceSettings() {
             searchPlaceholder={t('chat.modelSearchPlaceholder')}
             options={[
               { value: '', label: t('voice.autoVoiceOption') },
-              ...voices.map((v) => ({
+              ...usableVoices.map((v) => ({
                 value: v.id,
                 label: `${v.name} (${v.locale})`,
               })),
@@ -347,7 +370,7 @@ export default function VoiceSettings() {
                       searchPlaceholder={t('chat.modelSearchPlaceholder')}
                       options={[
                         { value: '', label: t('voice.autoVoiceOption') },
-                        ...(arVoices.length > 0 ? arVoices : voices).map((v) => ({
+                        ...(arVoices.length > 0 ? arVoices : usableVoices).map((v) => ({
                           value: v.id,
                           label: `${v.name} (${v.locale})`,
                         })),
@@ -367,7 +390,7 @@ export default function VoiceSettings() {
                       searchPlaceholder={t('chat.modelSearchPlaceholder')}
                       options={[
                         { value: '', label: t('voice.autoVoiceOption') },
-                        ...(enVoices.length > 0 ? enVoices : voices).map((v) => ({
+                        ...(enVoices.length > 0 ? enVoices : usableVoices).map((v) => ({
                           value: v.id,
                           label: `${v.name} (${v.locale})`,
                         })),

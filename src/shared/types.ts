@@ -307,6 +307,9 @@ export interface CapturedScreenContext {
   height: number;
   accessibilityElements?: UIElementInfo[];
   redactedPasswordFieldsCount?: number;
+  uiaAvailable?: boolean;
+  sessionMode?: ObservationMode;
+  expiresAt?: number;
 }
 
 export type ComputerActionKind = 'focus_window' | 'click_element' | 'type_text' | 'scroll_window';
@@ -379,6 +382,7 @@ export interface ComputerUseAPI {
     model?: string;
   }) => Promise<ScreenGuidanceResult>;
   executeApprovedAction: (action: ProposedComputerAction) => Promise<ComputerActionResult>;
+  clearCapture: (captureId?: string) => Promise<void>;
 }
 
 // ══════════════════════════════════════════════════

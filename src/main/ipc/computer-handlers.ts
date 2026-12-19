@@ -116,5 +116,10 @@ export function setupComputerUseIPC(service: ComputerInteractionService): void {
     return service.executeApprovedAction(action as ProposedComputerAction);
   });
 
+  ipcMain.handle(IPC.COMPUTER_CLEAR_CAPTURE, (event, captureId: unknown) => {
+    if (!validateSender(event)) return;
+    service.clearCapture(typeof captureId === 'string' && captureId.trim() ? captureId : undefined);
+  });
+
   log.info('Computer-use IPC handlers registered');
 }

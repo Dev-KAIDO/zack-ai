@@ -13,7 +13,11 @@ import fs from 'fs';
 import log from 'electron-log';
 import path from 'path';
 import { IPC } from '../../shared/constants/ipc-channels';
-import { MAX_PDF_UPLOAD_BYTES } from '../../shared/files/capability-registry';
+import {
+  classifyFileCapability,
+  MAX_PDF_UPLOAD_BYTES,
+  SUPPORTED_FILE_DIALOG_EXTENSIONS,
+} from '../../shared/files/capability-registry';
 import type { ParsedAttachmentResult, PickedPdfFile } from '../../shared/types';
 import { parseAttachmentBuffer } from '../files/document-parser';
 import type { PermissionPolicyService } from '../security/permission-policy';
@@ -80,25 +84,7 @@ export function setupDocsIPC(
         filters: [
           {
             name: 'Documents, Images & Code',
-            extensions: [
-              'pdf',
-              'png',
-              'jpg',
-              'jpeg',
-              'webp',
-              'docx',
-              'pptx',
-              'xlsx',
-              'txt',
-              'md',
-              'csv',
-              'json',
-              'ts',
-              'tsx',
-              'js',
-              'jsx',
-              'py',
-            ],
+            extensions: [...SUPPORTED_FILE_DIALOG_EXTENSIONS],
           },
           { name: 'All Files', extensions: ['*'] },
         ],
@@ -123,6 +109,7 @@ export function setupDocsIPC(
               byteLength: 0,
               kind: 'unsupported',
               status: 'error',
+              failureStage: 'validation',
               error:
                 locale === 'en'
                   ? 'Symbolic links and folders cannot be attached directly.'
@@ -131,19 +118,25 @@ export function setupDocsIPC(
             continue;
           }
 
-          // Reject oversized files BEFORE reading into memory, keeping accurate byteLength & limit message
-          if (st.size > MAX_PDF_BYTES) {
+          // Preflight exact type & per-type size limits BEFORE reading file bytes into RAM
+          const preflight = classifyFileCapability(fileName, '', st.size);
+          if (preflight.status !== 'supported') {
             parsed.push({
               id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
               fileName,
               mimeType: 'application/octet-stream',
               byteLength: st.size,
-              kind: 'unsupported',
-              status: 'error',
-              error:
-                locale === 'en'
-                  ? `File exceeds the 50 MB size ceiling (${Math.round(st.size / (1024 * 1024))} MB).`
-                  : `يتجاوز حجم الملف الحد الأقصى المسموح (50 MB — الحجم الفعلي ${Math.round(st.size / (1024 * 1024))} MB).`,
+              kind: preflight.kind,
+              status: preflight.status === 'too_large' ? 'error' : 'unsupported',
+              failureStage: 'validation',
+              error: locale === 'en' ? preflight.reasonEn : preflight.reasonAr,
+            });
+            permissions.logAudit({
+              category: 'tool',
+              action: 'chat_attach_file',
+              riskLevel: 'low',
+              outcome: 'denied',
+              detail: `${fileName} (${preflight.kind}: ${preflight.status})`,
             });
             continue;
           }
@@ -173,6 +166,7 @@ export function setupDocsIPC(
             byteLength: 0,
             kind: 'unsupported',
             status: 'error',
+            failureStage: 'ipc',
             error:
               locale === 'en'
                 ? `Could not read file: ${reason}`
@@ -189,6 +183,7 @@ export function setupDocsIPC(
           byteLength: 0,
           kind: 'unsupported',
           status: 'unsupported',
+          failureStage: 'validation',
           error:
             locale === 'en'
               ? 'Only up to 8 files can be attached per batch.'
@@ -226,6 +221,7 @@ export function setupDocsIPC(
           byteLength: MAX_IPC_BASE64_LEN,
           kind: 'unsupported',
           status: 'error',
+          failureStage: 'ipc',
           error:
             locale === 'en'
               ? 'Attachment exceeds maximum transfer ceiling (50 MB).'

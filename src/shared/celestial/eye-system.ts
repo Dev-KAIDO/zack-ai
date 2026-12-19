@@ -37,92 +37,92 @@ interface EmotionEyePose {
 
 const EMOTION_EYE_POSES: Record<CompanionEmotion, EmotionEyePose> = {
   idle: {
-    upperOpenRad: -1.04,
-    lowerOpenRad: 1.06,
+    upperOpenRad: -0.94,
+    lowerOpenRad: 1.18,
     lidRollRad: 0.0,
     pupilScale: 1.0,
     gazeBiasY: 0.0,
-    irisEmissive: 0.14,
+    irisEmissive: 0.09,
   },
   curious: {
-    upperOpenRad: -1.22,
-    lowerOpenRad: 1.16,
-    lidRollRad: -0.06,
-    pupilScale: 1.12,
+    upperOpenRad: -1.16,
+    lowerOpenRad: 1.24,
+    lidRollRad: -0.07,
+    pupilScale: 1.06,
     gazeBiasY: 0.04,
-    irisEmissive: 0.22,
+    irisEmissive: 0.14,
   },
   thinking: {
-    upperOpenRad: -0.92,
-    lowerOpenRad: 1.02,
-    lidRollRad: 0.04,
-    pupilScale: 0.94,
-    gazeBiasY: 0.11,
-    irisEmissive: 0.18,
+    upperOpenRad: -0.84,
+    lowerOpenRad: 1.08,
+    lidRollRad: 0.05,
+    pupilScale: 0.96,
+    gazeBiasY: 0.12,
+    irisEmissive: 0.11,
   },
   speaking: {
-    upperOpenRad: -1.12,
-    lowerOpenRad: 1.08,
+    upperOpenRad: -1.04,
+    lowerOpenRad: 1.14,
     lidRollRad: 0.0,
-    pupilScale: 1.05,
+    pupilScale: 1.04,
     gazeBiasY: 0.0,
-    irisEmissive: 0.24,
-  },
-  happy: {
-    upperOpenRad: -1.22,
-    lowerOpenRad: 0.72,
-    lidRollRad: -0.05,
-    pupilScale: 1.12,
-    gazeBiasY: 0.02,
-    irisEmissive: 0.3,
-  },
-  concerned: {
-    upperOpenRad: -0.92,
-    lowerOpenRad: 1.05,
-    lidRollRad: 0.19,
-    pupilScale: 0.92,
-    gazeBiasY: -0.04,
     irisEmissive: 0.16,
   },
-  focused: {
-    upperOpenRad: -1.04,
-    lowerOpenRad: 0.98,
-    lidRollRad: 0.06,
-    pupilScale: 0.96,
-    gazeBiasY: 0.0,
-    irisEmissive: 0.22,
+  happy: {
+    upperOpenRad: -1.14,
+    lowerOpenRad: 0.54,
+    lidRollRad: -0.06,
+    pupilScale: 1.08,
+    gazeBiasY: 0.02,
+    irisEmissive: 0.18,
   },
-  sleepy: {
-    upperOpenRad: -0.58,
-    lowerOpenRad: 0.94,
-    lidRollRad: 0.02,
-    pupilScale: 0.86,
-    gazeBiasY: -0.05,
+  concerned: {
+    upperOpenRad: -0.8,
+    lowerOpenRad: 1.06,
+    lidRollRad: 0.2,
+    pupilScale: 0.94,
+    gazeBiasY: -0.04,
     irisEmissive: 0.1,
   },
+  focused: {
+    upperOpenRad: -0.9,
+    lowerOpenRad: 1.04,
+    lidRollRad: 0.06,
+    pupilScale: 0.97,
+    gazeBiasY: 0.0,
+    irisEmissive: 0.12,
+  },
+  sleepy: {
+    upperOpenRad: -0.46,
+    lowerOpenRad: 0.94,
+    lidRollRad: 0.02,
+    pupilScale: 0.9,
+    gazeBiasY: -0.05,
+    irisEmissive: 0.07,
+  },
   celebrating: {
-    upperOpenRad: -1.3,
-    lowerOpenRad: 0.66,
+    upperOpenRad: -1.22,
+    lowerOpenRad: 0.48,
     lidRollRad: -0.08,
-    pupilScale: 1.18,
+    pupilScale: 1.1,
     gazeBiasY: 0.05,
-    irisEmissive: 0.36,
+    irisEmissive: 0.2,
   },
   listening: {
-    upperOpenRad: -1.24,
-    lowerOpenRad: 1.2,
-    lidRollRad: -0.02,
-    pupilScale: 1.14,
+    upperOpenRad: -1.12,
+    lowerOpenRad: 1.24,
+    lidRollRad: -0.03,
+    pupilScale: 1.06,
     gazeBiasY: 0.02,
-    irisEmissive: 0.26,
+    irisEmissive: 0.15,
   },
   error: {
-    upperOpenRad: -0.86,
+    upperOpenRad: -0.76,
     lowerOpenRad: 0.98,
-    lidRollRad: 0.24,
-    pupilScale: 0.84,
-    gazeBiasY: -0.02,
-    irisEmissive: 0.2,
+    lidRollRad: 0.22,
+    pupilScale: 0.88,
+    gazeBiasY: -0.03,
+    irisEmissive: 0.1,
   },
 };
 
@@ -150,91 +150,97 @@ export function createCelestialEyeRig(
   const group = new THREE.Group();
   group.name = 'CelestialEyeRig';
 
-  const rEye = 0.068 * style.eyeScale;
-  const aspectY = style.aspectRatio ?? 1.04;
-  const irisRatio = style.irisRatio ?? 0.6;
-  const pupilRatio = style.pupilRatio ?? 0.3;
-  const recessRadius = style.recessRadius ?? 0.994;
-  const zSquash = 0.235;
+  const rEye = 0.098 * style.eyeScale;
+  const aspectY = style.aspectRatio ?? 1.28;
+  const irisRatio = style.irisRatio ?? 0.88;
+  const pupilRatio = style.pupilRatio ?? 0.68;
+  const recessRadius = style.recessRadius ?? 0.996;
+  const zSquash = 0.26;
   const forwardAxis = new THREE.Vector3(0, 0, 1);
 
   const socketMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.socketColor),
     emissive: new THREE.Color(style.socketColor),
-    emissiveIntensity: isEmissiveHost ? 0.08 : 0.025,
-    roughness: 0.82,
-    metalness: 0.04,
+    emissiveIntensity: isEmissiveHost ? 0.06 : 0.015,
+    roughness: 0.94,
+    metalness: 0.01,
+    transparent: true,
+    opacity: 0.48,
   });
 
   const lidMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.socketColor),
     emissive: new THREE.Color(style.socketColor),
     emissiveIntensity: isEmissiveHost ? 0.06 : 0.02,
-    roughness: 0.78,
-    metalness: 0.03,
+    roughness: 0.88,
+    metalness: 0.02,
     side: THREE.DoubleSide,
   });
 
   const limbalMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.limbalColor ?? style.socketColor),
-    roughness: 0.48,
-    metalness: 0.06,
+    roughness: 0.6,
+    metalness: 0.03,
   });
 
   const irisMat = new THREE.MeshStandardMaterial({
     color: new THREE.Color(style.irisColor),
     emissive: new THREE.Color(style.irisColor),
-    emissiveIntensity: isEmissiveHost ? 0.14 : 0.07,
+    emissiveIntensity: isEmissiveHost ? 0.12 : 0.08,
     roughness: 0.34,
-    metalness: 0.08,
+    metalness: 0.05,
   });
 
   const pupilMat = new THREE.MeshStandardMaterial({
-    color: new THREE.Color('#05070e'),
-    roughness: 0.2,
-    metalness: 0.12,
+    color: new THREE.Color('#070a14'),
+    roughness: 0.14,
+    metalness: 0.06,
   });
 
   const highlightMat = new THREE.MeshBasicMaterial({
     color: new THREE.Color(style.highlightColor),
     transparent: true,
-    opacity: 0.78,
+    opacity: 0.9,
   });
 
-  // Recessed orbital socket basin (no bulky protruding bezel) embedded neatly inside the curvature
-  const socketCupGeo = new THREE.CylinderGeometry(rEye * 0.99, rEye * 0.84, rEye * 0.48, 24);
-  socketCupGeo.rotateX(Math.PI / 2);
+  // Subtle recessed planetary shadow cradle tapering cleanly into curved surface
+  const socketBowlGeo = new THREE.SphereGeometry(rEye * 1.1, 24, 16);
+  socketBowlGeo.scale(1.0, aspectY * 1.01, zSquash * 0.42);
 
-  const scleraGeo = new THREE.SphereGeometry(rEye, 24, 18);
+  // Dark-harmonized sclera dome matches iris twilight border so eyes feel soulful rather than concentric target rings
+  const scleraGeo = new THREE.SphereGeometry(rEye, 26, 20);
   scleraGeo.scale(1.0, aspectY, zSquash);
 
   const upperLidGeo = new THREE.SphereGeometry(
-    rEye * 1.02,
-    22,
+    rEye * 1.03,
+    24,
     12,
     0,
     Math.PI,
     0,
     Math.PI * 0.52
   );
-  upperLidGeo.scale(1.005, aspectY * 1.01, zSquash * 1.025);
+  upperLidGeo.scale(1.01, aspectY * 1.025, zSquash * 1.08);
 
   const lowerLidGeo = new THREE.SphereGeometry(
-    rEye * 1.02,
-    22,
+    rEye * 1.03,
+    24,
     12,
     0,
     Math.PI,
     Math.PI * 0.48,
     Math.PI * 0.52
   );
-  lowerLidGeo.scale(1.005, aspectY * 1.01, zSquash * 1.025);
+  lowerLidGeo.scale(1.01, aspectY * 1.025, zSquash * 1.08);
 
-  const limbalGeo = new THREE.RingGeometry(rEye * irisRatio * 0.86, rEye * irisRatio * 1.02, 24);
-  const irisGeo = new THREE.CircleGeometry(rEye * irisRatio * 0.9, 24);
-  const pupilGeo = new THREE.CircleGeometry(rEye * pupilRatio, 20);
-  const sparkMainGeo = new THREE.CircleGeometry(rEye * 0.082, 14);
-  const sparkSubGeo = new THREE.CircleGeometry(rEye * 0.038, 12);
+  const limbalGeo = new THREE.CircleGeometry(rEye * irisRatio * 1.01, 28);
+  limbalGeo.scale(1.0, aspectY * 0.97, 1.0);
+  const irisGeo = new THREE.CircleGeometry(rEye * irisRatio * 0.95, 28);
+  irisGeo.scale(1.0, aspectY * 0.97, 1.0);
+  const pupilGeo = new THREE.CircleGeometry(rEye * pupilRatio, 24);
+  pupilGeo.scale(1.0, aspectY * 0.97, 1.0);
+  const sparkMainGeo = new THREE.CircleGeometry(rEye * 0.16, 16);
+  const sparkSubGeo = new THREE.CircleGeometry(rEye * 0.06, 12);
 
   const eyes: SingleEyeRefs[] = [];
   let smoothedUpper = EMOTION_EYE_POSES.idle.upperOpenRad;
@@ -258,43 +264,42 @@ export function createCelestialEyeRig(
     socketGroup.position.copy(normalDir).multiplyScalar(recessRadius);
     socketGroup.quaternion.setFromUnitVectors(forwardAxis, normalDir);
 
-    const socketCup = new THREE.Mesh(socketCupGeo, socketMat);
-    socketCup.position.set(0, 0, -rEye * 0.24);
-    socketCup.scale.set(1.0, aspectY, 1.0);
+    const socketCup = new THREE.Mesh(socketBowlGeo, socketMat);
+    socketCup.position.set(0, 0, -rEye * 0.05);
     socketGroup.add(socketCup);
 
     const scleraMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color(style.scleraColor),
       emissive: new THREE.Color(isEmissiveHost ? style.scleraColor : style.socketColor),
-      emissiveIntensity: isEmissiveHost ? 0.04 : 0.0,
+      emissiveIntensity: isEmissiveHost ? 0.08 : 0.04,
       roughness: style.scleraRoughness ?? 0.62,
       metalness: 0.02,
     });
     const scleraMesh = new THREE.Mesh(scleraGeo, scleraMat);
     socketGroup.add(scleraMesh);
 
-    // Pivot chosen behind eye cap so rotated iris glides tangent to scaled sclera dome
+    // Pivot placed behind sclera dome so gaze shifts glide cleanly along curved surface
     const gazePivot = new THREE.Group();
-    gazePivot.position.set(0, 0, -rEye * 0.65);
+    gazePivot.position.set(0, 0, -rEye * 0.68);
 
     const irisMesh = new THREE.Mesh(irisGeo, irisMat);
-    irisMesh.position.set(0, 0, rEye * (0.65 + zSquash + 0.015));
+    irisMesh.position.set(0, 0, rEye * (0.68 + zSquash + 0.018));
 
     const limbalMesh = new THREE.Mesh(limbalGeo, limbalMat);
-    limbalMesh.position.set(0, 0, rEye * 0.004);
+    limbalMesh.position.set(0, 0, -rEye * 0.004);
     irisMesh.add(limbalMesh);
 
     const pupilMesh = new THREE.Mesh(pupilGeo, pupilMat);
     pupilMesh.position.set(0, 0, rEye * 0.008);
     irisMesh.add(pupilMesh);
 
-    // Key light aligned from upper-right-front [4.8, 2.6, 4.4]
+    // Key light aligned from upper-right-front giving one warm primary starry catchlight + soft sub-gleam
     const sparkMain = new THREE.Mesh(sparkMainGeo, highlightMat);
-    sparkMain.position.set(rEye * 0.16, rEye * 0.17, rEye * 0.014);
+    sparkMain.position.set(rEye * 0.16, rEye * 0.21, rEye * 0.015);
     irisMesh.add(sparkMain);
 
     const sparkSub = new THREE.Mesh(sparkSubGeo, highlightMat);
-    sparkSub.position.set(-rEye * 0.13, -rEye * 0.13, rEye * 0.014);
+    sparkSub.position.set(-rEye * 0.14, -rEye * 0.16, rEye * 0.015);
     irisMesh.add(sparkSub);
 
     gazePivot.add(irisMesh);
