@@ -28,6 +28,9 @@ export const IPC = {
   PET_GET_PATROL_STATUS: 'pet:getPatrolStatus',
   PET_PATROL_STATE_CHANGED: 'pet:patrolStateChanged',
   PET_FOCUS_MAIN: 'pet:focusMain',
+  PET_SET_FOCUSABLE: 'pet:setFocusable',
+  PET_QUICK_PROMPT: 'pet:quickPrompt',
+  PET_QUICK_PROMPT_RECEIVED: 'pet:quickPromptReceived',
 
   // ── Chat ↔ Pet Communication ──
   CHAT_MOOD_UPDATE: 'chat:moodUpdate',

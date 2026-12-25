@@ -74,6 +74,7 @@ export default function ModelPicker({
         type="button"
         className="model-picker-trigger"
         disabled={disabled}
+        aria-label={`${t('chat.modelLabel')} ${activeSummary}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => {

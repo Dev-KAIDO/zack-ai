@@ -15,9 +15,11 @@
 
 import React, { useMemo, useState } from 'react';
 import {
-  Menu,
   MessageSquare,
-  Orbit,
+  PanelLeftClose,
+  PanelLeftOpen,
+  PanelRightClose,
+  PanelRightOpen,
   Plus,
   Search,
   Settings,
@@ -25,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { getCharacterProfile } from '../../../shared/characters/catalog';
+import CompanionCanvas from '../celestial/CompanionCanvas';
 import { useChatStore } from '../../stores/chat-store';
 
 export type AppView = 'chat' | 'characters' | 'settings';
@@ -49,7 +52,8 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
   } = useChatStore();
 
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
-  const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
+  const isEn = i18n.language === 'en';
+  const activeCharName = isEn ? activeChar.nameEn : activeChar.nameAr;
 
   const filteredConversations = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -85,14 +89,34 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
 
   return (
     <aside className={`sidebar ${isCollapsed ? 'sidebar-collapsed' : ''}`}>
-      <button
-        type="button"
-        className="sidebar-toggle"
-        onClick={() => setIsCollapsed(!isCollapsed)}
-        aria-label={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
-      >
-        <Menu size={18} />
-      </button>
+      <div className="sidebar-header">
+        {!isCollapsed && (
+          <span className="sidebar-brand" dir="ltr">
+            <span className="sidebar-brand-dot" aria-hidden="true" />
+            Zack AI
+          </span>
+        )}
+        <button
+          type="button"
+          className="sidebar-toggle"
+          onClick={() => setIsCollapsed(!isCollapsed)}
+          aria-expanded={!isCollapsed}
+          aria-label={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+          title={isCollapsed ? t('sidebar.expand') : t('sidebar.collapse')}
+        >
+          {isEn ? (
+            isCollapsed ? (
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            ) : (
+              <PanelLeftClose size={16} aria-hidden="true" />
+            )
+          ) : isCollapsed ? (
+            <PanelRightOpen size={16} aria-hidden="true" />
+          ) : (
+            <PanelRightClose size={16} aria-hidden="true" />
+          )}
+        </button>
+      </div>
 
       <button
         type="button"
@@ -183,7 +207,14 @@ export default function Sidebar({ currentView, onNavigate }: SidebarProps) {
           title={t('sidebar.companionShortcut')}
         >
           <span className="sidebar-icon" aria-hidden="true">
-            <Orbit size={16} />
+            <CompanionCanvas
+              characterId={activeChar.id}
+              styleMode={petSettings.visualStyle ?? 'glass'}
+              emotion="idle"
+              reducedMotion
+              radiusRatio={0.68}
+              className="sidebar-companion-mini"
+            />
           </span>
           {!isCollapsed && (
             <span className="sidebar-label">

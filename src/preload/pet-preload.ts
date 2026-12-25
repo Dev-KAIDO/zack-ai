@@ -38,6 +38,14 @@ const petAPI: PetAPI = {
     ipcRenderer.send(IPC.PET_FOCUS_MAIN);
   },
 
+  setFocusable: (focusable: boolean) => {
+    ipcRenderer.send(IPC.PET_SET_FOCUSABLE, focusable);
+  },
+
+  sendQuickPrompt: (text: string) => {
+    ipcRenderer.send(IPC.PET_QUICK_PROMPT, text);
+  },
+
   getSettings: (): Promise<PetSettings> => {
     return ipcRenderer.invoke(IPC.PET_GET_SETTINGS);
   },

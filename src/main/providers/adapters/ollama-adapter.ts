@@ -61,7 +61,7 @@ export function computeHardwareCaveat(totalGb: number, freeGb: number): string {
 export class OllamaAdapter implements AIProvider {
   readonly id = 'ollama';
   readonly name = 'Ollama (Local AI)';
-  readonly nameAr = 'أولاما (ذكاء محلي)';
+  readonly nameAr = 'Ollama (ذكاء محلي)';
   readonly description = 'تشغيل نماذج محلية اختيارية على جهازك عبر خادم Ollama دون الحاجة للإنترنت';
   readonly website = 'https://ollama.com/download';
   readonly isLocal = true;

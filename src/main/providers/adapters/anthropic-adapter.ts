@@ -73,8 +73,8 @@ export function buildAnthropicPayload(request: ProviderChatRequest, model: strin
 export class AnthropicAdapter implements AIProvider {
   readonly id = 'anthropic';
   readonly name = 'Anthropic Claude';
-  readonly nameAr = 'أنثروبيك كلود';
-  readonly description = 'نماذج Claude 3.7 Sonnet وHaiku للاستدلال والبرمجة والتحليل';
+  readonly nameAr = 'Anthropic Claude';
+  readonly description = 'نماذج Claude 3.7 Sonnet و Haiku للاستدلال والبرمجة والتحليل';
   readonly website = 'https://console.anthropic.com/settings/keys';
   readonly isLocal = false;
   readonly requiresApiKey = true;

@@ -18,11 +18,18 @@ import {
   normalizePetSizePreset,
 } from '../../shared/celestial/overlay-motion';
 import {
+  CHARACTER_CATALOG,
   DEFAULT_CHARACTER_ID,
   normalizeCharacterId,
   type CharacterId,
 } from '../../shared/characters/catalog';
-import type { InteractionMode, PetSettings, QualityTier, VoiceSettings } from '../../shared/types';
+import type {
+  CompanionStyle,
+  InteractionMode,
+  PetSettings,
+  QualityTier,
+  VoiceSettings,
+} from '../../shared/types';
 
 export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionMode>([
   'normal',
@@ -32,13 +39,14 @@ export const VALID_INTERACTION_MODES: ReadonlySet<string> = new Set<InteractionM
   'hidden',
 ]);
 
-export const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>([
-  'sun',
-  'moon',
-  'earth',
-  'mars',
-  'saturn',
-  'neptune',
+export const VALID_CHARACTER_IDS: ReadonlySet<string> = new Set<CharacterId>(
+  CHARACTER_CATALOG.map((c) => c.id)
+);
+
+export const VALID_COMPANION_STYLES: ReadonlySet<string> = new Set<CompanionStyle>([
+  'voxel',
+  'glass',
+  'soft',
 ]);
 
 export const VALID_QUALITY_TIERS: ReadonlySet<string> = new Set<QualityTier>([
@@ -56,6 +64,7 @@ export const DEFAULT_PET_SETTINGS: PetSettings = {
   muted: false,
   reducedMotion: false,
   activeCharacterId: DEFAULT_CHARACTER_ID,
+  visualStyle: 'glass',
   qualityTier: 'auto',
   petSize: DEFAULT_PET_SIZE,
   autonomousMovement: true,
@@ -151,6 +160,9 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
     } else if (VALID_CHARACTER_IDS.has(patch.activeCharacterId)) {
       next.activeCharacterId = patch.activeCharacterId as CharacterId;
     }
+  }
+  if (typeof patch.visualStyle === 'string' && VALID_COMPANION_STYLES.has(patch.visualStyle)) {
+    next.visualStyle = patch.visualStyle as CompanionStyle;
   }
   if (typeof patch.qualityTier === 'string' && VALID_QUALITY_TIERS.has(patch.qualityTier)) {
     next.qualityTier = patch.qualityTier as QualityTier;

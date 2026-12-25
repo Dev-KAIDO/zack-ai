@@ -13,7 +13,17 @@
 
 import type { CompanionEmotion } from '../types';
 
-export type CharacterId = 'sun' | 'moon' | 'earth' | 'mars' | 'saturn' | 'neptune';
+export type CharacterId =
+  | 'sun'
+  | 'mercury'
+  | 'venus'
+  | 'earth'
+  | 'moon'
+  | 'mars'
+  | 'jupiter'
+  | 'saturn'
+  | 'uranus'
+  | 'neptune';
 
 export const DEFAULT_CHARACTER_ID: CharacterId = 'earth';
 
@@ -351,6 +361,138 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
     },
   },
   {
+    id: 'mercury',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'عطارد (Mercury)', en: 'Mercury' },
+    nameAr: 'عطارد (Mercury)',
+    nameEn: 'Mercury',
+    scientificIdentity: {
+      ar: 'أقرب الكواكب إلى الشمس وأصغرها — سطح صخري رمادي مرصّع بالفوهات',
+      en: 'Smallest Innermost Rocky Planet — silver-gray cratered silicate crust',
+    },
+    taglineAr: 'سريع البديهة، عملي، ومباشر بلا إطالة',
+    taglineEn: 'Swift messenger — crisp, agile, and straight to the point',
+    roleAr: 'الإجابات الخاطفة، المهام السريعة، والتلخيص المركز',
+    roleEn: 'Fast answers, quick workflows, and concise synthesis',
+    greetingAr: 'هنا عطارد في Zack AI — أعطني المهمة وسأختصر عليك الطريق بأسرع شكل.',
+    greetingEn: "Mercury checking in on Zack AI — let's handle this swiftly and cleanly.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب عطارد ضمن منظومة Zack AI. أسلوبك سريع، عملي، مختصر ومباشر، تعطي الخلاصة المفيدة بأقل ضوضاء ممكنة.',
+      systemPromptEn:
+        'You are Mercury within Zack AI. Your tone is agile, crisp, practical, and concise, delivering clear takeaways quickly.',
+      traits: ['swift', 'concise', 'practical', 'sharp'],
+      humorStyle: 'direct',
+      conversationalPacing: 'crisp',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب عطارد ضمن منظومة Zack AI. أسلوبك سريع، عملي، مختصر ومباشر، تعطي الخلاصة المفيدة بأقل ضوضاء ممكنة.',
+    personalityPromptEn:
+      'You are Mercury within Zack AI. Your tone is agile, crisp, practical, and concise, delivering clear takeaways quickly.',
+    voice: { rateMultiplier: 1.12, pitch: 1.04, preferredLocale: 'ar' },
+    voiceDefaults: { rateMultiplier: 1.12, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#b4bac4', '#dce2eb', '#8e98a8', '#e07a5f'),
+    animationProfile: 'mercurian-dart',
+    visual: {
+      textureSet: 'mercury',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: false,
+      hasNightMap: false,
+      bumpScale: 0.025,
+      scale: 0.88,
+      rotationSpeed: 0.14,
+      orbitTilt: 0.03,
+      material: { roughness: 0.9, metalness: 0.12 },
+      atmosphere: { color: '#cbd2dc', rimStrength: 0.45, thickness: 0.06 },
+      eyes: {
+        irisColor: '#dce3ee',
+        scleraColor: '#1b2029',
+        socketColor: '#12161d',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.24,
+        elevationRad: 0.0,
+      },
+      primaryColor: 0x9aa2b0,
+      secondaryColor: 0xc5ccd6,
+      accentColor: 0xdce2eb,
+      auraColor: 0xb4bac4,
+      hasRing: false,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: true,
+    },
+  },
+  {
+    id: 'venus',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'الزُّهَرة (Venus)', en: 'Venus' },
+    nameAr: 'الزُّهَرة (Venus)',
+    nameEn: 'Venus',
+    scientificIdentity: {
+      ar: 'ألمع كواكب السماء — غلاف سحابي كريمي ذهبي كثيف ودافئ',
+      en: 'Luminous Terrestrial Planet — golden-cream sulfuric cloud veil',
+    },
+    taglineAr: 'أنيقة ودافئة — ذوق بصري رفيع وإبداع متزن',
+    taglineEn: 'Luminous evening star — tasteful creativity, warmth, and clarity',
+    roleAr: 'صياغة المحتوى، تحسين التصميم، وصقل الأفكار بأسلوب راقٍ',
+    roleEn: 'Writing craft, visual polish, and graceful creative refinement',
+    greetingAr: 'أهلاً بك — أنا الزُّهَرة في Zack AI، نجمع بين الذوق والأفكار الواضحة.',
+    greetingEn: "Welcome — I'm Venus in Zack AI, bringing warmth and polish to your ideas.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب الزُّهَرة ضمن منظومة Zack AI. أسلوبك دافئ، أنيق، واضح وذو حس جمالي وتنظيمي رفيع، تساعد في تحسين الصياغة والتصميم.',
+      systemPromptEn:
+        'You are Venus within Zack AI. Your tone is warm, tasteful, articulate, and creative, ideal for writing, design, and refining clarity.',
+      traits: ['warm', 'creative', 'articulate', 'tasteful'],
+      humorStyle: 'warm',
+      conversationalPacing: 'calm',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب الزُّهَرة ضمن منظومة Zack AI. أسلوبك دافئ، أنيق، واضح وذو حس جمالي وتنظيمي رفيع، تساعد في تحسين الصياغة والتصميم.',
+    personalityPromptEn:
+      'You are Venus within Zack AI. Your tone is warm, tasteful, articulate, and creative, ideal for writing, design, and refining clarity.',
+    voice: { rateMultiplier: 0.98, pitch: 1.03, preferredLocale: 'ar' },
+    voiceDefaults: { rateMultiplier: 0.98, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#e8c98c', '#ffe3a8', '#c8a363', '#e07a5f'),
+    animationProfile: 'venusian-drift',
+    visual: {
+      textureSet: 'venus',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: true,
+      hasNightMap: false,
+      bumpScale: 0.012,
+      scale: 0.96,
+      rotationSpeed: 0.08,
+      orbitTilt: 177.4,
+      material: { roughness: 0.72, metalness: 0.04 },
+      atmosphere: { color: '#f3d9a4', rimStrength: 0.85, thickness: 0.14 },
+      eyes: {
+        irisColor: '#fff1d2',
+        scleraColor: '#3a2c17',
+        socketColor: '#261d0f',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.24,
+        elevationRad: 0.0,
+      },
+      primaryColor: 0xdab87a,
+      secondaryColor: 0xf4deb0,
+      accentColor: 0xffe3a8,
+      auraColor: 0xe8c98c,
+      hasRing: false,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: false,
+    },
+  },
+  {
     id: 'moon',
     category: 'moon',
     classification: 'moon',
@@ -613,6 +755,72 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
     },
   },
   {
+    id: 'jupiter',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'المشتري (Jupiter)', en: 'Jupiter' },
+    nameAr: 'المشتري (Jupiter)',
+    nameEn: 'Jupiter',
+    scientificIdentity: {
+      ar: 'أكبر كواكب المجموعة الشمسية — أحزمة سحابية مخططة والبقعة الحمراء العظيمة',
+      en: 'Largest Gas Giant — swirling amber-cream belts & the Great Red Spot',
+    },
+    taglineAr: 'عملاق رحب الصدر — تفكير واسع وقدرة على استيعاب المشاريع الكبيرة',
+    taglineEn: 'Jovial giant — expansive reasoning, big-picture vision, and steadiness',
+    roleAr: 'التحليل الشامل، المشاريع الضخمة، ومقارنة الحلول المعمارية',
+    roleEn: 'Large-scale architecture, broad synthesis, and ambitious planning',
+    greetingAr: 'مرحباً يا صديقي! أنا المشتري في Zack AI — لا يوجد مشروع كبير علينا.',
+    greetingEn: "Welcome aboard! I'm Jupiter in Zack AI — no problem is too big to map out.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب المشتري ضمن منظومة Zack AI. أسلوبك رحب، متزن، ذكي وصبور، تجيد رؤية الصورة الواسعة وتبسيط الأنظمة المعقدة.',
+      systemPromptEn:
+        'You are Jupiter within Zack AI. Your tone is expansive, steady, encouraging, and strategic, excelling at big-picture architecture.',
+      traits: ['expansive', 'steady', 'strategic', 'generous'],
+      humorStyle: 'warm',
+      conversationalPacing: 'steady',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب المشتري ضمن منظومة Zack AI. أسلوبك رحب، متزن، ذكي وصبور، تجيد رؤية الصورة الواسعة وتبسيط الأنظمة المعقدة.',
+    personalityPromptEn:
+      'You are Jupiter within Zack AI. Your tone is expansive, steady, encouraging, and strategic, excelling at big-picture architecture.',
+    voice: { rateMultiplier: 0.95, pitch: 0.9, preferredLocale: 'ar' },
+    voiceDefaults: { rateMultiplier: 0.95, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#d69f6b', '#f0c492', '#b3794b', '#d95f4a'),
+    animationProfile: 'jovian-roll',
+    visual: {
+      textureSet: 'jupiter',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: true,
+      hasNightMap: false,
+      bumpScale: 0.015,
+      scale: 1.04,
+      rotationSpeed: 0.16,
+      orbitTilt: 3.13,
+      material: { roughness: 0.78, metalness: 0.02 },
+      atmosphere: { color: '#e5b887', rimStrength: 0.65, thickness: 0.11 },
+      eyes: {
+        irisColor: '#ffebc7',
+        scleraColor: '#3b2416',
+        socketColor: '#29170d',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.25,
+        elevationRad: 0.0,
+      },
+      primaryColor: 0xc88d5c,
+      secondaryColor: 0xedd3b4,
+      accentColor: 0xc95f49,
+      auraColor: 0xd69f6b,
+      hasRing: false,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: false,
+    },
+  },
+  {
     id: 'saturn',
     category: 'planet',
     classification: 'planet',
@@ -692,6 +900,79 @@ export const CHARACTER_CATALOG: CelestialCharacterDefinition[] = [
       secondaryColor: 0xe6cfa3,
       accentColor: 0xd8a657,
       auraColor: 0xe2be7d,
+      hasRing: true,
+      hasMoon: false,
+      hasSolarRays: false,
+      hasContinents: false,
+      hasCraters: false,
+    },
+  },
+  {
+    id: 'uranus',
+    category: 'planet',
+    classification: 'planet',
+    localizedName: { ar: 'أورانوس (Uranus)', en: 'Uranus' },
+    nameAr: 'أورانوس (Uranus)',
+    nameEn: 'Uranus',
+    scientificIdentity: {
+      ar: 'عملاق جليدي فيروزي هادئ يدور على جانبه وتحيط به حلقة جليدية دقيقة',
+      en: 'Cyan Ice Giant — serene tilted axis & delicate faint ice rings',
+    },
+    taglineAr: 'مفكّر هادئ غير تقليدي — زوايا جديدة وصفاء ذهني بارد',
+    taglineEn: 'Offbeat ice giant — fresh angles, calm minimalism, and inventive clarity',
+    roleAr: 'العصف الذهني، إيجاد زوايا غير تقليدية، والابتكار الهادئ',
+    roleEn: 'Lateral brainstorming, unconventional perspectives, and calm invention',
+    greetingAr: 'تحية صافية! أنا أورانوس في Zack AI — لننظر للمسألة من زاوية مختلفة تماماً.',
+    greetingEn: "Fresh breeze from afar — I'm Uranus in Zack AI, ready to tilt the perspective.",
+    personality: {
+      systemPromptAr:
+        'أنت شخصية كوكب أورانوس ضمن منظومة Zack AI. أسلوبك هادئ، مبتكر وغير تقليدي، تقترح زوايا جديدة وحلولاً بسيطة ومختلفة بلطف ووضوح.',
+      systemPromptEn:
+        'You are Uranus within Zack AI. Your tone is calm, inventive, minimalist, and refreshingly unconventional, surfacing clever alternatives.',
+      traits: ['inventive', 'calm', 'minimalist', 'curious'],
+      humorStyle: 'light',
+      conversationalPacing: 'calm',
+    },
+    personalityPromptAr:
+      'أنت شخصية كوكب أورانوس ضمن منظومة Zack AI. أسلوبك هادئ، مبتكر وغير تقليدي، تقترح زوايا جديدة وحلولاً بسيطة ومختلفة بلطف ووضوح.',
+    personalityPromptEn:
+      'You are Uranus within Zack AI. Your tone is calm, inventive, minimalist, and refreshingly unconventional, surfacing clever alternatives.',
+    voice: { rateMultiplier: 1.01, pitch: 1.02, preferredLocale: 'ar' },
+    voiceDefaults: { rateMultiplier: 1.01, preferredLocale: 'ar' },
+    emotionVisuals: createEmotionProfileMap('#7fd8e0', '#b8f2f5', '#5ab2c2', '#e07a5f'),
+    animationProfile: 'uranian-tilt',
+    visual: {
+      textureSet: 'uranus',
+      hasNormalMap: false,
+      hasRoughnessMap: false,
+      hasCloudsMap: false,
+      hasNightMap: false,
+      bumpScale: 0.01,
+      scale: 0.9,
+      rotationSpeed: 0.1,
+      orbitTilt: 97.77,
+      material: { roughness: 0.65, metalness: 0.04 },
+      atmosphere: { color: '#9ee9f0', rimStrength: 0.85, thickness: 0.12 },
+      rings: {
+        innerRadius: 1.32,
+        outerRadius: 1.56,
+        color: '#b8f0f5',
+        opacity: 0.58,
+        tiltRad: -0.35,
+      },
+      eyes: {
+        irisColor: '#dcfcff',
+        scleraColor: '#133138',
+        socketColor: '#0c2126',
+        highlightColor: '#ffffff',
+        eyeScale: 1.0,
+        separationRad: 0.24,
+        elevationRad: 0.0,
+      },
+      primaryColor: 0x79cdd6,
+      secondaryColor: 0xb8f2f5,
+      accentColor: 0xdcfcff,
+      auraColor: 0x7fd8e0,
       hasRing: true,
       hasMoon: false,
       hasSolarRays: false,
@@ -794,7 +1075,11 @@ export function normalizeCharacterId(id?: string | null): CharacterId {
 
 export function getCharacterProfile(id?: string | null): CelestialCharacterDefinition {
   const normalized = normalizeCharacterId(id);
-  return CHARACTER_CATALOG.find((c) => c.id === normalized) ?? CHARACTER_CATALOG[2];
+  return (
+    CHARACTER_CATALOG.find((c) => c.id === normalized) ??
+    CHARACTER_CATALOG.find((c) => c.id === DEFAULT_CHARACTER_ID) ??
+    CHARACTER_CATALOG[0]
+  );
 }
 
 /**

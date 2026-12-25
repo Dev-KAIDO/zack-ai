@@ -27,6 +27,8 @@ export type QualityTier = 'auto' | 'high' | 'balanced' | 'low';
 
 export type PetSizePreset = 'small' | 'medium' | 'large';
 
+export type CompanionStyle = 'voxel' | 'glass' | 'soft';
+
 export type CompanionEmotion =
   | 'idle'
   | 'curious'
@@ -56,6 +58,7 @@ export interface PetSettings {
   muted: boolean;
   reducedMotion: boolean;
   activeCharacterId?: CharacterId;
+  visualStyle?: CompanionStyle;
   qualityTier?: QualityTier;
   petSize?: PetSizePreset;
   autonomousMovement?: boolean;
@@ -83,6 +86,7 @@ export interface ChatBridgeAPI {
   onPetSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
   getPatrolState?: () => Promise<PatrolMotionState>;
   onPatrolStateChanged?: (callback: (state: PatrolMotionState) => void) => () => void;
+  onQuickPrompt?: (callback: (text: string) => void) => () => void;
 }
 
 // ══════════════════════════════════════════════════
@@ -889,6 +893,8 @@ export interface PetAPI {
   }>;
   notifyManualInteraction: () => void;
   focusMainWindow: () => void;
+  setFocusable: (focusable: boolean) => void;
+  sendQuickPrompt: (text: string) => void;
   getSettings: () => Promise<PetSettings>;
   onSettingsChanged: (callback: (settings: PetSettings) => void) => () => void;
   onMoodChanged: (callback: (mood: string) => void) => () => void;

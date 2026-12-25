@@ -518,5 +518,32 @@ export function setupPetIPC(
     mainWindow.focus();
   });
 
+  ipcMain.on(IPC.PET_SET_FOCUSABLE, (event, focusable: unknown) => {
+    if (!validateSender(event) || petWindow.isDestroyed()) return;
+    const allowFocus = Boolean(focusable);
+    petWindow.setFocusable(allowFocus);
+    if (allowFocus) {
+      petWindow.focus();
+    }
+  });
+
+  ipcMain.on(IPC.PET_QUICK_PROMPT, (event, rawText: unknown) => {
+    if (!validateSender(event)) return;
+    if (typeof rawText !== 'string') return;
+    const text = rawText.trim().slice(0, 2000);
+    if (!text) return;
+
+    stopActiveGlide();
+    lastManualInteractionMs = Date.now();
+
+    if (!petWindow.isDestroyed()) {
+      petWindow.webContents.send(IPC.STATE_CHANGED, 'thinking');
+      petWindow.webContents.send(IPC.BUBBLE_SHOW, 'يفكّر في سؤالك...');
+    }
+    if (!mainWindow.isDestroyed()) {
+      mainWindow.webContents.send(IPC.PET_QUICK_PROMPT_RECEIVED, text);
+    }
+  });
+
   log.info('Pet IPC handlers registered');
 }

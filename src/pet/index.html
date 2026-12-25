@@ -5,8 +5,8 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:;" />
   <title>Zack AI Companion</title>
   <style>
-    /* Overlay remains strictly transparent with stationary Obsidian/Brass bubble */
-    html, body, #pet-stage, #pet-canvas {
+    * { box-sizing: border-box; }
+    html, body, #pet-stage {
       margin: 0;
       padding: 0;
       overflow: hidden;
@@ -18,95 +18,262 @@
       border: none;
       outline: none;
       box-shadow: none;
+      font-family: 'Cairo', 'Segoe UI', system-ui, sans-serif;
     }
     #pet-stage {
       position: relative;
     }
-    #pet-canvas canvas {
-      background: transparent !important;
+    #pet-canvas {
       display: block;
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      pointer-events: none;
     }
+
+    /* Frosted Smoked-Obsidian Reply / Status Bubble ABOVE Companion */
     #pet-bubble {
       position: absolute;
       left: 50%;
-      transform: translateX(-50%);
-      max-width: 248px;
-      padding: 7px 12px;
-      border-radius: 12px;
-      background: rgba(11, 14, 23, 0.92);
-      border: 1px solid rgba(216, 166, 87, 0.45);
-      color: #f4f1ea;
-      font-family: 'Cairo', 'Segoe UI', sans-serif;
+      transform: translateX(-50%) translateY(6px);
+      max-width: 264px;
+      min-width: 120px;
+      padding: 9px 13px;
+      border-radius: 16px;
+      background: linear-gradient(155deg, rgba(16, 19, 28, 0.88), rgba(9, 11, 17, 0.92));
+      backdrop-filter: blur(22px) saturate(1.25);
+      -webkit-backdrop-filter: blur(22px) saturate(1.25);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 12px 30px rgba(0, 0, 0, 0.56);
+      color: #f3f5fa;
       font-size: 11.5px;
-      line-height: 1.4;
-      text-align: center;
+      line-height: 1.5;
+      text-align: start;
       pointer-events: none;
       opacity: 0;
-      transition: opacity 180ms ease;
+      transition: opacity 180ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
       word-wrap: break-word;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
       z-index: 4;
     }
     #pet-bubble[data-align='start'] {
-      left: 10px;
+      left: 12px;
       right: auto;
-      transform: none;
-      text-align: start;
+      transform: translateY(6px);
     }
     #pet-bubble[data-align='end'] {
-      right: 10px;
+      right: 12px;
       left: auto;
-      transform: none;
-      text-align: start;
+      transform: translateY(6px);
     }
     #pet-bubble.visible {
       opacity: 1;
+      pointer-events: auto;
       cursor: pointer;
+      transform: translateX(-50%) translateY(0);
     }
-    #pet-fallback {
+    #pet-bubble.visible[data-align='start'],
+    #pet-bubble.visible[data-align='end'] {
+      transform: translateY(0);
+    }
+    .bubble-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 3px;
+    }
+    .bubble-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #d8a657;
+      box-shadow: 0 0 8px rgba(216, 166, 87, 0.8);
+      flex-shrink: 0;
+    }
+    .bubble-wave {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      height: 10px;
+      opacity: 0.45;
+    }
+    .bubble-wave i {
+      display: block;
+      width: 2px;
+      height: 4px;
+      border-radius: 2px;
+      background: #e9c483;
+    }
+    #pet-bubble.active-wave .bubble-wave {
+      opacity: 1;
+    }
+    #pet-bubble.active-wave .bubble-wave i:nth-child(1) { animation: waveBar 0.7s ease-in-out infinite 0.0s; }
+    #pet-bubble.active-wave .bubble-wave i:nth-child(2) { animation: waveBar 0.7s ease-in-out infinite 0.14s; }
+    #pet-bubble.active-wave .bubble-wave i:nth-child(3) { animation: waveBar 0.7s ease-in-out infinite 0.28s; }
+    #pet-bubble.active-wave .bubble-wave i:nth-child(4) { animation: waveBar 0.7s ease-in-out infinite 0.42s; }
+    @keyframes waveBar {
+      0%, 100% { height: 3px; }
+      50% { height: 10px; }
+    }
+    #pet-bubble-text {
+      display: block;
+      max-height: 70px;
+      overflow: hidden;
+    }
+
+    /* Sleek Floating Glass Command Input Pill — blooms open circularly downward from the trigger button! */
+    #pet-hud-bar {
       position: absolute;
-      inset: 0;
-      display: none;
+      left: 50%;
+      top: 238px;
+      transform: translateX(-50%) translateY(-10px) scale(0.32, 0.55);
+      transform-origin: center top;
+      clip-path: circle(14px at 50% 50%);
+      width: calc(100% - 36px);
+      max-width: 268px;
+      height: 40px;
+      padding: 4px 5px 4px 10px;
+      border-radius: 999px;
+      background: linear-gradient(160deg, rgba(16, 19, 28, 0.88), rgba(10, 12, 18, 0.92));
+      backdrop-filter: blur(22px) saturate(1.25);
+      -webkit-backdrop-filter: blur(22px) saturate(1.25);
+      border: 1px solid rgba(255, 255, 255, 0.17);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 14px 34px rgba(0, 0, 0, 0.6);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 220ms ease,
+        clip-path 380ms cubic-bezier(0.22, 1, 0.36, 1),
+        transform 380ms cubic-bezier(0.22, 1.18, 0.36, 1);
+      z-index: 5;
+    }
+    #pet-hud-bar.visible {
+      opacity: 1;
+      pointer-events: auto;
+      clip-path: circle(220px at 50% 50%);
+      transform: translateX(-50%) translateY(0) scale(1, 1);
+    }
+    #pet-hud-input {
+      flex: 1;
+      min-width: 0;
+      border: none;
+      outline: none;
+      background: transparent;
+      color: #f4f6fb;
+      font-family: inherit;
+      font-size: 12px;
+      padding: 0 6px;
+      user-select: text;
+    }
+    #pet-hud-input::placeholder {
+      color: rgba(214, 222, 238, 0.56);
+    }
+    .hud-icon-btn {
+      width: 26px;
+      height: 26px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: rgba(226, 232, 244, 0.72);
+      display: inline-flex;
       align-items: center;
       justify-content: center;
-      pointer-events: none;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 140ms ease, color 140ms ease;
     }
-    #pet-fallback.visible {
-      display: flex;
+    .hud-icon-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: #ffffff;
     }
-    .pet-fallback-orb {
-      position: relative;
-      width: var(--fallback-orb-size, 122px);
-      height: var(--fallback-orb-size, 122px);
+    #pet-hud-send {
+      width: 28px;
+      height: 28px;
+      border: none;
       border-radius: 50%;
-      overflow: hidden;
-      border: 1px solid rgba(216, 166, 87, 0.42);
-      box-shadow: 0 0 22px rgba(0, 0, 0, 0.45);
+      background: linear-gradient(145deg, #ecc277, #cf9844);
+      color: #17120a;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      flex-shrink: 0;
+      box-shadow: 0 3px 12px rgba(216, 166, 87, 0.42);
+      transition: transform 120ms ease, filter 140ms ease;
     }
-    .pet-fallback-orb img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      transform: scale(1.1);
+    #pet-hud-send:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
     }
-    .pet-fallback-shade {
+
+    /* Jewel-like frosted circular trigger tucked cleanly BELOW the orbiting hands (center-bottom) */
+    #pet-side-trigger {
       position: absolute;
-      inset: 0;
+      left: 50%;
+      top: 248px;
+      transform: translate(-50%, -6px) scale(0.84);
+      width: 30px;
+      height: 30px;
+      border: 1px solid rgba(232, 186, 102, 0.48);
       border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.08) 0%, rgba(6,9,17,0.25) 56%, rgba(3,5,10,0.88) 100%);
+      background: linear-gradient(155deg, rgba(22, 26, 38, 0.92), rgba(10, 12, 18, 0.95));
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: inset 0 1px 0 rgba(255, 240, 204, 0.28), 0 8px 20px rgba(0, 0, 0, 0.52);
+      color: #f3d28e;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      opacity: 0;
+      pointer-events: none;
+      transition:
+        opacity 200ms ease,
+        transform 260ms cubic-bezier(0.22, 1.2, 0.36, 1),
+        border-color 150ms ease,
+        box-shadow 150ms ease;
+      z-index: 6;
+    }
+    #pet-side-trigger.visible {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translate(-50%, 0) scale(1);
+    }
+    #pet-side-trigger:hover {
+      border-color: rgba(246, 204, 120, 0.95);
+      box-shadow: 0 0 16px rgba(232, 186, 102, 0.48), 0 8px 20px rgba(0, 0, 0, 0.52);
+      color: #fff6de;
+      transform: translate(-50%, 2px) scale(1.08);
     }
   </style>
 </head>
 <body>
   <div id="pet-stage">
-    <div id="pet-canvas"></div>
-    <div id="pet-fallback">
-      <div class="pet-fallback-orb">
-        <img id="pet-fallback-img" alt="" draggable="false" />
-        <span class="pet-fallback-shade" aria-hidden="true"></span>
+    <canvas id="pet-canvas"></canvas>
+
+    <button type="button" id="pet-side-trigger" title="اكتب لـ Zack" aria-label="اكتب لـ Zack">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+    </button>
+
+    <div id="pet-bubble" dir="auto" role="status" aria-live="polite">
+      <div class="bubble-head">
+        <span class="bubble-dot" aria-hidden="true"></span>
+        <span class="bubble-wave" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
       </div>
+      <span id="pet-bubble-text"></span>
     </div>
-    <div id="pet-bubble" dir="auto" role="status" aria-live="polite"></div>
+
+    <form id="pet-hud-bar" dir="rtl" autocomplete="off">
+      <button type="submit" id="pet-hud-send" title="إرسال" aria-label="إرسال">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"></line><polyline points="5 12 12 5 19 12"></polyline></svg>
+      </button>
+      <input id="pet-hud-input" type="text" dir="auto" placeholder="اسأل Zack..." maxlength="2000" />
+      <button type="button" id="pet-hud-open" class="hud-icon-btn" title="فتح المحادثة" aria-label="فتح المحادثة">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+      </button>
+    </form>
   </div>
   <script type="module" src="./main.ts"></script>
 </body>

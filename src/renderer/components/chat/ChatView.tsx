@@ -6,7 +6,7 @@
  * @module renderer/components/chat/ChatView
  */
 
-import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   BookOpen,
@@ -14,8 +14,6 @@ import {
   Brain,
   Camera,
   Check,
-  ChevronDown,
-  ChevronUp,
   Copy,
   Database,
   EyeOff,
@@ -42,7 +40,7 @@ import { useTranslation } from 'react-i18next';
 import { getCharacterProfile } from '../../../shared/characters/catalog';
 import { formatByteSize } from '../../../shared/files/capability-registry';
 import type { CompanionEmotion, InteractionMode } from '../../../shared/types';
-import { getCelestialPreviewImageUrl } from '../../celestial/texture-manifest';
+import CompanionCanvas from '../celestial/CompanionCanvas';
 import type { SettingsTab } from '../../features/settings/SettingsView';
 import { useAgentStore } from '../../stores/agent-store';
 import {
@@ -58,8 +56,6 @@ import MarkdownRenderer from './MarkdownRenderer';
 import ModelPicker from './ModelPicker';
 import ScreenAssistPickerModal from './ScreenAssistPickerModal';
 import { Popover, Select, Tooltip } from '../ui';
-
-const CelestialViewport = React.lazy(() => import('../celestial/CelestialViewport'));
 
 export type WorkspaceDrawer = 'none' | 'tasks' | 'computer' | 'study';
 
@@ -186,7 +182,6 @@ export default function ChatView({
   const [isDragging, setIsDragging] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [formatsModalOpen, setFormatsModalOpen] = useState(false);
-  const [stageExpanded, setStageExpanded] = useState(true);
   const [editingCandidateId, setEditingCandidateId] = useState<string | null>(null);
   const [editCandText, setEditCandText] = useState('');
   const [copiedMsgId, setCopiedMsgId] = useState<string | null>(null);
@@ -251,11 +246,11 @@ export default function ChatView({
     return { providerLabel, modelLabel, reason: lastRoute.reason };
   }, [lastRoute, providers, langHint]);
   const activeChar = getCharacterProfile(petSettings.activeCharacterId);
+  const activeStyle = petSettings.visualStyle ?? 'glass';
   const activeCharName = i18n.language === 'en' ? activeChar.nameEn : activeChar.nameAr;
   const activeCharIdentity =
     i18n.language === 'en' ? activeChar.scientificIdentity.en : activeChar.scientificIdentity.ar;
   const streamingChar = getCharacterProfile(pendingRequestMeta?.characterId ?? activeChar.id);
-  const streamingCharThumb = getCelestialPreviewImageUrl(streamingChar.visual.textureSet);
 
   const companionEmotion: CompanionEmotion =
     error || voiceError || attachmentError
@@ -434,9 +429,6 @@ export default function ChatView({
       <div className="chat-topbar">
         <div className="chat-topbar-left">
           <div className="chat-model-picker">
-            <label htmlFor="model-select" className="chat-model-label">
-              {t('chat.modelLabel')}
-            </label>
             <ModelPicker
               providers={providers}
               routingMode={routingMode}
@@ -448,6 +440,8 @@ export default function ChatView({
               onOpenProvidersSettings={() => onOpenSettings('providers')}
             />
           </div>
+
+          <span className="topbar-pill-divider" aria-hidden="true" />
 
           <div className="chat-companion-controls">
             <Select
@@ -542,7 +536,7 @@ export default function ChatView({
           {!isOnline && hasLocalProvider && (
             <span className="status-badge status-badge-ok">{t('chat.offlineLocalReadyBadge')}</span>
           )}
-          {isOnline && !hasConfiguredProvider && (
+          {isOnline && !hasConfiguredProvider && (messages.length > 0 || isStreaming) && (
             <button
               type="button"
               className="status-badge status-badge-warn"
@@ -582,48 +576,6 @@ export default function ChatView({
         </div>
       )}
 
-      {(messages.length > 0 || isStreaming) && petSettings.mode !== 'hidden' && (
-        <div className={`chat-companion-strip ${stageExpanded ? '' : 'chat-companion-strip-collapsed'}`}>
-          {stageExpanded && (
-            <div className="chat-companion-strip-viewport">
-              <Suspense fallback={<div className="celestial-viewport celestial-viewport-compact" />}>
-                <CelestialViewport
-                  characterId={activeChar.id}
-                  emotion={companionEmotion}
-                  qualityTier={petSettings.qualityTier ?? 'auto'}
-                  reducedMotion={petSettings.reducedMotion}
-                  audioAmplitude={companionAudio}
-                  compact
-                  paused={!stageExpanded}
-                  onActivate={onOpenCast}
-                />
-              </Suspense>
-            </div>
-          )}
-          <div className="chat-companion-strip-info">
-            <span className="chat-companion-strip-name">{activeCharName}</span>
-            <span className="cap-badge">{t(`celestial.emotions.${companionEmotion}`)}</span>
-          </div>
-          <div className="chat-companion-strip-actions">
-            {onOpenCast && (
-              <button type="button" className="btn-secondary btn-xs" onClick={onOpenCast}>
-                <Orbit size={12} aria-hidden="true" />
-                <span>{t('celestial.openShowroom')}</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="pet-quick-btn"
-              onClick={() => setStageExpanded((prev) => !prev)}
-              aria-label={stageExpanded ? t('celestial.stageToggleHide') : t('celestial.stageToggleShow')}
-              title={stageExpanded ? t('celestial.stageToggleHide') : t('celestial.stageToggleShow')}
-            >
-              {stageExpanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-            </button>
-          </div>
-        </div>
-      )}
-
       {/* Messages area */}
       <div
         ref={messagesListRef}
@@ -641,17 +593,16 @@ export default function ChatView({
         {messages.length === 0 && !isStreaming && (
           <div className="chat-welcome">
             <div className="chat-welcome-stage">
-              <Suspense fallback={<div className="celestial-viewport celestial-viewport-hero" />}>
-                <CelestialViewport
-                  characterId={activeChar.id}
-                  emotion={companionEmotion}
-                  qualityTier={petSettings.qualityTier ?? 'auto'}
-                  reducedMotion={petSettings.reducedMotion}
-                  audioAmplitude={companionAudio}
-                  presentationMode="hero"
-                  onActivate={onOpenCast}
-                />
-              </Suspense>
+              <CompanionCanvas
+                characterId={activeChar.id}
+                styleMode={activeStyle}
+                emotion={companionEmotion}
+                reducedMotion={petSettings.reducedMotion}
+                audioAmplitude={companionAudio}
+                interactive
+                radiusRatio={0.54}
+                onActivate={onOpenCast}
+              />
             </div>
             <h2>{activeCharName}</h2>
             <p className="character-scientific">{activeCharIdentity}</p>
@@ -682,10 +633,6 @@ export default function ChatView({
         {messages.map((msg) => {
           const speaker = msg.role === 'assistant' ? resolveMessageSpeakerAttribution(msg) : null;
           const speakerProfile = speaker ? getCharacterProfile(speaker.characterId) : null;
-          const speakerThumb =
-            speaker && !speaker.isLegacyFallback && speakerProfile
-              ? getCelestialPreviewImageUrl(speakerProfile.visual.textureSet)
-              : undefined;
           const speakerLabel =
             speaker && speakerProfile
               ? speaker.isLegacyFallback
@@ -701,22 +648,26 @@ export default function ChatView({
               key={msg.id}
               className={`chat-bubble ${msg.role === 'user' ? 'chat-bubble-user' : 'chat-bubble-assistant'}`}
             >
-              {msg.role === 'assistant' && (
-                <span
-                  className="chat-avatar-disk"
-                  aria-hidden="true"
-                  title={speakerLabel ?? undefined}
-                >
-                  {speakerThumb ? (
-                    <img src={speakerThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
-                  ) : (
-                    <Orbit size={14} />
-                  )}
-                </span>
-              )}
               <div className="chat-bubble-content">
                 {msg.role === 'assistant' && speakerLabel && (
                   <div className="msg-attribution-row">
+                    <span
+                      className="chat-avatar-disk"
+                      aria-hidden="true"
+                      title={speakerLabel ?? undefined}
+                    >
+                      {speakerProfile && !speaker?.isLegacyFallback ? (
+                        <CompanionCanvas
+                          characterId={speakerProfile.id}
+                          styleMode={activeStyle}
+                          emotion="idle"
+                          reducedMotion
+                          radiusRatio={0.62}
+                        />
+                      ) : (
+                        <Orbit size={12} />
+                      )}
+                    </span>
                     <span className="cap-badge">{speakerLabel}</span>
                     {(speaker?.modelName || speaker?.modelId) && (
                       <span className="sidebar-conv-time">
@@ -863,15 +814,17 @@ export default function ChatView({
 
         {isStreaming && (
           <div className="chat-bubble chat-bubble-assistant">
-            <span className="chat-avatar-disk" aria-hidden="true">
-              {streamingCharThumb ? (
-                <img src={streamingCharThumb} alt="" className="chat-avatar-disk-img" draggable={false} />
-              ) : (
-                <Orbit size={14} />
-              )}
-            </span>
             <div className="chat-bubble-content">
               <div className="msg-attribution-row">
+                <span className="chat-avatar-disk" aria-hidden="true">
+                  <CompanionCanvas
+                    characterId={streamingChar.id}
+                    styleMode={activeStyle}
+                    emotion="speaking"
+                    reducedMotion
+                    radiusRatio={0.62}
+                  />
+                </span>
                 <span className="cap-badge">
                   {langHint === 'en' ? streamingChar.localizedName.en : streamingChar.localizedName.ar}
                 </span>
@@ -1242,7 +1195,7 @@ export default function ChatView({
             <Tooltip content={t('chat.attachFilesBtn')}>
               <button
                 type="button"
-                className="chat-mic-btn"
+                className="chat-composer-btn"
                 disabled={isStreaming || isParsingFiles}
                 onClick={() => void pickAndAttach(currentConversationId, langHint)}
                 aria-label={t('chat.attachFilesBtn')}
@@ -1255,7 +1208,7 @@ export default function ChatView({
               <button
                 ref={toolsBtnRef}
                 type="button"
-                className={`chat-mic-btn ${toolsOpen ? 'chat-mic-btn-active' : ''}`}
+                className={`chat-composer-btn ${toolsOpen ? 'chat-composer-btn-active' : ''}`}
                 onClick={() => setToolsOpen((o) => !o)}
                 aria-label={t('chat.toolsMenuBtn')}
                 aria-expanded={toolsOpen}

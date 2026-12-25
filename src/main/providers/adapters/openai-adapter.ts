@@ -77,8 +77,8 @@ export function buildOpenAIMessages(request: ProviderChatRequest): unknown[] {
 export class OpenAIAdapter implements AIProvider {
   readonly id = 'openai';
   readonly name = 'OpenAI';
-  readonly nameAr = 'أوبن إيه آي';
-  readonly description = 'نماذج GPT-4o وo3-mini (يدعم أيضاً واجهات OpenAI-compatible)';
+  readonly nameAr = 'OpenAI';
+  readonly description = 'نماذج GPT-4o و o3-mini (يدعم أيضاً واجهات OpenAI-compatible)';
   readonly website = 'https://platform.openai.com/api-keys';
   readonly isLocal = false;
   readonly requiresApiKey = true;

@@ -23,20 +23,36 @@ import {
 } from '../../src/main/storage/preferences-store';
 
 describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
-  it('defines all 6 celestial companions (Sun, Moon, Earth, Mars, Saturn, Neptune) with complete specs (AUD-014)', () => {
+  it('defines all 10 celestial companions with complete specs and Mars ring distinction (AUD-014)', () => {
     const ids = CHARACTER_CATALOG.map((c) => c.id);
-    expect(ids).toEqual(['sun', 'moon', 'earth', 'mars', 'saturn', 'neptune']);
+    expect(ids).toEqual([
+      'sun',
+      'mercury',
+      'venus',
+      'moon',
+      'earth',
+      'mars',
+      'jupiter',
+      'saturn',
+      'uranus',
+      'neptune',
+    ]);
 
     expect(getCharacterProfile('sun').category).toBe('star');
+    expect(getCharacterProfile('mercury').category).toBe('planet');
+    expect(getCharacterProfile('venus').category).toBe('planet');
     expect(getCharacterProfile('moon').category).toBe('moon');
     expect(getCharacterProfile('earth').category).toBe('planet');
     expect(getCharacterProfile('mars').category).toBe('planet');
+    expect(getCharacterProfile('jupiter').category).toBe('planet');
     expect(getCharacterProfile('saturn').category).toBe('planet');
+    expect(getCharacterProfile('uranus').category).toBe('planet');
     expect(getCharacterProfile('neptune').category).toBe('planet');
 
     // Truthful planetary rings vs stylized Mars orbital accent distinction
     expect(getCharacterProfile('saturn').visual.hasRing).toBe(true);
     expect(getCharacterProfile('saturn').visual.rings?.innerRadius).toBeGreaterThan(1.1);
+    expect(getCharacterProfile('uranus').visual.hasRing).toBe(true);
     expect(getCharacterProfile('mars').visual.hasRing).toBe(false);
     expect(getCharacterProfile('mars').visual.orbitalAccent?.labelEn).toMatch(/stylized/i);
 
@@ -119,16 +135,24 @@ describe('Solar System Celestial Catalog & Option A Brand Migration', () => {
     expect(resolveAnimationForEmotion('speaking', false)).toBe('speak-pulse');
   });
 
-  it('migrates legacy activeCharacterId=zack, validates qualityTier, and enforces quiet hours', () => {
+  it('migrates legacy activeCharacterId=zack, validates visualStyle and qualityTier, and enforces quiet hours', () => {
     expect(DEFAULT_PET_SETTINGS.activeCharacterId).toBe('earth');
+    expect(DEFAULT_PET_SETTINGS.visualStyle).toBe('glass');
     expect(DEFAULT_PET_SETTINGS.qualityTier).toBe('auto');
 
     const migrated = mergePetSettings(DEFAULT_PET_SETTINGS, {
       activeCharacterId: 'zack' as unknown as 'earth',
+      visualStyle: 'voxel',
       qualityTier: 'high',
     });
     expect(migrated.activeCharacterId).toBe('earth');
+    expect(migrated.visualStyle).toBe('voxel');
     expect(migrated.qualityTier).toBe('high');
+
+    const badStyle = mergePetSettings(migrated, {
+      visualStyle: 'invalid' as unknown as 'glass',
+    });
+    expect(badStyle.visualStyle).toBe('voxel');
 
     expect(isProactiveBehaviorAllowed(DEFAULT_PET_SETTINGS)).toBe(true);
     expect(isProactiveBehaviorAllowed({ ...DEFAULT_PET_SETTINGS, mode: 'focus' })).toBe(false);

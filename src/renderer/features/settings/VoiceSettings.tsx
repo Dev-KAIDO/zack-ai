@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect } from 'react';
-import { Volume2, Square, Info } from 'lucide-react';
+import { Volume2, Square, Info, RefreshCw } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
   CHARACTER_CATALOG,
@@ -99,10 +99,11 @@ export default function VoiceSettings() {
           </div>
           <button
             type="button"
-            className="btn-secondary"
+            className="btn-secondary nav-back-btn"
             onClick={() => void refreshProvidersAndDevices()}
           >
-            {t('voice.refreshDevices')}
+            <RefreshCw size={14} aria-hidden="true" />
+            <span>{t('voice.refreshDevices')}</span>
           </button>
         </div>
 

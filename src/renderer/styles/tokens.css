@@ -10,41 +10,41 @@
 :root {
   color-scheme: dark;
 
-  /* Core Night-Sky & Space Backdrop */
-  --space-void: #02050d;
-  --space-abyss: #060b18;
-  --space-panel: rgba(17, 23, 39, 0.38);
-  --space-chrome: rgba(12, 17, 30, 0.48);
-  --space-elevated: rgba(31, 39, 59, 0.36);
-  --space-card: rgba(29, 36, 56, 0.34);
-  --space-input: rgba(20, 26, 42, 0.44);
-  --space-hover: rgba(255, 255, 255, 0.12);
+  /* Core Deep-Space Obsidian Black Backdrop */
+  --space-void: #010205;
+  --space-abyss: #050810;
+  --space-panel: rgba(9, 11, 17, 0.46);
+  --space-chrome: rgba(7, 9, 14, 0.48);
+  --space-elevated: rgba(16, 19, 28, 0.44);
+  --space-card: rgba(12, 15, 22, 0.56);
+  --space-input: rgba(7, 9, 15, 0.62);
+  --space-hover: rgba(255, 255, 255, 0.09);
   --space-active: rgba(216, 166, 87, 0.16);
 
-  /* Smoky Translucent Frosted Glass Primitives (4 Elevation Tiers) */
-  --glass-surface: rgba(34, 42, 62, 0.34);
-  --glass-control-bg: rgba(44, 53, 76, 0.34);
-  --glass-popover-bg: rgba(16, 22, 37, 0.8);
-  --glass-modal-bg: rgba(15, 20, 34, 0.86);
-  --glass-blur: blur(24px) saturate(1.42);
-  --glass-blur-heavy: blur(28px) saturate(1.48);
+  /* Neutral Smoked Obsidian Frosted Glass Primitives (4 Elevation Tiers) */
+  --glass-surface: rgba(15, 18, 26, 0.44);
+  --glass-control-bg: rgba(22, 26, 36, 0.44);
+  --glass-popover-bg: rgba(10, 12, 18, 0.80);
+  --glass-modal-bg: rgba(9, 11, 17, 0.86);
+  --glass-blur: blur(20px) saturate(1.26);
+  --glass-blur-heavy: blur(26px) saturate(1.32);
   --glass-sheen: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.16) 0%,
-    rgba(218, 229, 248, 0.05) 48%,
-    rgba(168, 192, 232, 0.05) 100%
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(220, 228, 244, 0.025) 48%,
+    rgba(255, 255, 255, 0.03) 100%
   );
-  --glass-edge: rgba(255, 255, 255, 0.21);
+  --glass-edge: rgba(255, 255, 255, 0.14);
   --glass-divider: rgba(255, 255, 255, 0.085);
   --glass-specular:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.06);
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
   --glass-pill-active: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.15) 0%,
     rgba(216, 166, 87, 0.14) 100%
   );
-  --glass-pill-border: rgba(248, 250, 255, 0.34);
+  --glass-pill-border: rgba(255, 255, 255, 0.26);
 
   /* Celestial Accents & Semantics */
   --accent-stellar: #d8a657;
@@ -93,8 +93,8 @@
   --radius-lg: 20px;
   --radius-xl: 24px;
 
-  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.22), 0 10px 28px rgba(0, 0, 0, 0.42);
-  --shadow-card: var(--glass-specular), 0 12px 32px rgba(0, 0, 0, 0.38);
+  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.26), 0 10px 28px rgba(0, 0, 0, 0.54);
+  --shadow-card: var(--glass-specular), 0 14px 36px rgba(0, 0, 0, 0.52);
 
   --font-ar: 'Cairo', 'Segoe UI', sans-serif;
   --font-en: 'Inter', 'Segoe UI', sans-serif;

@@ -321,7 +321,7 @@ export function formatSafeProviderError(err: unknown): string {
 export class GeminiAdapter implements AIProvider {
   readonly id = 'gemini';
   readonly name = 'Google Gemini';
-  readonly nameAr = 'جوجل جيميني';
+  readonly nameAr = 'Google Gemini';
   readonly description = 'نماذج Google Gemini للمحادثة، التفكير، والوسائط المتعددة';
   readonly website = 'https://aistudio.google.com/apikey';
   readonly isLocal = false;

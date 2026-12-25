@@ -17,7 +17,7 @@ import {
   wrapAngleDelta,
   type SceneEngineStatus,
 } from '../../src/shared/celestial';
-import { getCharacterProfile } from '../../src/shared/characters/catalog';
+import { CHARACTER_CATALOG, getCharacterProfile } from '../../src/shared/characters/catalog';
 
 interface MockListenerMap {
   [event: string]: Array<(ev: { preventDefault: () => void }) => void>;
@@ -426,7 +426,7 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
 
     showroom.setDragDeltaRadians(0.15);
     const snapped = showroom.commitDragAndResolveIndex();
-    expect(snapped).toBe(3);
+    expect(snapped).toBe(CHARACTER_CATALOG.findIndex((c) => c.id === 'mars'));
 
     showroom.setFocusedCharacter('saturn');
     expect(showroom.getFocusedCharacterId()).toBe('saturn');

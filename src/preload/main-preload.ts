@@ -65,6 +65,11 @@ const chatAPI: ChatBridgeAPI = {
     ipcRenderer.on(IPC.PET_PATROL_STATE_CHANGED, handler);
     return () => ipcRenderer.removeListener(IPC.PET_PATROL_STATE_CHANGED, handler);
   },
+  onQuickPrompt: (callback: (text: string) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, text: string) => callback(text);
+    ipcRenderer.on(IPC.PET_QUICK_PROMPT_RECEIVED, handler);
+    return () => ipcRenderer.removeListener(IPC.PET_QUICK_PROMPT_RECEIVED, handler);
+  },
 };
 
 const aiAPI: AIAPI = {

@@ -16,6 +16,7 @@ import ChatView, { type WorkspaceDrawer } from './components/chat/ChatView';
 import { preloadAllCelestialTextures } from './celestial/texture-manifest';
 import Sidebar, { type AppView } from './components/layout/Sidebar';
 import TitleBar from './components/layout/TitleBar';
+import SpaceBackdrop from './components/ui/SpaceBackdrop';
 import CharactersView from './features/characters/CharactersView';
 import ComputerAssistView from './features/computer-use/ComputerAssistView';
 import StudyView from './features/documents/StudyView';
@@ -66,6 +67,10 @@ export default function App() {
   const isMicRecording = useVoiceStore((state) => state.isRecording);
   const stopMicAndTranscribe = useVoiceStore((state) => state.stopRecordingAndTranscribe);
   const sendChatMessage = useChatStore((state) => state.sendMessage);
+  const isChatStreaming = useChatStore((state) => state.isStreaming);
+  const chatMessages = useChatStore((state) => state.messages);
+  const chatError = useChatStore((state) => state.error);
+  const quickPromptActiveRef = React.useRef(false);
 
   useEffect(() => {
     preloadAllCelestialTextures();
@@ -74,6 +79,37 @@ export default function App() {
     void initializeComputer();
     void initializeVoice();
   }, [initializeChat, initializeAgent, initializeComputer, initializeVoice]);
+
+  useEffect(() => {
+    const unsub = window.electronAPI?.chat.onQuickPrompt?.((text) => {
+      if (!text.trim()) return;
+      quickPromptActiveRef.current = true;
+      void sendChatMessage(text.trim());
+    });
+    return () => unsub?.();
+  }, [sendChatMessage]);
+
+  useEffect(() => {
+    if (!quickPromptActiveRef.current || isChatStreaming) return;
+    if (chatError) {
+      quickPromptActiveRef.current = false;
+      window.electronAPI?.chat.updateState('concerned');
+      window.electronAPI?.chat.showBubble(chatError.slice(0, 120));
+      return;
+    }
+    const last = chatMessages[chatMessages.length - 1];
+    if (last && last.role === 'assistant' && last.content) {
+      quickPromptActiveRef.current = false;
+      const clean = last.content
+        .replace(/```[\s\S]*?```/g, ' [كود] ')
+        .replace(/[#*_`>]/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      const snippet = clean.length > 140 ? `${clean.slice(0, 140)}…` : clean;
+      window.electronAPI?.chat.updateState('talking');
+      window.electronAPI?.chat.showBubble(snippet || 'تم الرد داخل المحادثة!');
+    }
+  }, [isChatStreaming, chatMessages, chatError]);
 
   useEffect(() => {
     if (!session.active) return;
@@ -119,12 +155,7 @@ export default function App() {
 
   return (
     <div className="app-container" data-reduced-motion={reducedMotion ? 'true' : 'false'}>
-      <div className="space-backdrop" aria-hidden="true">
-        <div className="space-nebula-layer" />
-        <div className="space-stars-far" />
-        <div className="space-stars-near" />
-        <div className="space-shooting-star" />
-      </div>
+      <SpaceBackdrop reducedMotion={reducedMotion} />
       <TitleBar />
 
       {session.active && (
