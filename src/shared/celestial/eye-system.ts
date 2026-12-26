@@ -116,6 +116,14 @@ const EMOTION_EYE_POSES: Record<CompanionEmotion, EmotionEyePose> = {
     gazeBiasY: 0.02,
     irisEmissive: 0.15,
   },
+  sad: {
+    upperOpenRad: -0.78,
+    lowerOpenRad: 1.02,
+    lidRollRad: -0.24,
+    pupilScale: 1.02,
+    gazeBiasY: -0.07,
+    irisEmissive: 0.11,
+  },
   error: {
     upperOpenRad: -0.76,
     lowerOpenRad: 0.98,

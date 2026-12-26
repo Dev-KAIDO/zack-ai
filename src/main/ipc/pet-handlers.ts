@@ -521,9 +521,12 @@ export function setupPetIPC(
   ipcMain.on(IPC.PET_SET_FOCUSABLE, (event, focusable: unknown) => {
     if (!validateSender(event) || petWindow.isDestroyed()) return;
     const allowFocus = Boolean(focusable);
-    petWindow.setFocusable(allowFocus);
+    // Do NOT toggle `setFocusable()` dynamically on Windows: toggling WS_EX_NOACTIVATE
+    // triggers a WM_STYLECHANGED repaint that flashes a white classic title bar caption!
     if (allowFocus) {
       petWindow.focus();
+    } else if (petWindow.isFocused()) {
+      petWindow.blur();
     }
   });
 

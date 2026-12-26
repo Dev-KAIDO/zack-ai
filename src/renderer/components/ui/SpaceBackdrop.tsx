@@ -86,27 +86,36 @@ function buildSkyScene(
   const maxDim = Math.max(width, height);
   const minDim = Math.min(width, height);
 
-  // 1. Authentic deep obsidian-black space base (rich velvet darkness so stars & meteors gleam)
-  const skyGrad = ctx.createLinearGradient(0, 0, width * 0.7, height);
-  skyGrad.addColorStop(0, '#010204');
-  skyGrad.addColorStop(0.4, '#03050a');
-  skyGrad.addColorStop(0.75, '#050811');
-  skyGrad.addColorStop(1, '#020307');
+  // 1. Calm velvety deep-space charcoal-slate base (still unmistakably space, gentler next to white text & planets)
+  const skyGrad = ctx.createLinearGradient(0, 0, width * 0.72, height);
+  skyGrad.addColorStop(0, '#0b0f18');
+  skyGrad.addColorStop(0.42, '#0e1320');
+  skyGrad.addColorStop(0.76, '#111623');
+  skyGrad.addColorStop(1, '#0c101b');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle deep-graphite cosmic lift so pure black holds velvety depth without turning blue
+  // Soft quiet reading-zone attenuation: keeps margins sparkling while clearing harsh stars behind open text
+  const readingDimAt = (x: number, y: number): number => {
+    const nx = (x - width * 0.42) / Math.max(1, width * 0.36);
+    const ny = (y - height * 0.5) / Math.max(1, height * 0.48);
+    const dist = Math.hypot(nx, ny);
+    const t = clamp(dist / 1.12, 0, 1);
+    return 0.16 + 0.84 * (t * t);
+  };
+
+  // Subtle deep-graphite cosmic lift so space feels airy and harmonious with colorful planets
   const glowA = ctx.createRadialGradient(
     width * 0.44,
-    height * 0.48,
+    height * 0.46,
     minDim * 0.05,
     width * 0.44,
-    height * 0.48,
-    maxDim * 0.62
+    height * 0.46,
+    maxDim * 0.64
   );
-  glowA.addColorStop(0, 'rgba(34, 42, 62, 0.24)');
-  glowA.addColorStop(0.48, 'rgba(18, 24, 38, 0.14)');
-  glowA.addColorStop(1, 'rgba(1, 2, 4, 0)');
+  glowA.addColorStop(0, 'rgba(44, 54, 78, 0.22)');
+  glowA.addColorStop(0.5, 'rgba(26, 33, 50, 0.14)');
+  glowA.addColorStop(1, 'rgba(11, 15, 24, 0)');
   ctx.fillStyle = glowA;
   ctx.fillRect(0, 0, width, height);
 
@@ -118,9 +127,9 @@ function buildSkyScene(
     height * 1.05,
     maxDim * 0.55
   );
-  glowHorizon.addColorStop(0, 'rgba(26, 32, 48, 0.22)');
-  glowHorizon.addColorStop(0.55, 'rgba(12, 16, 26, 0.1)');
-  glowHorizon.addColorStop(1, 'rgba(1, 2, 4, 0)');
+  glowHorizon.addColorStop(0, 'rgba(34, 42, 62, 0.20)');
+  glowHorizon.addColorStop(0.55, 'rgba(18, 24, 38, 0.10)');
+  glowHorizon.addColorStop(1, 'rgba(11, 15, 24, 0)');
   ctx.fillStyle = glowHorizon;
   ctx.fillRect(0, 0, width, height);
 
@@ -200,9 +209,9 @@ function buildSkyScene(
     const by = spineStart.y + dy * t + perpY * spread;
     const rad = maxDim * (0.035 + rng() * 0.055);
     const g = ctx.createRadialGradient(bx, by, 0, bx, by, rad);
-    g.addColorStop(0, 'rgba(1, 2, 5, 0.52)');
-    g.addColorStop(0.6, 'rgba(2, 4, 9, 0.24)');
-    g.addColorStop(1, 'rgba(1, 2, 5, 0)');
+    g.addColorStop(0, 'rgba(9, 13, 22, 0.36)');
+    g.addColorStop(0.6, 'rgba(11, 15, 24, 0.16)');
+    g.addColorStop(1, 'rgba(11, 15, 24, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, width, height);
   }
@@ -265,22 +274,23 @@ function buildSkyScene(
     const y = rng() * height;
     const mag = Math.pow(rng(), 2.2);
     const radius = 0.45 + mag * 0.85;
-    const alpha = 0.24 + mag * 0.56;
+    const dim = readingDimAt(x, y);
+    const alpha = (0.24 + mag * 0.54) * dim;
     const rgb = STELLAR_RGB[Math.floor(rng() * STELLAR_RGB.length)];
-    const twinkles = rng() < 0.3;
+    const twinkles = rng() < 0.28;
     if (twinkles && !includeAnimatedOnBase) {
       animatedStars.push({
         x,
         y,
-        radius: radius + 0.14,
-        baseAlpha: Math.min(1, alpha + 0.2),
+        radius: radius + 0.12,
+        baseAlpha: Math.min(0.95, (alpha + 0.16 * dim)),
         r: rgb[0],
         g: rgb[1],
         b: rgb[2],
         isHero: false,
-        twinkleSpeed: 0.75 + rng() * 1.9,
+        twinkleSpeed: 0.72 + rng() * 1.65,
         twinklePhase: rng() * Math.PI * 2,
-        twinkleAmp: 0.9,
+        twinkleAmp: 0.85,
       });
     } else {
       drawDot(x, y, radius, alpha, rgb);
@@ -296,7 +306,7 @@ function buildSkyScene(
     if (x < -4 || x > width + 4 || y < -4 || y > height + 4) continue;
     const mag = Math.pow(rng(), 2.0);
     const radius = 0.45 + mag * 0.88;
-    const alpha = 0.28 + mag * 0.54;
+    const alpha = (0.22 + mag * 0.44) * readingDimAt(x, y);
     const rgb = STELLAR_RGB[Math.floor(rng() * (STELLAR_RGB.length - 1))];
     drawDot(x, y, radius, alpha, rgb);
   }
@@ -316,11 +326,12 @@ function buildSkyScene(
       y = rng() * height;
     }
     if (x < 4 || x > width - 4 || y < 4 || y > height - 4) continue;
-    const radius = 1.05 + rng() * 0.65;
-    const baseAlpha = 0.72 + rng() * 0.28;
+    const dim = readingDimAt(x, y);
+    const radius = 1.05 + rng() * 0.62;
+    const baseAlpha = (0.64 + rng() * 0.26) * dim;
     const rgb = STELLAR_RGB[Math.floor(rng() * STELLAR_RGB.length)];
     if (includeAnimatedOnBase) {
-      drawDot(x, y, radius, baseAlpha, rgb, 3.2, false);
+      drawDot(x, y, radius, baseAlpha, rgb, 3.0, false);
     }
     animatedStars.push({
       x,
@@ -341,11 +352,12 @@ function buildSkyScene(
   for (let i = 0; i < heroCount; i++) {
     const x = width * (0.06 + rng() * 0.88);
     const y = height * (0.06 + rng() * 0.86);
-    const radius = 1.65 + rng() * 0.55;
-    const baseAlpha = 0.9 + rng() * 0.1;
+    const dim = readingDimAt(x, y);
+    const radius = 1.55 + rng() * 0.55;
+    const baseAlpha = (0.82 + rng() * 0.14) * (0.45 + 0.55 * dim);
     const rgb = STELLAR_RGB[Math.floor(rng() * 5)];
     if (includeAnimatedOnBase) {
-      drawDot(x, y, radius, baseAlpha, rgb, 5.4, true);
+      drawDot(x, y, radius, baseAlpha, rgb, 5.0, dim > 0.72);
     }
     animatedStars.push({
       x,
@@ -355,24 +367,39 @@ function buildSkyScene(
       r: rgb[0],
       g: rgb[1],
       b: rgb[2],
-      isHero: true,
+      isHero: dim > 0.72,
       twinkleSpeed: 0.55 + rng() * 0.95,
       twinklePhase: rng() * Math.PI * 2,
-      twinkleAmp: 0.78,
+      twinkleAmp: 0.76,
     });
   }
 
-  // Gentle vignette edges keeping focus on the celestial center
+  // Calm center reading scrim so white/warm-white prose stays effortlessly legible over space
+  const calmZone = ctx.createRadialGradient(
+    width * 0.42,
+    height * 0.5,
+    minDim * 0.1,
+    width * 0.42,
+    height * 0.5,
+    maxDim * 0.52
+  );
+  calmZone.addColorStop(0, 'rgba(11, 15, 24, 0.56)');
+  calmZone.addColorStop(0.62, 'rgba(11, 15, 24, 0.28)');
+  calmZone.addColorStop(1, 'rgba(11, 15, 24, 0)');
+  ctx.fillStyle = calmZone;
+  ctx.fillRect(0, 0, width, height);
+
+  // Gentle vignette edges keeping visual frame grounded
   const vig = ctx.createRadialGradient(
     width * 0.5,
     height * 0.46,
-    minDim * 0.34,
+    minDim * 0.36,
     width * 0.5,
     height * 0.5,
-    maxDim * 0.78
+    maxDim * 0.8
   );
-  vig.addColorStop(0, 'rgba(0, 0, 0, 0)');
-  vig.addColorStop(1, 'rgba(1, 3, 10, 0.38)');
+  vig.addColorStop(0, 'rgba(11, 15, 24, 0)');
+  vig.addColorStop(1, 'rgba(7, 10, 18, 0.28)');
   ctx.fillStyle = vig;
   ctx.fillRect(0, 0, width, height);
 

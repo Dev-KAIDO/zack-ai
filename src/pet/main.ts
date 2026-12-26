@@ -62,6 +62,8 @@ let lipSyncTimeout: ReturnType<typeof setTimeout> | null = null;
 let lastBubbleText = '';
 let lastBubbleAtMs = 0;
 let lastManualNotifyMs = 0;
+let lastActivityAtMs = Date.now();
+const AUTO_SLEEPY_AFTER_MS = 45_000;
 
 function getEffectiveOrbCenterY(height: number): number {
   return hudOpen ? height * 0.46 : height * 0.5;
@@ -145,12 +147,16 @@ async function init(): Promise<void> {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
-  const getEffectiveEmotion = (): CompanionEmotion =>
-    petSettings.mode === 'quiet' && currentEmotion === 'idle'
-      ? 'sleepy'
-      : petSettings.mode === 'focus' && currentEmotion === 'idle'
-        ? 'focused'
-        : currentEmotion;
+  const getEffectiveEmotion = (): CompanionEmotion => {
+    if (isDragging) return 'happy';
+    if (currentEmotion !== 'idle') return currentEmotion;
+    if (petSettings.mode === 'quiet') return 'sleepy';
+    if (petSettings.mode === 'focus') return 'focused';
+    if (!isHoveringCompanion && !hudOpen && Date.now() - lastActivityAtMs > AUTO_SLEEPY_AFTER_MS) {
+      return 'sleepy';
+    }
+    return 'idle';
+  };
 
   const syncControlsPlacement = () => {
     const w = window.innerWidth || activeMetrics.windowWidth;
@@ -158,15 +164,21 @@ async function init(): Promise<void> {
     const orbCy = getEffectiveOrbCenterY(h);
     const visualR = (Math.min(w, h) / 2) * (hudOpen ? 0.36 : 0.4);
     if (hudForm) {
-      // Snug balanced gap directly beneath the planet (~16px)
-      const topPx = Math.min(h - 50, Math.round(orbCy + visualR + 16));
+      // Snug balanced gap directly beneath the planet (~14px), clamped cleanly even for 'xs' (224px)
+      const topPx = Math.min(h - 46, Math.round(orbCy + visualR + 14));
       hudForm.style.top = `${topPx}px`;
     }
     if (sideTriggerBtn) {
-      // Positioned cleanly BELOW the orbiting hands path — blooms circularly downward into the input pill!
-      const triggerTopPx = Math.min(h - 42, Math.round(orbCy + visualR + 28));
-      sideTriggerBtn.style.left = `${Math.round(w / 2)}px`;
+      // Clear breathing room above the raised right hand & planet crown!
+      const triggerLeftPx = Math.min(w - 16, Math.round(w / 2 + visualR + 30));
+      const triggerTopPx = Math.max(18, Math.round(orbCy - visualR * 0.88));
+      sideTriggerBtn.style.left = `${triggerLeftPx}px`;
       sideTriggerBtn.style.top = `${triggerTopPx}px`;
+    }
+    if (bubbleEl && !bubbleEl.style.top) {
+      const maxBottom = Math.max(8, h - 56);
+      const desiredBottom = Math.round(h - (orbCy - visualR * 0.92) + 6);
+      bubbleEl.style.bottom = `${Math.min(maxBottom, Math.max(52, desiredBottom))}px`;
     }
   };
 
@@ -340,13 +352,21 @@ async function init(): Promise<void> {
       gazeY: gazeCurrent.y,
       audioAmplitude,
       reducedMotion: reduced,
-      radiusRatio: hudOpen ? 0.36 : 0.40,
+      radiusRatio: hudOpen ? 0.35 : 0.39,
       showHands: true,
       handsActive: isHoveringCompanion || hudOpen,
       handPhase: motionState.handPhase,
       bobPhase: motionState.bobPhase,
       tiltRad: motionState.tiltRad,
       activeMix: motionState.activeMix,
+      handPose: {
+        leftX: motionState.leftX,
+        leftY: motionState.leftY,
+        rightX: motionState.rightX,
+        rightY: motionState.rightY,
+        leftRot: motionState.leftRot,
+        rightRot: motionState.rightRot,
+      },
     });
     ctx.restore();
 
@@ -418,6 +438,7 @@ async function init(): Promise<void> {
         document.body.style.cursor = 'grabbing';
       }
       if (isDragging) {
+        lastActivityAtMs = Date.now();
         window.petAPI?.setPosition(dragStartWin.x + dx, dragStartWin.y + dy);
       }
     }
@@ -463,6 +484,7 @@ async function init(): Promise<void> {
     }
 
     window.petAPI?.notifyManualInteraction?.();
+    lastActivityAtMs = Date.now();
     isPointerDown = true;
     isDragging = false;
     dragStartScreen = { x: e.screenX, y: e.screenY };
@@ -492,6 +514,7 @@ async function init(): Promise<void> {
     e.preventDefault();
     const text = hudInput?.value.trim() ?? '';
     if (!text) return;
+    lastActivityAtMs = Date.now();
     window.petAPI?.sendQuickPrompt?.(text);
     if (hudInput) hudInput.value = '';
     currentEmotion = 'thinking';

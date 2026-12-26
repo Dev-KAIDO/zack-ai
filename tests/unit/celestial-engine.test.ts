@@ -109,7 +109,7 @@ describe('Phase 4 Celestial Scene Engine, Quality Tiers & Assets', () => {
     expect(highExplicit.enableClouds).toBe(true);
 
     expect(mapCharacterStateToEmotion('talking')).toBe('speaking');
-    expect(mapCharacterStateToEmotion('sad')).toBe('concerned');
+    expect(mapCharacterStateToEmotion('sad')).toBe('sad');
     expect(mapCharacterStateToEmotion('excited')).toBe('celebrating');
     expect(mapCharacterStateToEmotion('sleeping')).toBe('sleepy');
     expect(mapCharacterStateToEmotion('listening')).toBe('listening');

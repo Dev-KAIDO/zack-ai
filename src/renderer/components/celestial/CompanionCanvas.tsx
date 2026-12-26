@@ -29,6 +29,8 @@ export interface CompanionCanvasProps {
   interactive?: boolean;
   radiusRatio?: number;
   showHands?: boolean;
+  /** Optional future-ready target coordinate (planet radius units) for hand pointing/clicking. */
+  actionTarget?: { x: number; y: number } | null;
   className?: string;
   onActivate?: () => void;
 }
@@ -43,6 +45,7 @@ export default function CompanionCanvas({
   interactive = false,
   radiusRatio = 0.56,
   showHands = false,
+  actionTarget = null,
   className = '',
   onActivate,
 }: CompanionCanvasProps) {
@@ -59,6 +62,7 @@ export default function CompanionCanvas({
     audioAmplitude,
     radiusRatio,
     showHands,
+    actionTarget,
     paused,
   });
 
@@ -79,6 +83,7 @@ export default function CompanionCanvas({
     audioAmplitude,
     radiusRatio,
     showHands,
+    actionTarget,
     paused: paused || docHidden || !inView,
   };
 
@@ -96,6 +101,7 @@ export default function CompanionCanvas({
     if (!ctx) return;
 
     let rafId = 0;
+    let disposed = false;
     let width = 0;
     let height = 0;
     let lastDrawKey = '';
@@ -118,22 +124,33 @@ export default function CompanionCanvas({
       lastDrawKey = '';
     };
 
-    const renderFrame = (nowMs: number) => {
+    const drawFrame = (nowMs: number, stepMotion: boolean) => {
       syncSize();
       const p = propsRef.current;
       const g = gazeRef.current;
-      const dtSec = Math.max(0, Math.min(0.05, (nowMs - prevMs) / 1000));
-      prevMs = nowMs;
-      const gazeK = 1 - Math.exp(-dtSec * 10);
-      g.x += (g.targetX - g.x) * gazeK;
-      g.y += (g.targetY - g.y) * gazeK;
-
-      stepCompanionMotion(motionRef.current, dtSec, p.emotion, g.hovered, p.reducedMotion);
+      const dtSec = stepMotion ? Math.max(0, Math.min(0.033, (nowMs - prevMs) / 1000)) : 0;
+      if (stepMotion) {
+        prevMs = nowMs;
+      }
+      const gazeK = stepMotion ? 1 - Math.exp(-dtSec * 10) : 0;
+      if (stepMotion) {
+        g.x += (g.targetX - g.x) * gazeK;
+        g.y += (g.targetY - g.y) * gazeK;
+        stepCompanionMotion(
+          motionRef.current,
+          dtSec,
+          p.emotion,
+          g.hovered,
+          p.reducedMotion,
+          p.actionTarget
+        );
+      }
 
       const timeSec = p.reducedMotion ? 0 : (nowMs - startMs) / 1000;
       const staticKey = `${p.characterId}|${p.styleMode}|${p.emotion}|${p.radiusRatio}|${p.showHands}|${width}x${height}`;
 
       if (!p.reducedMotion || staticKey !== lastDrawKey) {
+        const m = motionRef.current;
         drawCompanion({
           ctx,
           characterId: p.characterId as CharacterId,
@@ -149,21 +166,41 @@ export default function CompanionCanvas({
           radiusRatio: p.radiusRatio,
           showHands: p.showHands,
           handsActive: g.hovered,
-          handPhase: motionRef.current.handPhase,
-          bobPhase: motionRef.current.bobPhase,
-          tiltRad: motionRef.current.tiltRad,
-          activeMix: motionRef.current.activeMix,
+          handPhase: m.handPhase,
+          bobPhase: m.bobPhase,
+          tiltRad: m.tiltRad,
+          activeMix: m.activeMix,
+          handPose: {
+            leftX: m.leftX,
+            leftY: m.leftY,
+            rightX: m.rightX,
+            rightY: m.rightY,
+            leftRot: m.leftRot,
+            rightRot: m.rightRot,
+          },
+          actionTarget: p.actionTarget,
         });
         lastDrawKey = staticKey;
       }
+    };
 
+    // Single guaranteed rAF loop — ResizeObserver & prop changes NEVER spawn duplicate loops!
+    const tick = (nowMs: number) => {
+      rafId = 0;
+      if (disposed) return;
+      const p = propsRef.current;
+      drawFrame(nowMs, true);
       if (!p.paused && !p.reducedMotion) {
-        rafId = window.requestAnimationFrame(renderFrame);
+        rafId = window.requestAnimationFrame(tick);
       }
     };
 
     const ro =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => renderFrame(performance.now())) : null;
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            if (!disposed) drawFrame(performance.now(), false);
+          })
+        : null;
     ro?.observe(host);
 
     const io =
@@ -177,14 +214,21 @@ export default function CompanionCanvas({
         : null;
     io?.observe(host);
 
-    renderFrame(performance.now());
+    drawFrame(performance.now(), true);
+    if (!propsRef.current.paused && !propsRef.current.reducedMotion) {
+      rafId = window.requestAnimationFrame(tick);
+    }
 
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      disposed = true;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       ro?.disconnect();
       io?.disconnect();
     };
-  }, [profile.id, styleMode, emotion, reducedMotion, paused, docHidden, inView]);
+  }, [reducedMotion, paused, docHidden, inView]);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!interactive) return;

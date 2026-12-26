@@ -174,6 +174,7 @@ const en = {
     },
     sizeLabel: 'Companion Size:',
     sizes: {
+      xs: 'Mini',
       small: 'Compact',
       medium: 'Medium',
       large: 'Large',
@@ -525,6 +526,7 @@ const en = {
       sleepy: 'Quiet Rest',
       celebrating: 'Celebrating',
       listening: 'Listening',
+      sad: 'Sad',
       error: 'Alert',
     },
   },

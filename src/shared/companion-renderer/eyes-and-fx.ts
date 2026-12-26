@@ -13,12 +13,25 @@
 import type { CompanionEmotion, CompanionStyle } from '../types';
 import type { PlanetVisualPalette } from './planet-palettes';
 
+export interface CompanionHandTarget {
+  /** Target position in planet-radius units relative to orb center (e.g. `{ x: 1.6, y: -0.2 }`). */
+  x: number;
+  y: number;
+}
+
 export interface CompanionMotionState {
   handPhase: number;
   handSpeed: number;
   bobPhase: number;
   tiltRad: number;
   activeMix: number;
+  /** Smooth critically damped left/right hand coordinates (radius units relative to center). */
+  leftX: number;
+  leftY: number;
+  rightX: number;
+  rightY: number;
+  leftRot: number;
+  rightRot: number;
 }
 
 export function createCompanionMotionState(): CompanionMotionState {
@@ -28,29 +41,37 @@ export function createCompanionMotionState(): CompanionMotionState {
     bobPhase: 0,
     tiltRad: 0,
     activeMix: 0,
+    leftX: -1.16,
+    leftY: 0.34,
+    rightX: 1.16,
+    rightY: 0.34,
+    leftRot: -0.22,
+    rightRot: 0.22,
   };
 }
 
 function getTargetHandSpeed(emotion: CompanionEmotion, handsActive: boolean): number {
   switch (emotion) {
     case 'celebrating':
-      return 2.05;
+      return 3.1;
     case 'happy':
-      return 1.65;
+      return 2.5;
     case 'thinking':
-      return 1.32;
+      return 1.35;
     case 'speaking':
-      return 1.18;
+      return 2.3;
     case 'error':
-      return 1.95;
+      return 2.8;
+    case 'sad':
+      return 0.65;
     case 'sleepy':
-      return 0.38;
+      return 0.42;
     case 'focused':
-      return 0.56;
+      return 0.65;
     case 'concerned':
-      return 0.62;
+      return 0.9;
     default:
-      return handsActive ? 1.08 : 0.72;
+      return handsActive ? 1.55 : 0.95;
   }
 }
 
@@ -60,36 +81,179 @@ function getTargetTiltRad(emotion: CompanionEmotion, timeSec: number): number {
       return 0.068 + Math.sin(timeSec * 1.4) * 0.012;
     case 'concerned':
       return -0.045;
+    case 'sad':
+      return -0.06 + Math.sin(timeSec * 0.9) * 0.012;
     case 'sleepy':
       return 0.032 + Math.sin(timeSec * 0.8) * 0.01;
     case 'happy':
     case 'celebrating':
-      return Math.sin(timeSec * 3.4) * 0.04;
+      return Math.sin(timeSec * 3.0) * 0.038;
     case 'error':
-      return Math.sin(timeSec * 18) * 0.045;
+      return Math.sin(timeSec * 12) * 0.04;
     default:
       return 0;
   }
 }
 
+function computeHandTargets(
+  emotion: CompanionEmotion,
+  phase: number,
+  handsActive: boolean,
+  actionTarget?: CompanionHandTarget | null
+): { lx: number; ly: number; rx: number; ry: number; lrot: number; rrot: number } {
+  const s = Math.sin(phase);
+  const c = Math.cos(phase * 0.82);
+
+  let lx = -1.16 + c * 0.07;
+  let ly = 0.34 + s * 0.09;
+  let rx = 1.16 - c * 0.07;
+  let ry = 0.34 + Math.sin(phase + 0.8) * 0.09;
+  let lrot = -0.22 + s * 0.09;
+  let rrot = 0.22 - Math.sin(phase + 0.8) * 0.09;
+
+  switch (emotion) {
+    case 'happy':
+      lx = -1.2 + c * 0.08;
+      ly = -0.22 + Math.abs(s) * -0.14;
+      rx = 1.2 - c * 0.08;
+      ry = -0.22 + Math.abs(Math.sin(phase + 0.6)) * -0.14;
+      lrot = -0.45 - Math.abs(s) * 0.25;
+      rrot = 0.45 + Math.abs(Math.sin(phase + 0.6)) * 0.25;
+      break;
+    case 'celebrating':
+      lx = -1.18 + Math.sin(phase * 1.4) * 0.1;
+      ly = -0.44 + Math.sin(phase * 2) * 0.12;
+      rx = 1.18 - Math.sin(phase * 1.4) * 0.1;
+      ry = -0.44 - Math.sin(phase * 2) * 0.12;
+      lrot = -0.62 + Math.sin(phase * 2.2) * 0.26;
+      rrot = 0.62 - Math.sin(phase * 2.2) * 0.26;
+      break;
+    case 'thinking':
+      lx = -1.08 + c * 0.04;
+      ly = 0.46 + s * 0.04;
+      rx = 0.84 + Math.sin(phase * 1.2) * 0.04;
+      ry = 0.18 + Math.cos(phase * 1.2) * 0.04;
+      lrot = -0.12;
+      rrot = -0.28;
+      break;
+    case 'curious':
+      lx = -1.12;
+      ly = 0.38 + s * 0.05;
+      rx = 1.24 + c * 0.06;
+      ry = -0.06 + s * 0.06;
+      lrot = -0.18;
+      rrot = 0.52 + s * 0.16;
+      break;
+    case 'speaking':
+      lx = -1.18 + c * 0.06;
+      ly = 0.2 + s * 0.16;
+      rx = 1.18 - c * 0.06;
+      ry = 0.2 - s * 0.16;
+      lrot = -0.25 + s * 0.24;
+      rrot = 0.25 + s * 0.24;
+      break;
+    case 'listening':
+      lx = -0.98;
+      ly = 0.22 + s * 0.04;
+      rx = 0.98;
+      ry = 0.22 + s * 0.04;
+      lrot = 0.14;
+      rrot = -0.14;
+      break;
+    case 'sad':
+      lx = -0.92 + c * 0.025;
+      ly = 0.58 + s * 0.03;
+      rx = 0.92 - c * 0.025;
+      ry = 0.58 + s * 0.03;
+      lrot = 0.26;
+      rrot = -0.26;
+      break;
+    case 'concerned':
+      lx = -1.04 + s * 0.03;
+      ly = 0.34;
+      rx = 1.04 - s * 0.03;
+      ry = 0.34;
+      lrot = 0.08;
+      rrot = -0.08;
+      break;
+    case 'error':
+      lx = -1.24 + Math.sin(phase * 3.2) * 0.06;
+      ly = 0.06 + Math.cos(phase * 3.6) * 0.05;
+      rx = 1.24 - Math.sin(phase * 3.2) * 0.06;
+      ry = 0.06 - Math.cos(phase * 3.6) * 0.05;
+      lrot = -0.45 + Math.sin(phase * 4) * 0.18;
+      rrot = 0.45 - Math.sin(phase * 4) * 0.18;
+      break;
+    case 'sleepy':
+      lx = -0.96;
+      ly = 0.62 + s * 0.025;
+      rx = 0.96;
+      ry = 0.62 + s * 0.025;
+      lrot = 0.18;
+      rrot = -0.18;
+      break;
+    case 'focused':
+      lx = -1.08;
+      ly = 0.42 + s * 0.025;
+      rx = 1.08;
+      ry = 0.42 + s * 0.025;
+      lrot = -0.12;
+      rrot = 0.12;
+      break;
+    default:
+      if (handsActive) {
+        // Gentle friendly wave on right hand when user hovers!
+        rx = 1.26;
+        ry = -0.04 + Math.sin(phase * 2.1) * 0.06;
+        rrot = 0.56 + Math.sin(phase * 3.4) * 0.32;
+      }
+      break;
+  }
+
+  // Future-ready interactive reach/point pose for mouse, window, or text interaction!
+  if (actionTarget) {
+    const tx = Math.max(-1.65, Math.min(1.65, actionTarget.x));
+    const ty = Math.max(-1.25, Math.min(1.25, actionTarget.y));
+    if (tx >= 0) {
+      rx = tx;
+      ry = ty;
+      rrot = Math.atan2(ty, tx) * 0.55;
+    } else {
+      lx = tx;
+      ly = ty;
+      lrot = Math.atan2(ty, -tx) * -0.55;
+    }
+  }
+
+  return { lx, ly, rx, ry, lrot, rrot };
+}
+
 /**
  * Advance continuous companion motion with critically damped smoothing so
- * switching hover or mood glides organically with zero phase jumps or stiffness.
+ * switching hover, mood, or action target glides organically with zero phase jumps or runaway speed.
  */
 export function stepCompanionMotion(
   state: CompanionMotionState,
   dtSec: number,
   emotion: CompanionEmotion,
   handsActive: boolean,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  actionTarget?: CompanionHandTarget | null
 ): void {
   if (reducedMotion) {
     state.handSpeed = 0;
     state.tiltRad = 0;
     state.activeMix = handsActive ? 1 : 0;
+    const pose = computeHandTargets(emotion, 0, handsActive, actionTarget);
+    state.leftX = pose.lx;
+    state.leftY = pose.ly;
+    state.rightX = pose.rx;
+    state.rightY = pose.ry;
+    state.leftRot = pose.lrot;
+    state.rightRot = pose.rrot;
     return;
   }
-  const dt = Math.max(0, Math.min(0.05, dtSec));
+  const dt = Math.max(0, Math.min(0.033, dtSec));
   const targetSpeed = getTargetHandSpeed(emotion, handsActive);
   const smoothK = 1 - Math.exp(-dt * 5.2);
   state.handSpeed += (targetSpeed - state.handSpeed) * smoothK;
@@ -97,22 +261,33 @@ export function stepCompanionMotion(
 
   const bobFreq =
     emotion === 'celebrating'
-      ? 4.2
+      ? 3.8
       : emotion === 'happy'
-        ? 3.4
-        : emotion === 'sleepy'
-          ? 0.95
-          : emotion === 'error'
-            ? 2.8
-            : 1.9;
+        ? 3.1
+        : emotion === 'sad'
+          ? 1.05
+          : emotion === 'sleepy'
+            ? 0.9
+            : emotion === 'error'
+              ? 2.6
+              : 1.75;
   state.bobPhase = (state.bobPhase + bobFreq * dt) % (Math.PI * 200);
 
   const targetTilt = getTargetTiltRad(emotion, state.bobPhase);
   const tiltK = 1 - Math.exp(-dt * 6.5);
   state.tiltRad += (targetTilt - state.tiltRad) * tiltK;
 
-  const targetActive = handsActive ? 1 : 0;
+  const targetActive = handsActive || Boolean(actionTarget) ? 1 : 0;
   state.activeMix += (targetActive - state.activeMix) * (1 - Math.exp(-dt * 7.5));
+
+  const pose = computeHandTargets(emotion, state.handPhase, handsActive, actionTarget);
+  const handK = 1 - Math.exp(-dt * 7.8);
+  state.leftX += (pose.lx - state.leftX) * handK;
+  state.leftY += (pose.ly - state.leftY) * handK;
+  state.rightX += (pose.rx - state.rightX) * handK;
+  state.rightY += (pose.ry - state.rightY) * handK;
+  state.leftRot += (pose.lrot - state.leftRot) * handK;
+  state.rightRot += (pose.rrot - state.rightRot) * handK;
 }
 
 export interface EyeRenderOptions {
@@ -129,6 +304,8 @@ export interface EyeRenderOptions {
   gazeY: number; // -1..1
   audioAmplitude: number; // 0..1
   reducedMotion: boolean;
+  /** 0..1 interactive glow multiplier (quiet at rest, radiant on hover/click/mood). */
+  glowStrength?: number;
 }
 
 const zeroAlphaCache = new Map<string, string>();
@@ -280,6 +457,7 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
     gazeY,
     audioAmplitude,
     reducedMotion,
+    glowStrength = 0,
   } = opts;
 
   const gx = Math.max(-1, Math.min(1, gazeX)) * radius * (style === 'glass' ? 0.085 : 0.07);
@@ -347,6 +525,7 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
   if (emotion === 'listening' || emotion === 'curious') baseH *= 1.12;
   if (emotion === 'focused') baseH *= 0.62;
   if (emotion === 'concerned') baseH *= 0.84;
+  if (emotion === 'sad') baseH *= 0.82;
   if (emotion === 'error') baseH *= 0.72;
   if (emotion === 'speaking') baseH *= speakingPulse;
 
@@ -357,9 +536,11 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
     style === 'glass'
       ? emotion === 'error'
         ? '#ffd0c7'
-        : emotion === 'concerned'
-          ? '#ffebb8'
-          : palette.glassEyeCore
+        : emotion === 'sad'
+          ? '#c4e8ff'
+          : emotion === 'concerned'
+            ? '#ffebb8'
+            : palette.glassEyeCore
       : style === 'voxel'
         ? palette.voxelEye
         : palette.softEye;
@@ -367,9 +548,11 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
   const glowColor =
     emotion === 'error'
       ? 'rgba(255, 112, 98, 0.7)'
-      : emotion === 'concerned'
-        ? 'rgba(255, 200, 110, 0.62)'
-        : palette.glassEyeGlow;
+      : emotion === 'sad'
+        ? 'rgba(116, 198, 255, 0.72)'
+        : emotion === 'concerned'
+          ? 'rgba(255, 200, 110, 0.62)'
+          : palette.glassEyeGlow;
 
   // Zero-blur glowing radial aura behind luminous Glass eyes!
   if (style === 'glass') {
@@ -401,14 +584,14 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
     drawRoundedPill(ctx, rightX, eyeY, baseW, openH, cornerR);
     ctx.fill();
 
-    // Expressive angled brow bars for playful angry (`error`) & worried (`concerned`) emotions!
-    if (emotion === 'error' || emotion === 'concerned') {
+    // Expressive angled brow bars for angry (`error`), worried (`concerned`), & gentle sad (`sad`) emotions!
+    if (emotion === 'error' || emotion === 'concerned' || emotion === 'sad') {
       ctx.strokeStyle = style === 'glass' ? glowColor : eyeColor;
-      ctx.lineWidth = Math.max(1.6, radius * 0.048);
+      ctx.lineWidth = Math.max(1.6, radius * 0.046);
       ctx.lineCap = 'round';
-      const browY = eyeY - openH * 0.65;
+      const browY = eyeY - openH * 0.66;
       const bw = baseW * 0.72;
-      const slant = emotion === 'error' ? radius * 0.065 : -radius * 0.055;
+      const slant = emotion === 'error' ? radius * 0.068 : emotion === 'sad' ? -radius * 0.072 : -radius * 0.052;
       ctx.beginPath();
       ctx.moveTo(leftX - bw, browY - slant);
       ctx.lineTo(leftX + bw * 0.85, browY + slant);
@@ -445,7 +628,7 @@ export function drawSymmetricalEyes(opts: EyeRenderOptions): void {
   ctx.restore();
 
   if (radius < 18) return;
-  drawEmotionAccents(ctx, cx, cy, radius, palette, style, emotion, timeSec, audioAmplitude, reducedMotion);
+  drawEmotionAccents(ctx, cx, cy, radius, palette, style, emotion, timeSec, audioAmplitude, reducedMotion, glowStrength);
 }
 
 export function drawEmotionAccents(
@@ -458,12 +641,13 @@ export function drawEmotionAccents(
   emotion: CompanionEmotion,
   timeSec: number,
   audioAmplitude: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength = 0
 ): void {
   const t = reducedMotion ? 0 : timeSec;
 
-  // Ambient gentle twinkling stardust glints around EVERY live companion!
-  if (radius >= 28 && !reducedMotion) {
+  // Interactive twinkling glints: ONLY bloom around the companion when the user hovers/interacts or reacts!
+  if (radius >= 28 && !reducedMotion && glowStrength > 0.06) {
     const twinkleDefs = [
       { ax: -0.98, ay: -0.58, r: 0.08, sp: 2.2, ph: 0.3, col: '#eef6ff' },
       { ax: 1.02, ay: -0.34, r: 0.07, sp: 2.9, ph: 1.8, col: '#ffe9b0' },
@@ -471,15 +655,15 @@ export function drawEmotionAccents(
     ];
     for (const tw of twinkleDefs) {
       const wave = 0.5 + 0.5 * Math.sin(t * tw.sp + tw.ph);
-      if (wave > 0.42) {
-        const a = (wave - 0.42) * 1.45;
+      if (wave > 0.38) {
+        const a = (wave - 0.38) * 1.55 * glowStrength;
         drawFourPointStar(
           ctx,
           cx + radius * tw.ax,
           cy + radius * tw.ay,
           radius * tw.r * (0.65 + wave * 0.45),
           tw.col,
-          a * 0.78
+          a * 0.85
         );
       }
     }
@@ -556,6 +740,33 @@ export function drawEmotionAccents(
       ctx.stroke();
       ctx.restore();
     }
+  } else if (emotion === 'sad') {
+    // Gentle cool blue-silver aura + glistening animated falling teardrop beneath the eye!
+    drawSoftGlow(ctx, cx, cy, radius * 1.4, 'rgba(104, 186, 255, 0.28)', 0.58);
+    const dropPhase = reducedMotion ? 0.35 : (t * 0.72) % 1;
+    const dropAlpha = dropPhase < 0.75 ? 0.92 : Math.max(0, (1 - dropPhase) * 3.6);
+    const dropX = cx + radius * 0.36;
+    const dropY = cy + radius * (0.14 + dropPhase * 0.44);
+    const dr = radius * 0.072;
+    drawSoftGlow(ctx, dropX, dropY, dr * 2.5, 'rgba(124, 214, 255, 0.65)', dropAlpha * 0.55);
+    ctx.save();
+    ctx.globalAlpha = dropAlpha;
+    const tg = ctx.createLinearGradient(dropX, dropY - dr * 1.5, dropX, dropY + dr);
+    tg.addColorStop(0, '#c8f2ff');
+    tg.addColorStop(1, '#4daeff');
+    ctx.fillStyle = tg;
+    ctx.beginPath();
+    ctx.moveTo(dropX, dropY - dr * 1.45);
+    ctx.bezierCurveTo(dropX + dr * 1.1, dropY - dr * 0.2, dropX + dr * 0.95, dropY + dr * 0.9, dropX, dropY + dr);
+    ctx.bezierCurveTo(dropX - dr * 0.95, dropY + dr * 0.9, dropX - dr * 1.1, dropY - dr * 0.2, dropX, dropY - dr * 1.45);
+    ctx.closePath();
+    ctx.fill();
+    // Crisp specular droplet glint
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.arc(dropX - dr * 0.26, dropY + dr * 0.05, Math.max(0.7, dr * 0.24), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   } else if (emotion === 'concerned') {
     drawSoftGlow(ctx, cx, cy, radius * 1.42, 'rgba(255, 196, 98, 0.32)', 0.55);
   } else if (emotion === 'error') {
@@ -589,11 +800,14 @@ export function drawPlanetAmbientBehind(
   palette: PlanetVisualPalette,
   style: CompanionStyle,
   timeSec: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength = 0
 ): void {
   const t = reducedMotion ? 0 : timeSec;
 
-  if (palette.hasCorona) {
+  if (palette.hasCorona && (style === 'soft' || glowStrength > 0.04)) {
+    ctx.save();
+    ctx.globalAlpha = style === 'soft' ? 0.88 + glowStrength * 0.12 : Math.max(0.22, glowStrength);
     if (style === 'glass') {
       const lobes = 12;
       ctx.save();
@@ -637,9 +851,10 @@ export function drawPlanetAmbientBehind(
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
   }
 
-  if (radius < 20) return;
+  if (radius < 20 || glowStrength <= 0.08) return;
   if (palette.hasFrost || palette.hasDust) {
     const count = style === 'glass' ? 7 : 5;
     for (let i = 0; i < count; i++) {
@@ -712,11 +927,21 @@ export function drawPlanetAmbientFront(
   }
 }
 
+export interface CharacterHandPose {
+  leftX: number;
+  leftY: number;
+  rightX: number;
+  rightY: number;
+  leftRot: number;
+  rightRot: number;
+}
+
 /**
- * Draw two silky, zero-lag stylized companion hands orbiting smoothly below the face
- * in a tilted 3D circular path — zero `shadowBlur`, continuous phase accumulator!
+ * Draw two sculpted, expressive floating character hands (mitten/paw silhouettes with
+ * tucked thumbs!) that react naturally to mood, hover wave, speech rhythm, and optional
+ * future mouse/window `actionTarget` coordinates — zero `shadowBlur`, pure silky motion!
  */
-export function drawOrbitingHands(
+export function drawCharacterHands(
   ctx: CanvasRenderingContext2D,
   cx: number,
   cy: number,
@@ -728,130 +953,160 @@ export function drawOrbitingHands(
   handsActive: boolean,
   reducedMotion: boolean,
   layer: 'back' | 'front',
-  continuousPhase?: number,
-  activeMix = handsActive ? 1 : 0
+  _continuousPhase?: number,
+  activeMix = handsActive ? 1 : 0,
+  handPose?: CharacterHandPose,
+  actionTarget?: CompanionHandTarget | null
 ): void {
+  // Always draw expressive hands on the front layer (unless reaching behind — keep crisp & visible!)
+  if (layer === 'back') return;
+
   const t = reducedMotion ? 0 : timeSec;
-  const orbitCy = cy + radius * 0.48;
-  const orbitR = radius * (palette.hasRing ? 1.48 : 1.32);
-  const yScale = 0.24;
-  const orbitTilt = -0.09;
+  const pose = handPose ?? {
+    leftX: -1.16,
+    leftY: 0.34,
+    rightX: 1.16,
+    rightY: 0.34,
+    leftRot: -0.22,
+    rightRot: 0.22,
+  };
 
-  // Use smooth continuous phase when provided (zero snap jumps on hover or mood change!)
-  const baseAngle = reducedMotion
-    ? 0.36
-    : typeof continuousPhase === 'number'
-      ? continuousPhase
-      : t * (emotion === 'celebrating' ? 1.9 : emotion === 'happy' ? 1.6 : 0.72) + 0.36;
+  const drawMitten = (
+    offsetX: number,
+    offsetY: number,
+    rot: number,
+    isRight: boolean
+  ) => {
+    const hx = cx + offsetX * radius;
+    const hy = cy + offsetY * radius;
+    const side = isRight ? -1 : 1; // thumb faces inward toward the planet body!
+    const hScale = 1 + activeMix * 0.08;
+    const rx = radius * 0.145 * hScale;
+    const ry = radius * 0.18 * hScale;
 
-  ctx.save();
-  ctx.translate(cx, orbitCy);
-  ctx.rotate(orbitTilt);
+    const glowColor =
+      emotion === 'error'
+        ? 'rgba(255, 108, 92, 0.62)'
+        : emotion === 'sad'
+          ? 'rgba(110, 194, 255, 0.5)'
+          : isRight && activeMix > 0.2
+            ? 'rgba(244, 198, 108, 0.68)'
+            : palette.glow;
 
-  // Subtle luminous tilted circular orbit path
-  ctx.beginPath();
-  ctx.ellipse(
-    0,
-    0,
-    orbitR,
-    orbitR * yScale,
-    0,
-    layer === 'back' ? Math.PI : 0,
-    layer === 'back' ? Math.PI * 2 : Math.PI
-  );
-  ctx.strokeStyle = `rgba(232, 186, 102, ${(0.12 + activeMix * 0.22).toFixed(3)})`;
-  ctx.lineWidth = Math.max(1, radius * 0.022);
-  ctx.setLineDash([radius * 0.1, radius * 0.1]);
-  ctx.stroke();
-  ctx.setLineDash([]);
+    // Interactive hand aura: calm crisp mitten at rest, blooms warmly on hover/click/mood!
+    if (activeMix > 0.04 || emotion === 'error' || emotion === 'sad' || emotion === 'happy' || emotion === 'celebrating') {
+      const handGlowAlpha =
+        activeMix > 0.04 ? 0.25 + activeMix * 0.45 : emotion === 'idle' ? 0 : 0.34;
+      drawSoftGlow(ctx, hx, hy, ry * 2.1, glowColor, handGlowAlpha);
+    }
 
-  const drawSingleHand = (angle: number, isRight: boolean) => {
-    const z = Math.sin(angle);
-    if (layer === 'back' && z >= 0) return;
-    if (layer === 'front' && z < 0) return;
+    ctx.save();
+    ctx.translate(hx, hy);
+    ctx.rotate(rot);
 
-    // Silky fading stardust trail dots behind each hand
-    for (let k = 1; k <= 5; k++) {
-      const ta = angle - k * 0.095;
-      const tx = Math.cos(ta) * orbitR;
-      const ty = Math.sin(ta) * orbitR * yScale;
-      const fade = (0.38 - k * 0.068) * (0.8 + activeMix * 0.4);
+    // Optional reaching fingertip pulse ring when interacting with a target coordinate
+    if (actionTarget && ((actionTarget.x >= 0 && isRight) || (actionTarget.x < 0 && !isRight))) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * 6);
       ctx.save();
-      ctx.globalAlpha = Math.max(0.03, fade);
-      ctx.fillStyle = isRight ? '#f5ca74' : palette.rim;
+      ctx.strokeStyle = 'rgba(246, 206, 120, 0.75)';
+      ctx.globalAlpha = 0.35 + pulse * 0.4;
+      ctx.lineWidth = Math.max(1.2, radius * 0.025);
       ctx.beginPath();
-      ctx.arc(tx, ty, Math.max(1.1, radius * (0.052 - k * 0.007)), 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, -ry * 0.5, rx * (1.2 + pulse * 0.55), 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
     }
 
-    const hx = Math.cos(angle) * orbitR;
-    const hy = Math.sin(angle) * orbitR * yScale;
-    const depthScale = 0.78 + (z + 1) * 0.18;
-    const handR = radius * (0.125 + activeMix * 0.022) * depthScale;
-    const glowColor = isRight
-      ? emotion === 'error'
-        ? 'rgba(255, 108, 92, 0.72)'
-        : 'rgba(244, 198, 108, 0.72)'
-      : palette.glow;
-
-    // Zero-blur fast radial glow halo (replaces expensive Windows DWM `shadowBlur`!)
-    drawSoftGlow(ctx, hx, hy, handR * (2.2 + activeMix * 0.45), glowColor, (layer === 'back' ? 0.42 : 0.65));
-
-    ctx.save();
-    ctx.globalAlpha = layer === 'back' ? 0.78 : 1;
-    ctx.translate(hx, hy);
-    ctx.rotate(Math.sin(t * 2.8 + (isRight ? 0 : Math.PI)) * 0.14);
+    const strokeColor =
+      emotion === 'error'
+        ? 'rgba(255, 140, 126, 0.9)'
+        : isRight && activeMix > 0.25
+          ? 'rgba(255, 228, 156, 0.95)'
+          : `${palette.rim}cc`;
 
     if (style === 'voxel') {
-      const sz = handR * 1.9;
-      const g = ctx.createLinearGradient(-sz / 2, -sz / 2, sz / 2, sz / 2);
+      const pw = rx * 1.9;
+      const ph = ry * 1.8;
+      const tw = pw * 0.44;
+      const th = ph * 0.48;
+      const tx = side * (pw * 0.34) - tw / 2;
+      const ty = -ph * 0.16;
+      const g = ctx.createLinearGradient(-pw / 2, -ph / 2, pw / 2, ph / 2);
       g.addColorStop(0, palette.light);
       g.addColorStop(1, palette.mid);
+      // Outer rim stroke pass FIRST so palm & thumb fuse into one seamless silhouette!
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.0, radius * 0.048);
+      ctx.beginPath();
+      ctx.roundRect(-pw / 2, -ph / 2, pw, ph, pw * 0.3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tw, th, tw * 0.36);
+      ctx.stroke();
+      // Clean interior fill pass seamlessly covers inner seam
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.roundRect(-sz / 2, -sz / 2, sz, sz, sz * 0.28);
+      ctx.roundRect(-pw / 2, -ph / 2, pw, ph, pw * 0.3);
       ctx.fill();
-      ctx.strokeStyle = isRight && activeMix > 0.2 ? 'rgba(255, 228, 156, 0.92)' : `${palette.rim}cc`;
-      ctx.lineWidth = Math.max(1.1, radius * 0.026);
-      ctx.stroke();
+      ctx.beginPath();
+      ctx.roundRect(tx, ty, tw, th, tw * 0.36);
+      ctx.fill();
     } else if (style === 'glass') {
-      const g = ctx.createRadialGradient(-handR * 0.3, -handR * 0.35, handR * 0.08, 0, 0, handR * 1.15);
-      g.addColorStop(0, 'rgba(255, 255, 255, 0.95)');
-      g.addColorStop(0.55, `${palette.light}d8`);
-      g.addColorStop(1, `${palette.dark}dd`);
+      const g = ctx.createRadialGradient(-rx * 0.3, -ry * 0.35, rx * 0.08, 0, 0, ry * 1.2);
+      g.addColorStop(0, 'rgba(255, 255, 255, 0.96)');
+      g.addColorStop(0.55, `${palette.light}e8`);
+      g.addColorStop(1, `${palette.dark}e6`);
+      // Seamless fused hand contour: stroke both behind, fill both cleanly on top!
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = Math.max(2.2, radius * 0.048);
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(side * rx * 0.72, -ry * 0.08, rx * 0.48, ry * 0.52, side * -0.42, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, handR, 0, Math.PI * 2);
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = isRight && activeMix > 0.2 ? 'rgba(255, 232, 168, 0.95)' : `${palette.rim}cc`;
-      ctx.lineWidth = Math.max(1.1, radius * 0.028);
-      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(side * rx * 0.72, -ry * 0.08, rx * 0.48, ry * 0.52, side * -0.42, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      const g = ctx.createRadialGradient(-handR * 0.3, -handR * 0.3, handR * 0.08, 0, 0, handR * 1.15);
+      const g = ctx.createRadialGradient(-rx * 0.25, -ry * 0.32, rx * 0.1, 0, 0, ry * 1.2);
       g.addColorStop(0, palette.light);
       g.addColorStop(1, palette.mid);
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(0, 0, handR, 0, Math.PI * 2);
-      ctx.fill();
-      if (activeMix > 0.15) {
-        ctx.strokeStyle = isRight ? 'rgba(255, 224, 150, 0.9)' : `${palette.rim}cc`;
-        ctx.lineWidth = Math.max(1.1, radius * 0.026);
+      if (activeMix > 0.12 || emotion === 'error') {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = Math.max(2.0, radius * 0.042);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(side * rx * 0.72, -ry * 0.06, rx * 0.48, ry * 0.52, side * -0.42, 0, Math.PI * 2);
         ctx.stroke();
       }
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(side * rx * 0.72, -ry * 0.06, rx * 0.48, ry * 0.52, side * -0.42, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    // Crisp gleaming highlight dot on each orbiting hand
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    // Crisp warm gleaming specular highlight on each hand
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.74)';
     ctx.beginPath();
-    ctx.arc(-handR * 0.3, -handR * 0.3, Math.max(0.8, handR * 0.22), 0, Math.PI * 2);
+    ctx.ellipse(-rx * 0.28, -ry * 0.34, Math.max(1.0, rx * 0.26), Math.max(0.9, ry * 0.16), -0.35, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
   };
 
-  drawSingleHand(baseAngle, true);
-  drawSingleHand(baseAngle + Math.PI, false);
-  ctx.restore();
+  drawMitten(pose.leftX, pose.leftY, pose.leftRot, false);
+  drawMitten(pose.rightX, pose.rightY, pose.rightRot, true);
 }
+
+/** Backward-compatible alias for any callers importing `drawOrbitingHands`. */
+export const drawOrbitingHands = drawCharacterHands;

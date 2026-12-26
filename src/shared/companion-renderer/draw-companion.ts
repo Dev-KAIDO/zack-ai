@@ -16,12 +16,14 @@ import type { CharacterId } from '../characters/catalog';
 import type { CompanionEmotion, CompanionStyle } from '../types';
 import {
   computeAutoBlink,
+  drawCharacterHands,
   drawEmotionAccents,
-  drawOrbitingHands,
   drawPlanetAmbientBehind,
   drawPlanetAmbientFront,
   drawSymmetricalEyes,
   toZeroAlpha,
+  type CharacterHandPose,
+  type CompanionHandTarget,
 } from './eyes-and-fx';
 import { getPlanetPalette, type PlanetVisualPalette } from './planet-palettes';
 import { drawVoxelSprite } from './voxel-sprites';
@@ -52,6 +54,10 @@ export interface DrawCompanionParams {
   tiltRad?: number;
   /** Smoothed 0..1 hover/active blend for hands. */
   activeMix?: number;
+  /** Sculpted expressive floating hand coordinates (from CompanionMotionState). */
+  handPose?: CharacterHandPose;
+  /** Optional future-ready target coordinate for hand pointing/clicking/grabbing. */
+  actionTarget?: CompanionHandTarget | null;
 }
 
 function drawRingHalf(
@@ -283,18 +289,24 @@ function drawGlassBody(
   radius: number,
   palette: PlanetVisualPalette,
   timeSec: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength = 0
 ): void {
-  // Soft outer luminous halo
-  const halo = ctx.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius * 1.48);
-  halo.addColorStop(0, palette.glow);
-  halo.addColorStop(1, toZeroAlpha(palette.glow));
-  ctx.save();
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 1.48, 0, Math.PI * 2);
-  ctx.fill();
+  // Interactive outer luminous halo — quiet at rest, blooms brightly on user hover/action/mood!
+  if (glowStrength > 0.02) {
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.55, cx, cy, radius * 1.48);
+    halo.addColorStop(0, palette.glow);
+    halo.addColorStop(1, toZeroAlpha(palette.glow));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, glowStrength));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
+  ctx.save();
   // Clip sphere interior
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
@@ -351,19 +363,25 @@ function drawSoftBody(
   radius: number,
   palette: PlanetVisualPalette,
   timeSec: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength = 0
 ): void {
-  // Whisper-soft ambient glow underneath velvety matte sphere
-  const halo = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 1.32);
-  const softHaloColor = palette.glow.replace(/0\.\d+\)/, '0.28)');
-  halo.addColorStop(0, softHaloColor);
-  halo.addColorStop(1, toZeroAlpha(softHaloColor));
-  ctx.save();
-  ctx.fillStyle = halo;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius * 1.32, 0, Math.PI * 2);
-  ctx.fill();
+  // Interactive outer halo — quiet at rest, softly blooms on user hover/action/mood!
+  if (glowStrength > 0.02) {
+    const halo = ctx.createRadialGradient(cx, cy, radius * 0.5, cx, cy, radius * 1.32);
+    const softHaloColor = palette.glow.replace(/0\.\d+\)/, '0.32)');
+    halo.addColorStop(0, softHaloColor);
+    halo.addColorStop(1, toZeroAlpha(softHaloColor));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, glowStrength));
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
+  ctx.save();
   ctx.beginPath();
   ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.clip();
@@ -409,9 +427,10 @@ function drawVoxelEmotionOverlay(
   emotion: CompanionEmotion,
   timeSec: number,
   audioAmplitude: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength: number
 ): void {
-  drawEmotionAccents(ctx, cx, cy, radius, palette, 'voxel', emotion, timeSec, audioAmplitude, reducedMotion);
+  drawEmotionAccents(ctx, cx, cy, radius, palette, 'voxel', emotion, timeSec, audioAmplitude, reducedMotion, glowStrength);
 }
 
 /**
@@ -437,6 +456,8 @@ export function drawCompanion(params: DrawCompanionParams): void {
     bobPhase,
     tiltRad = 0,
     activeMix,
+    handPose,
+    actionTarget,
   } = params;
 
   ctx.clearRect(0, 0, width, height);
@@ -476,52 +497,39 @@ export function drawCompanion(params: DrawCompanionParams): void {
   const cx = width / 2 + shakeX;
   const cy = height / 2 + bobY;
 
+  // Interactive glow gate: calm & clean when resting idle on desktop; smoothly blooms on hover/click/mood!
+  const emotionalEnergy =
+    emotion === 'idle' || emotion === 'sleepy' || emotion === 'focused' ? 0 : 0.92;
+  const interactionMix = typeof activeMix === 'number' ? activeMix : handsActive ? 1 : 0;
+  const glowStrength = Math.max(0, Math.min(1, Math.max(interactionMix, emotionalEnergy)));
+
   ctx.save();
   ctx.translate(cx, cy);
   if (tiltRad !== 0) ctx.rotate(tiltRad);
   ctx.scale(scaleX, scaleY);
   ctx.translate(-cx, -cy);
 
-  // Layer 1: Planet-specific ambient FX behind body (Glass/Soft solar flares, frost motes; voxel Sun draws its own 12 glowing blocks!)
+  // Layer 1: Planet-specific ambient FX behind body (Glass/Soft solar flares, frost motes react to interaction!)
   if (style !== 'voxel' || !palette.hasCorona) {
-    drawPlanetAmbientBehind(ctx, cx, cy, baseRadius, palette, style, t, reducedMotion);
+    drawPlanetAmbientBehind(ctx, cx, cy, baseRadius, palette, style, t, reducedMotion, glowStrength);
   }
 
-  // Layer 2: Back half of planetary rings (Glass & Soft only; voxel-3d draws true integrated 3D rings!)
+  // Layer 2: Back half of planetary rings (Glass & Soft only; voxel draws true integrated 3D rings!)
   if (style !== 'voxel') {
     drawRingHalf(ctx, cx, cy, baseRadius, palette, style, false);
-  }
-
-  // Layer 2.5: Orbiting hands passing gracefully BEHIND the planet
-  if (showHands) {
-    drawOrbitingHands(
-      ctx,
-      cx,
-      cy,
-      baseRadius,
-      palette,
-      style,
-      emotion,
-      t,
-      handsActive,
-      reducedMotion,
-      'back',
-      handPhase,
-      activeMix
-    );
   }
 
   // Layer 3: Main body rendered in chosen style
   let voxelSpriteDrawn = false;
   if (style === 'voxel') {
-    voxelSpriteDrawn = drawVoxelSprite(ctx, palette.id, cx, cy, baseRadius, palette.glow, t, reducedMotion);
+    voxelSpriteDrawn = drawVoxelSprite(ctx, palette.id, cx, cy, baseRadius, palette.glow, t, reducedMotion, glowStrength);
     if (!voxelSpriteDrawn) {
-      drawSoftBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion);
+      drawSoftBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion, glowStrength);
     }
   } else if (style === 'glass') {
-    drawGlassBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion);
+    drawGlassBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion, glowStrength);
   } else {
-    drawSoftBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion);
+    drawSoftBody(ctx, cx, cy, baseRadius, palette, t, reducedMotion, glowStrength);
   }
 
   // Layer 4: Front half of planetary rings (Glass & Soft only)
@@ -549,17 +557,18 @@ export function drawCompanion(params: DrawCompanionParams): void {
       gazeY,
       audioAmplitude,
       reducedMotion,
+      glowStrength,
     });
   } else if (baseRadius >= 18) {
-    drawVoxelEmotionOverlay(ctx, cx, cy, baseRadius, palette, emotion, t, audioAmplitude, reducedMotion);
+    drawVoxelEmotionOverlay(ctx, cx, cy, baseRadius, palette, emotion, t, audioAmplitude, reducedMotion, glowStrength);
   }
 
   // Layer 6: Foreground FX (floating Earth cloud, Glass Sun embers)
   drawPlanetAmbientFront(ctx, cx, cy, baseRadius, palette, style, t, reducedMotion);
 
-  // Layer 7: Orbiting hands gliding gracefully IN FRONT of the planet (3D circular depth!)
+  // Layer 7: Expressive sculpted floating character hands reacting naturally to emotion & actions!
   if (showHands) {
-    drawOrbitingHands(
+    drawCharacterHands(
       ctx,
       cx,
       cy,
@@ -572,7 +581,9 @@ export function drawCompanion(params: DrawCompanionParams): void {
       reducedMotion,
       'front',
       handPhase,
-      activeMix
+      activeMix,
+      handPose,
+      actionTarget
     );
   }
 

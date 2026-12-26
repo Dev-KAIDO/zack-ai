@@ -25,7 +25,7 @@ export type InteractionMode = 'normal' | 'focus' | 'playful' | 'quiet' | 'hidden
 
 export type QualityTier = 'auto' | 'high' | 'balanced' | 'low';
 
-export type PetSizePreset = 'small' | 'medium' | 'large';
+export type PetSizePreset = 'xs' | 'small' | 'medium' | 'large';
 
 export type CompanionStyle = 'voxel' | 'glass' | 'soft';
 
@@ -40,6 +40,7 @@ export type CompanionEmotion =
   | 'sleepy'
   | 'celebrating'
   | 'listening'
+  | 'sad'
   | 'error';
 
 export type PatrolRangePreset = 'anchored' | 'balanced' | 'wide';

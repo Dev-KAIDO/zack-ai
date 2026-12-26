@@ -46,6 +46,14 @@ export const DEFAULT_BUBBLE_DURATION_MS = 4200;
 export const MANUAL_INTERACTION_PRIORITY_MS = 25_000;
 
 const OVERLAY_METRICS_TABLE: Record<PetSizePreset, OverlayWindowMetrics> = {
+  xs: {
+    preset: 'xs',
+    windowWidth: 224,
+    windowHeight: 236,
+    orbHitRadiusPx: 54,
+    fallbackOrbPx: 74,
+    cameraDistanceFactor: 1.44,
+  },
   small: {
     preset: 'small',
     windowWidth: 280,
@@ -73,7 +81,7 @@ const OVERLAY_METRICS_TABLE: Record<PetSizePreset, OverlayWindowMetrics> = {
 };
 
 export function normalizePetSizePreset(size?: string | null): PetSizePreset {
-  if (size === 'small' || size === 'large' || size === 'medium') {
+  if (size === 'xs' || size === 'small' || size === 'large' || size === 'medium') {
     return size;
   }
   return DEFAULT_PET_SIZE;

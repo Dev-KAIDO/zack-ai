@@ -10,46 +10,46 @@
 :root {
   color-scheme: dark;
 
-  /* Core Deep-Space Obsidian Black Backdrop */
-  --space-void: #010205;
-  --space-abyss: #050810;
-  --space-panel: rgba(9, 11, 17, 0.46);
-  --space-chrome: rgba(7, 9, 14, 0.48);
-  --space-elevated: rgba(16, 19, 28, 0.44);
-  --space-card: rgba(12, 15, 22, 0.56);
-  --space-input: rgba(7, 9, 15, 0.62);
-  --space-hover: rgba(255, 255, 255, 0.09);
-  --space-active: rgba(216, 166, 87, 0.16);
+  /* Core Deep-Space Cosmic Charcoal Backdrop (velvety calm space, gentle on eyes) */
+  --space-void: #0b0f18;
+  --space-abyss: #111623;
+  --space-panel: rgba(14, 18, 28, 0.84);
+  --space-chrome: rgba(13, 17, 26, 0.86);
+  --space-elevated: rgba(21, 26, 38, 0.84);
+  --space-card: rgba(18, 22, 33, 0.86);
+  --space-input: rgba(26, 30, 42, 0.94);
+  --space-hover: rgba(255, 255, 255, 0.08);
+  --space-active: rgba(216, 166, 87, 0.14);
 
-  /* Neutral Smoked Obsidian Frosted Glass Primitives (4 Elevation Tiers) */
-  --glass-surface: rgba(15, 18, 26, 0.44);
-  --glass-control-bg: rgba(22, 26, 36, 0.44);
-  --glass-popover-bg: rgba(10, 12, 18, 0.80);
-  --glass-modal-bg: rgba(9, 11, 17, 0.86);
-  --glass-blur: blur(20px) saturate(1.26);
-  --glass-blur-heavy: blur(26px) saturate(1.32);
+  /* Calm Matte-Frosted Surfaces (opaque enough to block star clutter behind text) */
+  --glass-surface: rgba(20, 24, 35, 0.80);
+  --glass-control-bg: rgba(28, 33, 46, 0.78);
+  --glass-popover-bg: rgba(18, 22, 32, 0.94);
+  --glass-modal-bg: rgba(16, 20, 30, 0.95);
+  --glass-blur: blur(18px) saturate(1.18);
+  --glass-blur-heavy: blur(24px) saturate(1.22);
   --glass-sheen: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.09) 0%,
-    rgba(220, 228, 244, 0.025) 48%,
-    rgba(255, 255, 255, 0.03) 100%
+    rgba(255, 255, 255, 0.055) 0%,
+    rgba(220, 228, 244, 0.015) 48%,
+    rgba(255, 255, 255, 0.02) 100%
   );
-  --glass-edge: rgba(255, 255, 255, 0.14);
-  --glass-divider: rgba(255, 255, 255, 0.085);
+  --glass-edge: rgba(255, 255, 255, 0.095);
+  --glass-divider: rgba(255, 255, 255, 0.065);
   --glass-specular:
-    inset 0 1px 0 rgba(255, 255, 255, 0.18),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.04);
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.025);
   --glass-pill-active: linear-gradient(
     135deg,
-    rgba(255, 255, 255, 0.15) 0%,
-    rgba(216, 166, 87, 0.14) 100%
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(216, 166, 87, 0.12) 100%
   );
-  --glass-pill-border: rgba(255, 255, 255, 0.26);
+  --glass-pill-border: rgba(255, 255, 255, 0.20);
 
   /* Celestial Accents & Semantics */
   --accent-stellar: #d8a657;
   --accent-stellar-hover: #e5b76b;
-  --accent-stellar-glow: rgba(216, 166, 87, 0.26);
+  --accent-stellar-glow: rgba(216, 166, 87, 0.22);
   --accent-solar: #e07a38;
   --accent-lunar: #cbd5e1;
   --accent-earth: #4d88c4;
@@ -61,16 +61,16 @@
   --status-warn: #e2a43b;
   --status-danger: #d9534f;
 
-  /* Typography Contrast (WCAG AA on smoky frosted glass) */
-  --text-primary: #f6f7fb;
-  --text-secondary: #c0cae0;
-  --text-muted: #8b98b6;
-  --text-on-accent: #07090f;
+  /* Typography Contrast (Soft warm off-white for fatigue-free long reading) */
+  --text-primary: #eceef3;
+  --text-secondary: #b7c0d4;
+  --text-muted: #8b95ad;
+  --text-on-accent: #0b0f18;
 
   /* Hairline Borders & Depth */
-  --border-subtle: rgba(255, 255, 255, 0.13);
-  --border-strong: rgba(255, 255, 255, 0.24);
-  --border-focus: rgba(216, 166, 87, 0.68);
+  --border-subtle: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.17);
+  --border-focus: rgba(216, 166, 87, 0.62);
 
   /* Semantic Aliases */
   --bg-deep: var(--space-void);
@@ -82,7 +82,7 @@
   --primary: var(--accent-stellar);
   --primary-glow: var(--accent-stellar-glow);
   --accent: var(--accent-lunar);
-  --accent-glow: rgba(203, 213, 225, 0.2);
+  --accent-glow: rgba(203, 213, 225, 0.18);
   --danger: var(--status-danger);
 
   --border: var(--border-subtle);
@@ -90,14 +90,16 @@
 
   --radius-sm: 10px;
   --radius-md: 14px;
-  --radius-lg: 20px;
+  --radius-lg: 18px;
   --radius-xl: 24px;
 
-  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.26), 0 10px 28px rgba(0, 0, 0, 0.54);
-  --shadow-card: var(--glass-specular), 0 14px 36px rgba(0, 0, 0, 0.52);
+  --shadow-glow: 0 0 0 1px rgba(216, 166, 87, 0.24), 0 8px 24px rgba(0, 0, 0, 0.36);
+  --shadow-card: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.36);
 
-  --font-ar: 'Cairo', 'Segoe UI', sans-serif;
-  --font-en: 'Inter', 'Segoe UI', sans-serif;
+  /* ChatGPT / Codex-inspired clean typography stack */
+  --font-ar: 'IBM Plex Sans Arabic', 'Inter', 'Segoe UI', system-ui, sans-serif;
+  --font-en: 'Inter', 'IBM Plex Sans Arabic', 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, ui-monospace, monospace;
 
   --sidebar-width: 268px;
   --sidebar-collapsed: 58px;

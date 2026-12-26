@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { CHARACTER_CATALOG } from '../../src/shared/characters/catalog';
+import { detectMessageEmotion } from '../../src/shared/celestial';
 import {
   computeAutoBlink,
   createCompanionMotionState,
@@ -111,7 +112,16 @@ describe('Lightweight 3-Style Canvas2D Companion Renderer', () => {
     expect(state.activeMix).toBe(0);
   });
 
-  it('draws all 10 planets × 3 styles × all 11 emotions cleanly with zero exceptions', () => {
+  it('detects empathetic Arabic and English emotions automatically from message text', () => {
+    expect(detectMessageEmotion('شكراً لك، ممتاز جداً!')).toBe('happy');
+    expect(detectMessageEmotion('مبروك نجحنا وتم بنجاح')).toBe('celebrating');
+    expect(detectMessageEmotion('أنا حزين وتعبان اليوم للأسف')).toBe('sad');
+    expect(detectMessageEmotion('هناك خطأ ومشكلة في البرنامج')).toBe('concerned');
+    expect(detectMessageEmotion('كيف أبدأ هذا المشروع؟')).toBe('curious');
+    expect(detectMessageEmotion('I am sorry, it feels broken and sad')).toBe('sad');
+  });
+
+  it('draws all 10 planets × 3 styles × all 12 emotions (including sad teardrop & sculpted hands) cleanly', () => {
     const ctx = createMockCanvasContext();
     const styles: CompanionStyle[] = ['voxel', 'glass', 'soft'];
     const emotions: CompanionEmotion[] = [
@@ -125,10 +135,15 @@ describe('Lightweight 3-Style Canvas2D Companion Renderer', () => {
       'sleepy',
       'concerned',
       'celebrating',
+      'sad',
       'error',
     ];
     const motion = createCompanionMotionState();
-    stepCompanionMotion(motion, 0.016, 'happy', true, false);
+    stepCompanionMotion(motion, 0.016, 'happy', true, false, { x: 1.4, y: -0.2 });
+
+    expect(Number.isFinite(motion.leftX)).toBe(true);
+    expect(Number.isFinite(motion.rightX)).toBe(true);
+    expect(Number.isFinite(motion.rightY)).toBe(true);
 
     for (const body of CHARACTER_CATALOG) {
       for (const style of styles) {
@@ -151,6 +166,15 @@ describe('Lightweight 3-Style Canvas2D Companion Renderer', () => {
               bobPhase: motion.bobPhase,
               tiltRad: motion.tiltRad,
               activeMix: motion.activeMix,
+              handPose: {
+                leftX: motion.leftX,
+                leftY: motion.leftY,
+                rightX: motion.rightX,
+                rightY: motion.rightY,
+                leftRot: motion.leftRot,
+                rightRot: motion.rightRot,
+              },
+              actionTarget: emotion === 'curious' ? { x: 1.4, y: -0.2 } : null,
             })
           ).not.toThrow();
         }

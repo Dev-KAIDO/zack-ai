@@ -23,7 +23,7 @@ import { useChatStore } from '../../stores/chat-store';
 import { useVoiceStore } from '../../stores/voice-store';
 
 const VISUAL_STYLES: CompanionStyle[] = ['voxel', 'glass', 'soft'];
-const PET_SIZES: PetSizePreset[] = ['small', 'medium', 'large'];
+const PET_SIZES: PetSizePreset[] = ['xs', 'small', 'medium', 'large'];
 const STUDIO_EMOTIONS: CompanionEmotion[] = [
   'idle',
   'happy',
@@ -35,6 +35,7 @@ const STUDIO_EMOTIONS: CompanionEmotion[] = [
   'focused',
   'sleepy',
   'concerned',
+  'sad',
   'error',
 ];
 const COMPARE_EMOTIONS: CompanionEmotion[] = ['idle', 'happy', 'curious', 'thinking', 'sleepy'];

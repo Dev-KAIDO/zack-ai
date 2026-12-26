@@ -22,6 +22,7 @@ import ComputerAssistView from './features/computer-use/ComputerAssistView';
 import StudyView from './features/documents/StudyView';
 import SettingsView, { type SettingsTab } from './features/settings/SettingsView';
 import TasksView from './features/tasks/TasksView';
+import { detectMessageEmotion } from '../shared/celestial';
 import { useAgentStore } from './stores/agent-store';
 import { useChatStore } from './stores/chat-store';
 import { useComputerStore } from './stores/computer-store';
@@ -70,7 +71,11 @@ export default function App() {
   const isChatStreaming = useChatStore((state) => state.isStreaming);
   const chatMessages = useChatStore((state) => state.messages);
   const chatError = useChatStore((state) => state.error);
-  const quickPromptActiveRef = React.useRef(false);
+  const quickPromptRef = React.useRef<{
+    active: boolean;
+    baselineMsgCount: number;
+    sawStreaming: boolean;
+  }>({ active: false, baselineMsgCount: 0, sawStreaming: false });
 
   useEffect(() => {
     preloadAllCelestialTextures();
@@ -82,34 +87,84 @@ export default function App() {
 
   useEffect(() => {
     const unsub = window.electronAPI?.chat.onQuickPrompt?.((text) => {
-      if (!text.trim()) return;
-      quickPromptActiveRef.current = true;
-      void sendChatMessage(text.trim());
+      const cleanPrompt = text.trim();
+      if (!cleanPrompt) return;
+      const empatheticMood = detectMessageEmotion(cleanPrompt);
+      const state = useChatStore.getState();
+      quickPromptRef.current = {
+        active: true,
+        baselineMsgCount: state.messages.length,
+        sawStreaming: false,
+      };
+      window.electronAPI?.chat.updateMood(empatheticMood);
+      void sendChatMessage(cleanPrompt).then((started) => {
+        if (!started && quickPromptRef.current.active) {
+          quickPromptRef.current.active = false;
+          const latestErr = useChatStore.getState().error;
+          window.electronAPI?.chat.updateMood('sad');
+          window.electronAPI?.chat.showBubble(
+            (latestErr || 'أضف مفتاح API من الإعدادات أولاً').slice(0, 120)
+          );
+        }
+      });
     });
     return () => unsub?.();
   }, [sendChatMessage]);
 
   useEffect(() => {
-    if (!quickPromptActiveRef.current || isChatStreaming) return;
+    const qp = quickPromptRef.current;
+    if (!qp.active) return;
+    if (isChatStreaming) {
+      qp.sawStreaming = true;
+      window.electronAPI?.chat.updateState('speaking');
+      return;
+    }
     if (chatError) {
-      quickPromptActiveRef.current = false;
-      window.electronAPI?.chat.updateState('concerned');
+      qp.active = false;
+      window.electronAPI?.chat.updateMood('sad');
       window.electronAPI?.chat.showBubble(chatError.slice(0, 120));
       return;
     }
+    // Wait until streaming finishes OR a genuinely new assistant reply arrives (never show stale old message!)
     const last = chatMessages[chatMessages.length - 1];
-    if (last && last.role === 'assistant' && last.content) {
-      quickPromptActiveRef.current = false;
+    const hasNewAssistant =
+      chatMessages.length > qp.baselineMsgCount && last && last.role === 'assistant' && Boolean(last.content);
+    if (hasNewAssistant || (qp.sawStreaming && last && last.role === 'assistant' && Boolean(last.content))) {
+      qp.active = false;
       const clean = last.content
         .replace(/```[\s\S]*?```/g, ' [كود] ')
         .replace(/[#*_`>]/g, '')
         .replace(/\s+/g, ' ')
         .trim();
-      const snippet = clean.length > 140 ? `${clean.slice(0, 140)}…` : clean;
-      window.electronAPI?.chat.updateState('talking');
+      const snippet = clean.length > 130 ? `${clean.slice(0, 130)}…` : clean;
+      const mood = detectMessageEmotion(clean);
+      window.electronAPI?.chat.updateMood(mood === 'sad' || mood === 'concerned' ? mood : 'happy');
       window.electronAPI?.chat.showBubble(snippet || 'تم الرد داخل المحادثة!');
     }
   }, [isChatStreaming, chatMessages, chatError]);
+
+  // Automatic gentle mood reactions whenever the user sends messages or hits an error inside main Chat
+  const lastAutoMsgIdRef = React.useRef<string>('');
+  useEffect(() => {
+    const last = chatMessages[chatMessages.length - 1];
+    if (!last || last.id === lastAutoMsgIdRef.current) return;
+    lastAutoMsgIdRef.current = last.id;
+    if (quickPromptRef.current.active) return;
+    if (last.role === 'user') {
+      window.electronAPI?.chat.updateMood(detectMessageEmotion(last.content));
+    } else if (last.role === 'assistant' && !isChatStreaming) {
+      const m = detectMessageEmotion(last.content);
+      if (m === 'happy' || m === 'celebrating' || m === 'sad' || m === 'concerned') {
+        window.electronAPI?.chat.updateMood(m);
+      }
+    }
+  }, [chatMessages, isChatStreaming]);
+
+  useEffect(() => {
+    if (chatError && !quickPromptRef.current.active) {
+      window.electronAPI?.chat.updateMood('concerned');
+    }
+  }, [chatError]);
 
   useEffect(() => {
     if (!session.active) return;

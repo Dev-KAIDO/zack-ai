@@ -167,7 +167,12 @@ export function mergePetSettings(current: PetSettings, patch: Partial<PetSetting
   if (typeof patch.qualityTier === 'string' && VALID_QUALITY_TIERS.has(patch.qualityTier)) {
     next.qualityTier = patch.qualityTier as QualityTier;
   }
-  if (patch.petSize === 'small' || patch.petSize === 'medium' || patch.petSize === 'large') {
+  if (
+    patch.petSize === 'xs' ||
+    patch.petSize === 'small' ||
+    patch.petSize === 'medium' ||
+    patch.petSize === 'large'
+  ) {
     next.petSize = normalizePetSizePreset(patch.petSize);
   }
   if (typeof patch.autonomousMovement === 'boolean') {

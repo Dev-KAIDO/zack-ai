@@ -41,6 +41,7 @@ const VALID_EMOTIONS: ReadonlySet<string> = new Set<CompanionEmotion>([
   'sleepy',
   'celebrating',
   'listening',
+  'sad',
   'error',
 ]);
 
@@ -145,7 +146,7 @@ export function mapCharacterStateToEmotion(state?: CharacterState | CompanionEmo
     case 'talking':
       return 'speaking';
     case 'sad':
-      return 'concerned';
+      return 'sad';
     case 'excited':
       return 'celebrating';
     case 'sleeping':

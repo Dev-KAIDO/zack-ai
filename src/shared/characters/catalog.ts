@@ -262,6 +262,14 @@ function createEmotionProfileMap(
       rotationMultiplier: 0.8,
       accentTint: baseAccent,
     },
+    sad: {
+      lightWarmth: -0.22,
+      rimIntensity: 1.05,
+      coronaMultiplier: 0.88,
+      pulseSpeed: 0.55,
+      rotationMultiplier: 0.35,
+      accentTint: coolAccent,
+    },
     error: {
       lightWarmth: -0.15,
       rimIntensity: 1.4,

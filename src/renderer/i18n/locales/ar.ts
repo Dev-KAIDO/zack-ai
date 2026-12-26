@@ -174,6 +174,7 @@ const ar = {
     },
     sizeLabel: 'حجم المرافق على سطح المكتب:',
     sizes: {
+      xs: 'أصغر',
       small: 'صغير',
       medium: 'متوسط',
       large: 'كبير',
@@ -525,6 +526,7 @@ const ar = {
       sleepy: 'سكون',
       celebrating: 'مبتهج',
       listening: 'يستمع',
+      sad: 'حزين',
       error: 'تنبيه',
     },
   },

@@ -88,24 +88,29 @@ export function drawVoxelSprite(
   radius: number,
   glowColor: string,
   timeSec: number,
-  reducedMotion: boolean
+  reducedMotion: boolean,
+  glowStrength = 0
 ): boolean {
   const t = reducedMotion ? 0 : timeSec;
 
-  // Radiant live pulsing bloom behind the sculpted voxel planet (stronger warm corona on Sun!)
-  const isSun = id === 'sun';
-  const bloomPulse = isSun ? 1 + Math.sin(t * 2.6) * 0.08 : 1 + Math.sin(t * 1.6) * 0.03;
-  const bloomR = radius * (isSun ? 1.62 : 1.38) * bloomPulse;
-  const bloom = ctx.createRadialGradient(cx, cy, radius * 0.25, cx, cy, bloomR);
-  const bloomColor = isSun ? 'rgba(255, 198, 68, 0.52)' : glowColor;
-  bloom.addColorStop(0, bloomColor);
-  bloom.addColorStop(1, toZeroAlpha(bloomColor));
-  ctx.save();
-  ctx.fillStyle = bloom;
-  ctx.beginPath();
-  ctx.arc(cx, cy, bloomR, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
+  // Interactive outer bloom: stays calm/clean when resting idle on desktop icons,
+  // and blooms brightly when hovering, clicking, speaking, or emotionally reacting!
+  if (glowStrength > 0.02) {
+    const isSun = id === 'sun';
+    const bloomPulse = isSun ? 1 + Math.sin(t * 2.6) * 0.07 : 1 + Math.sin(t * 1.8) * 0.04;
+    const bloomR = radius * (isSun ? 1.56 : 1.36) * bloomPulse;
+    const bloom = ctx.createRadialGradient(cx, cy, radius * 0.28, cx, cy, bloomR);
+    const bloomColor = isSun ? 'rgba(255, 198, 68, 0.56)' : glowColor;
+    bloom.addColorStop(0, bloomColor);
+    bloom.addColorStop(1, toZeroAlpha(bloomColor));
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, glowStrength));
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(cx, cy, bloomR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   const img = getSpriteImage(id);
   if (img && img.complete && img.naturalWidth > 0) {

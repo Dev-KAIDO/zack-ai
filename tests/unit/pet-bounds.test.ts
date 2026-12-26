@@ -110,11 +110,14 @@ describe('clampPetCoordinates & Wide Autonomous Patrol (Phase 4)', () => {
   });
 
   it('scales explicit preset dimensions and distance-based glide duration without hover size coupling', () => {
+    const xs = resolvePetWindowMetrics('xs');
     const small = resolvePetWindowMetrics('small');
     const med = resolvePetWindowMetrics('medium');
     const large = resolvePetWindowMetrics('large');
+    expect(xs.windowWidth).toBeLessThan(small.windowWidth);
     expect(small.windowWidth).toBeLessThan(med.windowWidth);
     expect(med.windowWidth).toBeLessThan(large.windowWidth);
+    expect(xs.orbHitRadiusPx).toBeLessThan(small.orbHitRadiusPx);
     expect(small.orbHitRadiusPx).toBeLessThan(large.orbHitRadiusPx);
 
     const slowDur = computePatrolGlideDurationMs(1200, 'slow');

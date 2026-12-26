@@ -57,6 +57,7 @@ export {
   type CelestialAnimationState,
   type CompanionBehaviorEvent,
 } from './behavior-engine';
+export { detectMessageEmotion } from './emotion-sense';
 export {
   clampOverlayToWorkArea,
   computePatrolGlideDurationMs,

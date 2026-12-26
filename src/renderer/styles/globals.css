@@ -25,8 +25,9 @@ html, body {
   font-family: var(--font-ar);
   background: var(--bg-deep);
   color: var(--text-primary);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 13.5px;
+  line-height: 1.58;
+  letter-spacing: -0.004em;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -34,15 +35,15 @@ html, body {
   height: 100%;
 }
 
-/* ── App Container (Authentic Deep-Space Black Canvas Sky & Smoked Crystal Glass) ── */
+/* ── App Container (Calm Cosmic Charcoal Sky & Matte Frosted Glass) ── */
 .app-container {
   position: relative;
   display: flex;
   flex-direction: column;
   height: 100%;
   background:
-    radial-gradient(ellipse 68% 52% at 46% 52%, rgba(28, 34, 52, 0.22), transparent 72%),
-    linear-gradient(160deg, #010204 0%, #03050a 52%, #050811 100%);
+    radial-gradient(ellipse 68% 52% at 46% 52%, rgba(44, 54, 78, 0.18), transparent 72%),
+    linear-gradient(160deg, #0b0f18 0%, #0e1320 52%, #111623 100%);
   overflow: hidden;
 }
 
@@ -363,10 +364,10 @@ html, body {
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 18px max(24px, calc((100% - 820px) / 2)) 16px;
+  padding: 20px max(24px, calc((100% - 760px) / 2)) 18px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 22px;
 }
 
 /* Scrollbar */
@@ -400,31 +401,34 @@ html, body {
 }
 
 .chat-welcome h2 {
-  font-size: 28px;
-  font-weight: 700;
+  font-size: 24px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
 .chat-welcome p {
-  font-size: 16px;
+  font-size: 14.5px;
   color: var(--text-secondary);
 }
 
-/* Message Bubbles */
+/* Message Reading Flow (ChatGPT / Codex style: open assistant prose, matte user pill) */
 .chat-bubble {
   display: flex;
   gap: 0;
-  max-width: 78%;
-  animation: fadeIn 300ms ease;
+  max-width: 760px;
+  animation: fadeIn 240ms ease;
 }
 
 .chat-bubble-user {
   align-self: flex-end;
+  max-width: min(76%, 560px);
   flex-direction: row-reverse;
 }
 
 .chat-bubble-assistant {
-  align-self: flex-start;
+  align-self: center;
+  width: 100%;
+  max-width: 760px;
 }
 
 .chat-avatar {
@@ -433,31 +437,41 @@ html, body {
 }
 
 .chat-bubble-content {
-  background: linear-gradient(155deg, rgba(16, 19, 28, 0.90), rgba(10, 12, 18, 0.92));
-  backdrop-filter: blur(22px) saturate(1.2);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: var(--radius-lg);
-  border-end-start-radius: 6px;
-  padding: 14px 18px;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 12px 32px rgba(0, 0, 0, 0.58);
   position: relative;
+  width: 100%;
+  color: var(--text-primary);
+  font-size: 15px;
+  line-height: 1.78;
+  font-weight: 400;
+}
+
+.chat-bubble-assistant .chat-bubble-content {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: none;
+  border-radius: 0;
+  padding: 2px 4px;
+  box-shadow: none;
 }
 
 .chat-bubble-user .chat-bubble-content {
-  background: linear-gradient(145deg, rgba(30, 34, 46, 0.92), rgba(20, 23, 31, 0.93));
-  backdrop-filter: blur(22px) saturate(1.2);
-  -webkit-backdrop-filter: blur(22px) saturate(1.2);
-  border-color: rgba(216, 166, 87, 0.28);
-  box-shadow: inset 0 1px 0 rgba(255, 234, 190, 0.14), 0 12px 30px rgba(0, 0, 0, 0.56);
-  border-end-start-radius: var(--radius-lg);
+  width: auto;
+  background: rgba(36, 41, 54, 0.94);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
   border-end-end-radius: 6px;
+  padding: 11px 16px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
 }
 
 .chat-bubble-content p {
   white-space: pre-wrap;
   word-wrap: break-word;
-  line-height: 1.7;
+  font-size: 15px;
+  line-height: 1.78;
 }
 
 .chat-timestamp {
@@ -497,28 +511,28 @@ html, body {
   display: flex;
   align-items: center;
   gap: 6px;
-  max-width: 780px;
+  max-width: 760px;
   width: 100%;
   margin: 0 auto;
-  background: var(--glass-sheen), rgba(14, 17, 25, 0.64);
-  backdrop-filter: var(--glass-blur-heavy);
-  -webkit-backdrop-filter: var(--glass-blur-heavy);
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  border-radius: 28px;
-  padding: 7px 10px 7px 14px;
+  background: rgba(28, 32, 43, 0.94);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 26px;
+  padding: 8px 11px 8px 16px;
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.20),
-    0 18px 44px rgba(0, 0, 0, 0.62);
-  transition: border-color 180ms ease, box-shadow 180ms ease, background 180ms ease;
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 12px 32px rgba(0, 0, 0, 0.36);
+  transition: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 }
 
 .chat-input-wrapper:focus-within {
-  border-color: rgba(216, 166, 87, 0.56);
-  background: var(--glass-sheen), rgba(17, 20, 30, 0.72);
+  border-color: rgba(216, 166, 87, 0.48);
+  background: rgba(32, 37, 49, 0.96);
   box-shadow:
-    inset 0 1px 0 rgba(255, 232, 185, 0.24),
-    0 0 0 2px rgba(216, 166, 87, 0.14),
-    0 20px 48px rgba(0, 0, 0, 0.68);
+    inset 0 1px 0 rgba(255, 232, 185, 0.14),
+    0 0 0 2px rgba(216, 166, 87, 0.12),
+    0 14px 36px rgba(0, 0, 0, 0.42);
 }
 
 .chat-input {
@@ -528,11 +542,11 @@ html, body {
   outline: none;
   color: var(--text-primary);
   font-family: var(--font-ar);
-  font-size: 14px;
-  line-height: 1.6;
+  font-size: 14.5px;
+  line-height: 1.62;
   resize: none;
   min-height: 24px;
-  max-height: 120px;
+  max-height: 140px;
 }
 
 .chat-input::placeholder {
@@ -721,7 +735,7 @@ html, body {
 }
 
 .chat-model-select option {
-  background: #0b0f1b;
+  background: #121622;
   color: var(--text-primary);
 }
 
@@ -881,8 +895,8 @@ html, body {
 }
 
 .settings-header h2 {
-  font-size: 22px;
-  font-weight: 700;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .view-header-actions {
@@ -3918,8 +3932,10 @@ html[dir="ltr"] body,
 .md-root {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  line-height: 1.62;
+  gap: 11px;
+  font-size: 15px;
+  line-height: 1.78;
+  color: var(--text-primary);
   overflow-wrap: anywhere;
 }
 
@@ -3928,14 +3944,14 @@ html[dir="ltr"] body,
 }
 
 .md-heading {
-  margin: 4px 0 2px;
-  font-weight: 700;
+  margin: 8px 0 2px;
+  font-weight: 600;
   color: var(--text-primary);
 }
 
-.md-h1 { font-size: 1.18em; }
-.md-h2 { font-size: 1.1em; }
-.md-h3, .md-h4, .md-h5, .md-h6 { font-size: 1.02em; }
+.md-h1 { font-size: 1.22em; }
+.md-h2 { font-size: 1.12em; }
+.md-h3, .md-h4, .md-h5, .md-h6 { font-size: 1.03em; }
 
 .md-list {
   margin: 0;
@@ -3966,13 +3982,15 @@ html[dir="ltr"] body,
 
 .md-inline-code {
   display: inline-block;
+  direction: ltr;
+  unicode-bidi: isolate;
   padding: 1px 6px;
   border-radius: 5px;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 0.88em;
-  background: rgba(226, 232, 245, 0.1);
-  border: 1px solid var(--border-subtle);
-  color: #f6dcb2;
+  font-family: var(--font-mono);
+  font-size: 0.87em;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #f3d8a8;
 }
 
 .md-link {
@@ -3982,13 +4000,15 @@ html[dir="ltr"] body,
 }
 
 .md-code-block {
+  direction: ltr;
+  text-align: left;
   border-radius: 12px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(5, 7, 11, 0.96);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 6px 20px rgba(0, 0, 0, 0.42);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: #0b0e15;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   overflow: hidden;
   max-width: 100%;
-  margin: 4px 0;
+  margin: 6px 0;
 }
 
 .md-code-header {
@@ -3996,8 +4016,8 @@ html[dir="ltr"] body,
   align-items: center;
   justify-content: space-between;
   padding: 7px 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.075);
-  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.03);
   font-size: 11px;
   color: var(--text-secondary);
 }
@@ -4006,7 +4026,7 @@ html[dir="ltr"] body,
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-weight: 600;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-family: var(--font-mono);
   color: var(--accent-stellar);
   font-size: 10.5px;
 }
@@ -4032,13 +4052,15 @@ html[dir="ltr"] body,
 }
 
 .md-code-pre {
+  direction: ltr;
+  text-align: left;
   margin: 0;
   padding: 14px 16px;
   overflow-x: auto;
-  font-family: ui-monospace, 'Cascadia Code', Consolas, monospace;
-  font-size: 12.5px;
-  line-height: 1.65;
-  color: #edf1f9;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.62;
+  color: #e6ebf5;
 }
 
 .md-table-scroll {

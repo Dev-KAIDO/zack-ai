@@ -9,6 +9,9 @@ export { getPlanetPalette, PLANET_PALETTES, type PlanetVisualPalette } from './p
 export {
   computeAutoBlink,
   createCompanionMotionState,
+  drawCharacterHands,
   stepCompanionMotion,
+  type CharacterHandPose,
+  type CompanionHandTarget,
   type CompanionMotionState,
 } from './eyes-and-fx';

@@ -134,6 +134,7 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   }
 
   const win = new BrowserWindow({
+    title: '',
     width,
     height,
     x: startX,
@@ -142,13 +143,18 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
     transparent: true,
     backgroundColor: '#00000000',
     frame: false,
+    titleBarStyle: 'hidden',
     hasShadow: false,
     thickFrame: false,
     roundedCorners: false,
     alwaysOnTop: true,
     skipTaskbar: true,
     resizable: false,
-    focusable: false,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    autoHideMenuBar: true,
+    focusable: true,
     webPreferences: {
       preload: preloadPath,
       contextIsolation: true,
@@ -158,6 +164,13 @@ export function createPetWindow(initialSettings?: PetSettings): BrowserWindow {
   });
 
   win.setBackgroundColor('#00000000');
+  win.setTitle('');
+  win.setMenuBarVisibility(false);
+  win.removeMenu();
+  win.on('page-title-updated', (event) => {
+    event.preventDefault();
+    if (!win.isDestroyed()) win.setTitle('');
+  });
   hardenWindowNavigation(win);
 
   // Prevent unintended non-quit closes from silently killing the companion window

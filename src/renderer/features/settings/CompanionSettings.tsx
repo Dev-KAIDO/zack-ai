@@ -24,7 +24,7 @@ interface CompanionSettingsProps {
 }
 
 const INTERACTION_MODES: InteractionMode[] = ['normal', 'focus', 'playful', 'quiet', 'hidden'];
-const PET_SIZE_PRESETS: PetSizePreset[] = ['small', 'medium', 'large'];
+const PET_SIZE_PRESETS: PetSizePreset[] = ['xs', 'small', 'medium', 'large'];
 
 export default function CompanionSettings({
   showLanguagePicker = true,
